@@ -265,6 +265,30 @@ describe('a namespaced Primary UDN', () => {
     });
 });
 
+describe('a NAD that borrows a CUDN network name', () => {
+    // No owner, vlan-1924's network name, another physical network (ovn-recon-e8y).
+    const borrow = (changes: Record<string, unknown>) => {
+        const nad = clone(coverage.nads.find((n) => n.metadata?.namespace === 'demo-mirror' && n.metadata?.name === 'vlan-1924')!);
+        nad.metadata = { ...nad.metadata, name: 'vlan-1925', ownerReferences: undefined };
+        nad.spec = { config: JSON.stringify({ ...JSON.parse(nad.spec!.config), ...changes }) };
+        return nad;
+    };
+
+    it('is listed as a network of its own when it differs from the generated NAD', () => {
+        const nad = borrow({ physicalNetworkName: 'physnet-vmdata-fake', vlanID: 1925 });
+        const inputs: NetworkInputs = { ...coverageInputs, nads: [...coverage.nads, nad] };
+        expect(findNadOwner(nad, inputs)).toBeUndefined();
+        expect(listNetworks(inputs).filter((row) => row.kind === 'nad').map((row) => row.name)).toEqual(['vlan-1925']);
+    });
+
+    it('stays with the CUDN, as inferred, when it agrees with the generated NAD', () => {
+        const nad = borrow({});
+        const inputs: NetworkInputs = { ...coverageInputs, nads: [...coverage.nads, nad] };
+        expect(findNadOwner(nad, inputs)).toEqual(expect.objectContaining({ kind: 'cudn', name: 'vlan-1924', inferred: expect.any(String) }));
+        expect(listNetworks(inputs).filter((row) => row.kind === 'nad')).toEqual([]);
+    });
+});
+
 describe('a Localnet NAD with no CUDN', () => {
     // A generated NAD from the capture, made standalone: no owner, its own network name.
     const nad = clone(coverage.nads.find((n) => n.metadata?.name === 'vlan-1924')!);

@@ -19,6 +19,7 @@ import { masqueradeSubnetTooSmall } from './rules/masqueradeSubnetTooSmall';
 import { matchRefUnresolved } from './rules/matchRefUnresolved';
 import { mnpMissingNad } from './rules/mnpMissingNad';
 import { mtuExceedsUplink } from './rules/mtuExceedsUplink';
+import { nadBorrowsCudnName } from './rules/nadBorrowsCudnName';
 import { nadConfigUnparsed } from './rules/nadConfigUnparsed';
 import { nnceFailing } from './rules/nnceFailing';
 import { ovsBridgeUnbondedUplinks } from './rules/ovsBridgeUnbondedUplinks';
@@ -38,6 +39,7 @@ export const PHYSICAL_RULES: readonly PhysicalRule[] = [
     nnceFailing,
     mtuExceedsUplink,
     nadConfigUnparsed,
+    nadBorrowsCudnName,
     vrfPortUnmatched,
     ovsBridgeUnbondedUplinks,
     // Masquerade subnet and addresses (ovn-recon-2n6.5): network-scope rules over the
