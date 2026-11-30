@@ -16,6 +16,7 @@ describe('the rule registry', () => {
             ['nnce-failing', 'warning'],
             ['mtu-exceeds-uplink', 'warning'],
             ['nad-config-unparsed', 'warning'],
+            ['nad-borrows-cudn-name', 'warning'],
             ['vrf-port-unmatched', 'warning'],
             ['ovs-bridge-unbonded-uplinks', 'warning'],
             // ovn-recon-2n6.5. Too-small is info when no primary network needs a pair yet.

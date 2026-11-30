@@ -25,7 +25,7 @@ import {
     ovnNetworkNameOf
 } from './masqueradeIps';
 import { parsePrefix } from './ipPrefix';
-import { getActiveBridgeMappings, getBridgeUplinks, getLocalnetNetworks } from '../insights/network';
+import { borrowedCudnName, getActiveBridgeMappings, getBridgeUplinks, getLocalnetNetworks } from '../insights/network';
 import { cudnRef, nadRef, udnRef } from '../insights/refs';
 import type { K8sRef } from '../insights/types';
 import {
@@ -179,11 +179,12 @@ const ownedBy = (resource: { metadata?: { ownerReferences?: { kind: string; name
  * The CUDN or UDN that generated a NAD, when one did. An owner reference is the
  * declared signal. Without one, a NAD whose config names a CUDN's `cluster_udn_<name>`
  * network, or that shares its namespace and name with a UDN, is matched by convention
- * and the result says so.
+ * and the result says so. A NAD that borrows a CUDN's network name but differs from the
+ * NAD the CUDN generated has no owner.
  */
 export const findNadOwner = (
     nad: NetworkAttachmentDefinition,
-    inputs: Pick<NetworkInputs, 'cudns' | 'udns'>
+    inputs: Pick<NetworkInputs, 'cudns' | 'udns'> & Partial<Pick<NetworkInputs, 'nads'>>
 ): NetworkRecord['owner'] => {
     const namespace = nad.metadata?.namespace || 'default';
     const cudnOwner = ownedBy(nad, 'ClusterUserDefinedNetwork');
@@ -195,7 +196,9 @@ export const findNadOwner = (
     const cudn = configName?.startsWith(CUDN_NETWORK_PREFIX)
         ? inputs.cudns.find((c) => `${CUDN_NETWORK_PREFIX}${c.metadata?.name}` === configName)
         : undefined;
-    if (cudn) {
+    // A NAD that carries the name but differs from what the CUDN generated is its own
+    // network, listed apart with the nad-borrows-cudn-name finding (ovn-recon-e8y).
+    if (cudn && !borrowedCudnName(nad, inputs.cudns, inputs.nads ?? [])) {
         return {
             kind: 'cudn',
             name: cudn.metadata?.name || '',

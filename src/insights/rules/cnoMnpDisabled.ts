@@ -34,7 +34,7 @@ export const cnoMnpDisabled: PhysicalRule = {
         const enforce = prerequisite(config, 'multi-network-policy', 'use-multi-network-policy');
         if (!multus || !enforce) return [];
 
-        const nads = cluster.nads.filter((nad) => !isCudnGeneratedNad(nad, cluster.cudns)).map(nadRef);
+        const nads = cluster.nads.filter((nad) => !isCudnGeneratedNad(nad, cluster.cudns, cluster.nads)).map(nadRef);
         const policies = (cluster.multiNetworkPolicies ?? []).map((policy) =>
             multiNetworkPolicyRef(policy.metadata?.namespace || 'default', policy.metadata?.name || ''));
         const nadEvidence: Evidence[] = nads.length > 0 ? [{
