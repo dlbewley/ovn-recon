@@ -187,7 +187,7 @@ func TestEffectiveConfigReportsResolvedValuesForBareCR(t *testing.T) {
 				ClaimName: "ovn-recon-collector-cache", Managed: true, Size: "1Gi",
 			},
 		},
-		MCP: reconv1beta1.EffectiveMCP{Enabled: false, GatewayMode: "auto", Prefix: "ovnrecon_"},
+		MCP: reconv1beta1.EffectiveMCP{Enabled: false, GatewayMode: "auto", Prefix: "ovnrecon_", AuthMode: "gateway"},
 	}
 	if !reflect.DeepEqual(eff, want) {
 		t.Fatalf("effective config mismatch:\n got:  %+v\n want: %+v", eff, want)

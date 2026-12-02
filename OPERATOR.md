@@ -61,6 +61,10 @@ the object was created. To see what the operator actually resolved, read
 | `mcp.enabled` | `bool` | `false` | Turns on the collector's read-only MCP endpoint (`/mcp`) and its registration with an MCP gateway. Needs the collector. See [MCP Server](#mcp-server). |
 | `mcp.gateway.mode` | `string` | `auto` | Gateway to register with. `auto` uses the Kuadrant MCP gateway when its API is installed and otherwise registers nowhere; `kuadrant` requires it; `praxis` is reserved and not supported yet; `none` never registers. |
 | `mcp.gateway.prefix` | `string` | `ovnrecon_` | Prefix the gateway puts on this server's tool names. Lowercase letters, digits and underscores. |
+| `mcp.auth.mode` | `string` | `gateway` | Who authenticates a caller of `/mcp`. `gateway`: a gateway in front of the collector does, and the collector trusts what the NetworkPolicy admits. `direct`: the collector does, with a Kubernetes token. See [Direct access](#direct-access-without-a-gateway). |
+| `mcp.auth.audiences` | `[]string` | none | Direct mode: audiences a token must have been issued for. Empty accepts any token the API server accepts for itself. |
+| `mcp.auth.resourceURL` | `string` | from the request | Direct mode: the endpoint's public URL, published as the metadata's `resource`. |
+| `mcp.auth.authorizationServers` | `[]string` | none | Direct mode: issuer URLs published as `authorization_servers`. None is published unless set. |
 
 ### Migration Notes
 
@@ -144,7 +148,9 @@ admits ingress to the collector pods on TCP 8090 only from:
 
 - the plugin pods of the same `OvnRecon` (the console reaches the collector through the plugin
   pod's nginx, not through a `ConsolePlugin` proxy), and
-- with MCP registered, the namespaces of the MCP gateway and of its broker.
+- with MCP registered, the namespaces of the MCP gateway and of its broker, and
+- with `spec.mcp.auth.mode: direct`, the cluster's ingress routers (namespaces labelled
+  `policy-group.network.openshift.io/ingress: ""`), so a Route can reach `/mcp`.
 
 It applies **whether or not MCP is enabled**. The collector has no authentication of its own,
 so before this policy any pod on the cluster network could read it. Anything else that called
@@ -191,6 +197,92 @@ oc get ovnrecon ovn-recon -o jsonpath='{.status.mcp}' | jq
 
 `status.mcp` is absent while MCP is off.
 
+#### Direct access, without a gateway
+
+`spec.mcp.auth.mode: direct` is for a cluster with no MCP gateway. It is off by default. The
+collector then authenticates each caller of `/mcp` itself:
+
+```yaml
+spec:
+  mcp:
+    enabled: true
+    auth:
+      mode: direct
+```
+
+- A request needs `Authorization: Bearer <token>`, where the token is one the cluster's API
+  server accepts: an OpenShift OAuth access token (`oc whoami -t`) or a ServiceAccount token
+  (`oc create token <sa>`). The collector asks the API server who the token belongs to (a
+  `TokenReview`) and whether that user may `get` `nodes` (a `SubjectAccessReview`). A scoped
+  OAuth token is judged by its scopes.
+- No token, or one the API server rejects: `401` with a `WWW-Authenticate: Bearer
+  resource_metadata=...` challenge. A user who may not get nodes: `403`. Every admitted caller
+  sees the same read-only data.
+- The token is sent to the API server in that one `TokenReview` and nowhere else. It is not
+  logged, and the collector's own calls keep using the collector's ServiceAccount. A verdict is
+  reused for 30 seconds, keyed by a digest of the token, so a revoked token or a removed role
+  binding can keep working for that long.
+- The REST routes under `/api/v1/` and the health routes are unchanged and still have no
+  authentication.
+
+What the operator does in direct mode:
+
+- sets `COLLECTOR_MCP_AUTH_MODE=direct` (and the optional settings) on the collector Deployment;
+- binds the collector's ServiceAccount to the built-in `system:auth-delegator` ClusterRole with
+  a ClusterRoleBinding `<name>-collector-auth-delegator`, and removes it in any other mode;
+- registers with **no** gateway, whatever `gateway.mode` says (`status.mcp.reason` is
+  `MCPDirectAccess`): a gateway calls without a token the API server knows, and would be refused;
+- adds the ingress routers to the collector NetworkPolicy. It admits no other namespace: a
+  NetworkPolicy filters by port, and the unauthenticated REST routes share the port.
+
+The operator creates no Route. To reach the endpoint from outside the cluster, create one that
+terminates TLS and is limited to the MCP path, and a second for the metadata document:
+
+```yaml
+apiVersion: route.openshift.io/v1
+kind: Route
+metadata:
+  name: ovn-recon-mcp
+  namespace: ovn-recon
+spec:
+  path: /mcp                    # never route / : the REST API has no authentication
+  to: {kind: Service, name: ovn-recon-collector}
+  port: {targetPort: 8090}
+  tls: {termination: edge, insecureEdgeTerminationPolicy: Redirect}
+---
+apiVersion: route.openshift.io/v1
+kind: Route
+metadata:
+  name: ovn-recon-mcp-metadata
+  namespace: ovn-recon
+spec:
+  host: <the host the first Route was given>
+  path: /.well-known/oauth-protected-resource
+  to: {kind: Service, name: ovn-recon-collector}
+  port: {targetPort: 8090}
+  tls: {termination: edge, insecureEdgeTerminationPolicy: Redirect}
+```
+
+Limits to know before relying on it:
+
+- **A client has to be given a token.** The metadata at
+  `/.well-known/oauth-protected-resource/mcp` names no authorization server unless
+  `auth.authorizationServers` is set, so an MCP client cannot run an OAuth flow on its own; it
+  must be configured with a bearer token. OpenShift's built-in OAuth server has no dynamic
+  client registration and no client ID metadata documents, issues tokens that are not bound to
+  a resource, and is replaced altogether on clusters using external OIDC, so the operator does
+  not guess an issuer. Set `authorizationServers` only for an issuer that MCP clients can
+  register with and whose tokens the API server accepts.
+- **Tokens are not bound to this server by default.** Any token the API server accepts is
+  accepted, so a caller hands the collector a credential that is good for the whole API. The
+  collector does nothing with it but the review. To accept only tokens minted for this server,
+  set `auth.audiences` and use `oc create token <sa> --audience=<audience>`; OAuth access
+  tokens then stop working, because they carry no audience.
+- Between the router and the collector pod the request, token included, is plain HTTP on the
+  cluster network, as for any edge-terminated Route.
+- Direct mode was tested against stand-in review APIs and envtest, not against a live
+  cluster's OAuth server or router.
+
 ### Status Conditions
 
 | Condition Type | Description |
@@ -226,7 +318,7 @@ oc get ovnrecon ovn-recon -o jsonpath='{.status.effective}' | jq
 | `collector.cache.backing` | What the collector Deployment **actually mounts** (`PVC` or `EmptyDir`) after any auto-mode fallback. Empty while the collector is disabled. |
 | `collector.cache.fallbackReason` | Why auto mode fell back to `EmptyDir`, when it did. |
 | `collector.cache.claimName`, `managed`, `size`, `storageClassName` | The claim in use or being created. |
-| `mcp.enabled`, `gatewayMode`, `prefix` | Resolved `spec.mcp`. `gatewayMode` is the requested mode; what it resolved to is `status.mcp.mode`. |
+| `mcp.enabled`, `gatewayMode`, `prefix`, `authMode` | Resolved `spec.mcp`. `gatewayMode` is the requested mode; what it resolved to is `status.mcp.mode`. `authMode` is `gateway` or `direct`. |
 
 ---
 

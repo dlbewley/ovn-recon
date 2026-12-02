@@ -23,8 +23,10 @@ import (
 
 	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
+	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
 	networkingv1 "k8s.io/api/networking/v1"
+	rbacv1 "k8s.io/api/rbac/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -134,7 +136,7 @@ var _ = Describe("MCP gateway registration", Ordered, func() {
 		Expect(cr.Status.MCP).To(BeNil())
 		Expect(cr.Status.Effective).NotTo(BeNil())
 		Expect(cr.Status.Effective.MCP).To(Equal(
-			reconv1beta1.EffectiveMCP{Enabled: false, GatewayMode: "auto", Prefix: "ovnrecon_"}))
+			reconv1beta1.EffectiveMCP{Enabled: false, GatewayMode: "auto", Prefix: "ovnrecon_", AuthMode: "gateway"}))
 		Expect(condition(cr)).NotTo(BeNil())
 		Expect(condition(cr).Status).To(Equal(metav1.ConditionFalse))
 		Expect(condition(cr).Reason).To(Equal("MCPDisabled"))
@@ -197,6 +199,52 @@ var _ = Describe("MCP gateway registration", Ordered, func() {
 		Expect(cr.Status.MCP.Mode).To(Equal("none"))
 		Expect(cr.Status.MCP.Reason).To(Equal("MCPGatewayNone"))
 		drainEvents()
+	})
+
+	It("in direct auth mode, lets the collector review tokens, admits the routers and registers nowhere", func() {
+		binding := &rbacv1.ClusterRoleBinding{}
+		bindingKey := client.ObjectKey{Name: crName + "-collector-auth-delegator"}
+		Expect(apierrors.IsNotFound(k8sClient.Get(ctx, bindingKey, binding))).To(BeTrue(),
+			"no binding before direct mode is asked for")
+
+		cr := setMCP(reconv1beta1.MCPSpec{Enabled: boolPtr(true), Auth: reconv1beta1.MCPAuthSpec{Mode: "direct"}})
+
+		Expect(cr.Status.MCP).NotTo(BeNil())
+		Expect(cr.Status.MCP.Registered).To(BeFalse())
+		Expect(cr.Status.MCP.Reason).To(Equal(reasonMCPDirectAccess))
+		Expect(cr.Status.Effective.MCP.AuthMode).To(Equal("direct"))
+
+		Expect(k8sClient.Get(ctx, bindingKey, binding)).To(Succeed())
+		Expect(binding.RoleRef.Name).To(Equal("system:auth-delegator"))
+		Expect(binding.Subjects).To(Equal([]rbacv1.Subject{{
+			Kind: "ServiceAccount", Name: crName + "-collector", Namespace: targetNamespace,
+		}}))
+		// The role it points at is the cluster's own, and holds the two verbs.
+		role := &rbacv1.ClusterRole{}
+		Expect(k8sClient.Get(ctx, client.ObjectKey{Name: binding.RoleRef.Name}, role)).To(Succeed())
+
+		sources := policySources()
+		Expect(sources).To(HaveLen(2), "the plugin and the ingress routers")
+		Expect(sources[1].NamespaceSelector.MatchLabels).To(Equal(map[string]string{ingressPolicyGroupLabel: ""}))
+
+		deployment := &appsv1.Deployment{}
+		Expect(k8sClient.Get(ctx, client.ObjectKey{Namespace: targetNamespace, Name: crName + "-collector"}, deployment)).To(Succeed())
+		Expect(deployment.Spec.Template.Spec.Containers[0].Env).To(ContainElement(
+			corev1.EnvVar{Name: collectorMCPAuthModeEnv, Value: "direct"}))
+
+		// Back to the default: the grant and the opening both go.
+		cr = setMCP(reconv1beta1.MCPSpec{Enabled: boolPtr(true)})
+		Expect(cr.Status.Effective.MCP.AuthMode).To(Equal("gateway"))
+		Expect(apierrors.IsNotFound(k8sClient.Get(ctx, bindingKey, binding))).To(BeTrue())
+		Expect(policySources()).To(HaveLen(1))
+		drainEvents()
+	})
+
+	It("rejects an auth mode that does not exist", func() {
+		cr := &reconv1beta1.OvnRecon{}
+		Expect(k8sClient.Get(ctx, key, cr)).To(Succeed())
+		cr.Spec.MCP.Auth.Mode = "open"
+		Expect(k8sClient.Update(ctx, cr)).NotTo(Succeed())
 	})
 
 	It("rejects a prefix the gateway would refuse", func() {

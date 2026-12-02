@@ -48,6 +48,25 @@ const (
 
 	defaultMCPPrefix = "ovnrecon_"
 
+	// Who authenticates a caller of /mcp (ovn-recon-khy.6): a gateway in
+	// front of the collector, or the collector itself.
+	mcpAuthModeGateway = "gateway"
+	mcpAuthModeDirect  = "direct"
+
+	// The collector reads these only in direct mode.
+	collectorMCPAuthModeEnv             = "COLLECTOR_MCP_AUTH_MODE"
+	collectorMCPAuthAudiencesEnv        = "COLLECTOR_MCP_AUTH_AUDIENCES"
+	collectorMCPResourceURLEnv          = "COLLECTOR_MCP_RESOURCE_URL"
+	collectorMCPAuthorizationServersEnv = "COLLECTOR_MCP_AUTHORIZATION_SERVERS"
+
+	// authDelegatorClusterRole is the built-in role that allows creating
+	// TokenReviews and SubjectAccessReviews, and nothing else.
+	authDelegatorClusterRole = "system:auth-delegator"
+
+	// ingressPolicyGroupLabel marks the namespaces OpenShift's ingress
+	// routers run in, for use in NetworkPolicy.
+	ingressPolicyGroupLabel = "policy-group.network.openshift.io/ingress"
+
 	// collectorMCPPath is where the collector mounts its MCP handler.
 	collectorMCPPath = "/mcp"
 	// collectorPort is the collector's one port: REST and MCP share it.
@@ -74,6 +93,7 @@ const (
 	reasonMCPDisabled                = "MCPDisabled"
 	reasonMCPCollectorDisabled       = "MCPCollectorDisabled"
 	reasonMCPGatewayNone             = "MCPGatewayNone"
+	reasonMCPDirectAccess            = "MCPDirectAccess"
 	reasonMCPGatewayNotFound         = "MCPGatewayNotFound"
 	reasonMCPGatewayUnsupported      = "MCPGatewayUnsupported"
 	reasonMCPRegistered              = "MCPRegistered"
@@ -96,6 +116,44 @@ func mcpGatewayModeFor(ovnRecon *reconv1beta1.OvnRecon) string {
 	}
 }
 
+func mcpAuthModeFor(ovnRecon *reconv1beta1.OvnRecon) string {
+	if strings.ToLower(strings.TrimSpace(ovnRecon.Spec.MCP.Auth.Mode)) == mcpAuthModeDirect {
+		return mcpAuthModeDirect
+	}
+	return mcpAuthModeGateway
+}
+
+// mcpDirectAccess reports whether the collector itself authenticates callers
+// of /mcp: MCP on, the collector that serves it on, and auth.mode direct.
+func mcpDirectAccess(ovnRecon *reconv1beta1.OvnRecon) bool {
+	return mcpEnabledFor(ovnRecon) && collectorFeatureEnabled(ovnRecon) && mcpAuthModeFor(ovnRecon) == mcpAuthModeDirect
+}
+
+// collectorMCPAuthEnv is the collector's auth configuration. The mode is
+// always set, so the Deployment says which one is in force; the rest only in
+// direct mode, where the collector reads it.
+func collectorMCPAuthEnv(ovnRecon *reconv1beta1.OvnRecon) []corev1.EnvVar {
+	env := []corev1.EnvVar{{Name: collectorMCPAuthModeEnv, Value: mcpAuthModeFor(ovnRecon)}}
+	if mcpAuthModeFor(ovnRecon) != mcpAuthModeDirect {
+		return env
+	}
+	auth := ovnRecon.Spec.MCP.Auth
+	if audiences := sortedUnique(auth.Audiences); len(audiences) > 0 {
+		env = append(env, corev1.EnvVar{Name: collectorMCPAuthAudiencesEnv, Value: strings.Join(audiences, ",")})
+	}
+	if resourceURL := strings.TrimSpace(auth.ResourceURL); resourceURL != "" {
+		env = append(env, corev1.EnvVar{Name: collectorMCPResourceURLEnv, Value: resourceURL})
+	}
+	if servers := sortedUnique(auth.AuthorizationServers); len(servers) > 0 {
+		env = append(env, corev1.EnvVar{Name: collectorMCPAuthorizationServersEnv, Value: strings.Join(servers, ",")})
+	}
+	return env
+}
+
+func collectorAuthDelegatorBindingName(ovnRecon *reconv1beta1.OvnRecon) string {
+	return collectorName(ovnRecon) + "-auth-delegator"
+}
+
 func mcpPrefixFor(ovnRecon *reconv1beta1.OvnRecon) string {
 	if prefix := strings.TrimSpace(ovnRecon.Spec.MCP.Gateway.Prefix); prefix != "" {
 		return prefix
@@ -108,6 +166,7 @@ func effectiveMCPFor(ovnRecon *reconv1beta1.OvnRecon) reconv1beta1.EffectiveMCP 
 		Enabled:     mcpEnabledFor(ovnRecon),
 		GatewayMode: mcpGatewayModeFor(ovnRecon),
 		Prefix:      mcpPrefixFor(ovnRecon),
+		AuthMode:    mcpAuthModeFor(ovnRecon),
 	}
 }
 
@@ -130,10 +189,18 @@ func collectorNetworkPolicyName(ovnRecon *reconv1beta1.OvnRecon) string {
 //     ConsolePlugin proxy: the console's plugin-assets handler forwards to the
 //     plugin pod's own nginx, which proxies /api/v1/ to the collector Service
 //     (nginx.conf at the repository root). They are admitted by pod label.
+//
 //   - the MCP gateway, only once a registration has resolved one. A gateway
 //     is admitted by namespace, not by pod label: its documentation promises
 //     no labels for its proxy or broker pods, and guessing them would break
 //     registration without a word.
+//
+//   - in direct-access mode only (spec.mcp.auth.mode: direct), the cluster's
+//     ingress routers, so a Route can bring callers from outside the cluster
+//     to /mcp, where the collector checks each one's token. A NetworkPolicy
+//     filters by port, not by path, and the REST routes share the port and
+//     have no authentication: the routers are admitted, other namespaces are
+//     not, and the Route itself must be limited to the path /mcp.
 //
 // Nothing else is listed. Kubelet probes come from the pod's own node, which
 // NetworkPolicy does not filter.
@@ -157,6 +224,14 @@ func DesiredCollectorNetworkPolicy(ovnRecon *reconv1beta1.OvnRecon, gatewayNames
 		peers = append(peers, networkingv1.NetworkPolicyPeer{
 			NamespaceSelector: &metav1.LabelSelector{MatchLabels: map[string]string{
 				corev1.LabelMetadataName: namespace,
+			}},
+		})
+	}
+
+	if mcpDirectAccess(ovnRecon) {
+		peers = append(peers, networkingv1.NetworkPolicyPeer{
+			NamespaceSelector: &metav1.LabelSelector{MatchLabels: map[string]string{
+				ingressPolicyGroupLabel: "",
 			}},
 		})
 	}
@@ -340,7 +415,8 @@ func (r *OvnReconReconciler) resolveMCP(ctx context.Context, ovnRecon *reconv1be
 	mode := mcpGatewayModeFor(ovnRecon)
 	var registrar GatewayRegistrar
 	var unavailable string
-	if collectorFeatureEnabled(ovnRecon) && mode != mcpGatewayModeNone && mode != mcpGatewayModePraxis {
+	direct := mcpAuthModeFor(ovnRecon) == mcpAuthModeDirect
+	if collectorFeatureEnabled(ovnRecon) && !direct && mode != mcpGatewayModeNone && mode != mcpGatewayModePraxis {
 		for _, candidate := range r.gatewayRegistrars() {
 			if mode != mcpGatewayModeAuto && candidate.Mode() != mode {
 				continue
@@ -366,6 +442,11 @@ func (r *OvnReconReconciler) resolveMCP(ctx context.Context, ovnRecon *reconv1be
 	case !collectorFeatureEnabled(ovnRecon):
 		return notRegistered(mcpGatewayModeNone, reasonMCPCollectorDisabled, corev1.EventTypeWarning,
 			"MCP is enabled but the collector, which serves it, is disabled (spec.collector.enabled)", 0)
+	case direct:
+		// A gateway would call the collector without a token the API server
+		// knows, and be refused: the two modes do not mix.
+		return notRegistered(mcpGatewayModeNone, reasonMCPDirectAccess, corev1.EventTypeNormal,
+			"MCP is enabled with auth mode direct: the collector authenticates callers itself and the endpoint is not registered with a gateway", 0)
 	case mode == mcpGatewayModeNone:
 		return notRegistered(mcpGatewayModeNone, reasonMCPGatewayNone, corev1.EventTypeNormal,
 			"MCP is enabled with gateway mode none: the endpoint is not registered with a gateway", 0)

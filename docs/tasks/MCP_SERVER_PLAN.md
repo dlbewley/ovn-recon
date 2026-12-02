@@ -482,8 +482,48 @@ agreed." Praxis AI describes itself as alpha.
 - **Direct mode (opt-in).** For clusters without a gateway. The collector
   wraps `/mcp` in `auth.RequireBearerToken` with a `TokenVerifier` that calls
   Kubernetes `TokenReview`, then a `SubjectAccessReview` for `get` on `nodes`.
-  It serves RFC 9728 metadata pointing at the cluster's OAuth issuer. The token
-  is used only for those two reviews and is never forwarded.
+  It serves RFC 9728 metadata. The token is used only for the review and is
+  never forwarded.
+
+  **As built (`ovn-recon-khy.6`, 2026-12-01).** `spec.mcp.auth.mode: direct`
+  sets `COLLECTOR_MCP_AUTH_MODE=direct`; the code is `collector/internal/mcpauth`.
+  Where it differs from the paragraph above and from the authorization spec:
+
+  - *The metadata names no authorization server unless one is configured.* The
+    first draft said it would point at the cluster's OAuth issuer. OpenShift's
+    built-in OAuth server has no dynamic client registration and no client ID
+    metadata documents, ignores the `resource` parameter, and is absent on
+    clusters using external OIDC, so an MCP client sent there could not finish
+    the flow without an `OAuthClient` an administrator registered for it.
+    Publishing it would be metadata a client cannot use. The spec says the
+    document MUST list at least one authorization server; with none configured
+    this server does not meet that, and a client must be given a bearer token
+    (`oc whoami -t`, `oc create token`). `spec.mcp.auth.authorizationServers`
+    publishes an issuer for the clusters where one works.
+  - *Audience.* The spec says a server MUST accept only tokens issued for it.
+    A `TokenReview` with no audience accepts any token the API server accepts,
+    which is the only kind an OpenShift OAuth access token is. That is the
+    default, and it means a caller hands the collector a credential good for
+    the whole API. `spec.mcp.auth.audiences` narrows it to ServiceAccount
+    tokens requested for that audience.
+  - *The token goes into one request, not two.* The `TokenReview` carries it;
+    the `SubjectAccessReview` names the user, groups and scopes the review
+    returned. A test records every outbound request and fails on any other use.
+  - *403 is answered by the collector, not the SDK middleware*, which knows only
+    scopes. A failed access review is `403` with no challenge.
+  - *A verdict is cached for 30 seconds* under a SHA-256 digest of the token
+    (at most 1024 entries), so revocation takes up to that long to bite.
+  - *No gateway registration in direct mode*, and the operator binds the
+    collector's ServiceAccount to `system:auth-delegator`.
+  - *NetworkPolicy.* Direct mode adds the ingress routers' namespaces and no
+    others. The REST routes share the port and have no authentication, and a
+    NetworkPolicy cannot filter by path, so callers come through a Route
+    limited to `/mcp` that the administrator creates. Pods in other namespaces
+    are not admitted. A second port serving only `/mcp` would lift that limit
+    and is not built.
+  - *Not tested against a real cluster.* The reviews are tested against a
+    stand-in API server and envtest; no OAuth server, router or MCP client's
+    OAuth flow was exercised.
 - **No per-user Kubernetes RBAC through the gateway.** The gateway validates an
   external OIDC token, not an OpenShift OAuth token. The OpenShift MCP server
   gets per-user RBAC only by forwarding the token to the API server on clusters

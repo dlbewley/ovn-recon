@@ -272,6 +272,12 @@ func (r *OvnReconReconciler) shouldEmitNormalEvent(ovnRecon *reconv1beta1.OvnRec
 // +kubebuilder:rbac:groups="",resources=pods/exec,verbs=create
 // +kubebuilder:rbac:groups=rbac.authorization.k8s.io,resources=clusterroles,verbs=get;create;update;patch;delete
 // +kubebuilder:rbac:groups=rbac.authorization.k8s.io,resources=rolebindings,verbs=get;create;update;patch;delete
+// Direct-access MCP (ovn-recon-khy.6) binds the collector to the built-in
+// system:auth-delegator, so it may create TokenReviews and
+// SubjectAccessReviews. bind on that one role lets the operator grant it
+// without holding those verbs itself.
+// +kubebuilder:rbac:groups=rbac.authorization.k8s.io,resources=clusterrolebindings,verbs=get;create;update;patch;delete
+// +kubebuilder:rbac:groups=rbac.authorization.k8s.io,resources=clusterroles,verbs=bind,resourceNames="system:auth-delegator"
 // +kubebuilder:rbac:groups=console.openshift.io,resources=consoleplugins,verbs=get;create;update;patch;delete
 // +kubebuilder:rbac:groups=operator.openshift.io,resources=consoles,verbs=get;update;patch
 // The collector NetworkPolicy is read live, like the access controls above.
@@ -842,7 +848,39 @@ func (r *OvnReconReconciler) reconcileCollectorAccessControls(ctx context.Contex
 		}
 	}
 
-	return nil
+	return r.reconcileCollectorAuthDelegator(ctx, ovnRecon)
+}
+
+// reconcileCollectorAuthDelegator lets the collector review its callers'
+// tokens in direct-access MCP mode, and takes that away in every other.
+func (r *OvnReconReconciler) reconcileCollectorAuthDelegator(ctx context.Context, ovnRecon *reconv1beta1.OvnRecon) error {
+	binding := &rbacv1.ClusterRoleBinding{
+		ObjectMeta: metav1.ObjectMeta{Name: collectorAuthDelegatorBindingName(ovnRecon)},
+	}
+	if !mcpDirectAccess(ovnRecon) {
+		if err := r.Delete(ctx, binding); err != nil && !errors.IsNotFound(err) {
+			return err
+		}
+		return nil
+	}
+	_, err := controllerutil.CreateOrUpdate(ctx, r.Client, binding, func() error {
+		ensureManagedLabels(binding, labelsForOvnRecon(ovnRecon.Name))
+		if err := setManagedOwner(ovnRecon, binding, r.Scheme); err != nil {
+			return err
+		}
+		binding.Subjects = []rbacv1.Subject{{
+			Kind:      rbacv1.ServiceAccountKind,
+			Name:      collectorServiceAccountName(ovnRecon),
+			Namespace: targetNamespace(ovnRecon),
+		}}
+		binding.RoleRef = rbacv1.RoleRef{
+			APIGroup: rbacv1.GroupName,
+			Kind:     "ClusterRole",
+			Name:     authDelegatorClusterRole,
+		}
+		return nil
+	})
+	return err
 }
 
 func (r *OvnReconReconciler) reconcileCollectorService(ctx context.Context, ovnRecon *reconv1beta1.OvnRecon) error {
@@ -888,6 +926,13 @@ func (r *OvnReconReconciler) deleteCollectorAccessControls(ctx context.Context, 
 		},
 	}
 	if err := r.Delete(ctx, clusterRole); err != nil && !errors.IsNotFound(err) {
+		return err
+	}
+
+	authDelegator := &rbacv1.ClusterRoleBinding{
+		ObjectMeta: metav1.ObjectMeta{Name: collectorAuthDelegatorBindingName(ovnRecon)},
+	}
+	if err := r.Delete(ctx, authDelegator); err != nil && !errors.IsNotFound(err) {
 		return err
 	}
 

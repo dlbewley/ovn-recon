@@ -33,7 +33,7 @@ func mcpCR() *reconv1beta1.OvnRecon {
 
 func TestMCPDefaultsAreOffAutoAndOvnreconPrefix(t *testing.T) {
 	cr := mcpCR()
-	want := reconv1beta1.EffectiveMCP{Enabled: false, GatewayMode: "auto", Prefix: "ovnrecon_"}
+	want := reconv1beta1.EffectiveMCP{Enabled: false, GatewayMode: "auto", Prefix: "ovnrecon_", AuthMode: "gateway"}
 	if got := effectiveMCPFor(cr); got != want {
 		t.Fatalf("bare CR resolved to %+v, want %+v", got, want)
 	}
@@ -42,7 +42,7 @@ func TestMCPDefaultsAreOffAutoAndOvnreconPrefix(t *testing.T) {
 		Enabled: boolPtr(true),
 		Gateway: reconv1beta1.MCPGatewaySpec{Mode: "Kuadrant", Prefix: "net_"},
 	}
-	want = reconv1beta1.EffectiveMCP{Enabled: true, GatewayMode: "kuadrant", Prefix: "net_"}
+	want = reconv1beta1.EffectiveMCP{Enabled: true, GatewayMode: "kuadrant", Prefix: "net_", AuthMode: "gateway"}
 	if got := effectiveMCPFor(cr); got != want {
 		t.Fatalf("explicit spec resolved to %+v, want %+v", got, want)
 	}
@@ -200,5 +200,114 @@ func TestDesiredKuadrantObjects(t *testing.T) {
 	if spec["prefix"] != "ovnrecon_" || spec["path"] != "/mcp" ||
 		target["name"] != route.GetName() || target["namespace"] != route.GetNamespace() || target["kind"] != "HTTPRoute" {
 		t.Fatalf("unexpected registration spec %v", spec)
+	}
+}
+
+// Direct-access mode (ovn-recon-khy.6) is opt-in: a bare CR, and one with MCP
+// on, both leave the collector trusting its gateway.
+func TestMCPAuthModeDefaultsToGateway(t *testing.T) {
+	cr := mcpCR()
+	if got := effectiveMCPFor(cr).AuthMode; got != "gateway" {
+		t.Fatalf("bare CR auth mode = %q, want gateway", got)
+	}
+	cr.Spec.MCP.Enabled = boolPtr(true)
+	if mcpDirectAccess(cr) {
+		t.Fatal("MCP enabled alone turned direct access on")
+	}
+	cr.Spec.MCP.Auth.Mode = "Direct"
+	if got := effectiveMCPFor(cr).AuthMode; got != "direct" || !mcpDirectAccess(cr) {
+		t.Fatalf("auth mode = %q, direct access = %v, want direct and true", got, mcpDirectAccess(cr))
+	}
+	// Direct access is a property of a served endpoint: no MCP, or no
+	// collector, and nothing is opened or granted for it.
+	cr.Spec.MCP.Enabled = boolPtr(false)
+	if mcpDirectAccess(cr) {
+		t.Fatal("auth mode direct with MCP off counts as direct access")
+	}
+	cr.Spec.MCP.Enabled = boolPtr(true)
+	cr.Spec.Collector.Enabled = boolPtr(false)
+	if mcpDirectAccess(cr) {
+		t.Fatal("auth mode direct with the collector off counts as direct access")
+	}
+}
+
+func TestCollectorDeploymentCarriesTheMCPAuthConfiguration(t *testing.T) {
+	env := func(cr *reconv1beta1.OvnRecon) map[string]string {
+		out := map[string]string{}
+		for _, variable := range DesiredCollectorDeployment(cr, nil).Spec.Template.Spec.Containers[0].Env {
+			if len(variable.Name) > len("COLLECTOR_MCP_") && variable.Name[:len("COLLECTOR_MCP_")] == "COLLECTOR_MCP_" {
+				out[variable.Name] = variable.Value
+			}
+		}
+		return out
+	}
+
+	cr := mcpCR()
+	// Settings for a mode that is not in force are not passed on.
+	cr.Spec.MCP.Auth.Audiences = []string{"ovn-recon-mcp"}
+	want := map[string]string{collectorMCPEnabledEnv: "false", collectorMCPAuthModeEnv: "gateway"}
+	if got := env(cr); !reflect.DeepEqual(got, want) {
+		t.Fatalf("gateway mode env = %v, want %v", got, want)
+	}
+
+	cr.Spec.MCP = reconv1beta1.MCPSpec{
+		Enabled: boolPtr(true),
+		Auth: reconv1beta1.MCPAuthSpec{
+			Mode:                 "direct",
+			Audiences:            []string{"ovn-recon-mcp"},
+			ResourceURL:          "https://mcp.example.test/mcp",
+			AuthorizationServers: []string{"https://idp.example.test/b", "https://idp.example.test/a"},
+		},
+	}
+	want = map[string]string{
+		collectorMCPEnabledEnv:              "true",
+		collectorMCPAuthModeEnv:             "direct",
+		collectorMCPAuthAudiencesEnv:        "ovn-recon-mcp",
+		collectorMCPResourceURLEnv:          "https://mcp.example.test/mcp",
+		collectorMCPAuthorizationServersEnv: "https://idp.example.test/a,https://idp.example.test/b",
+	}
+	if got := env(cr); !reflect.DeepEqual(got, want) {
+		t.Fatalf("direct mode env = %v, want %v", got, want)
+	}
+}
+
+// Direct mode lets callers in from outside the cluster through the ingress
+// routers and from nowhere else; every other mode leaves the policy as it was.
+func TestCollectorNetworkPolicyAdmitsTheRoutersOnlyInDirectMode(t *testing.T) {
+	routerPeers := func(cr *reconv1beta1.OvnRecon) int {
+		policy := DesiredCollectorNetworkPolicy(cr, nil)
+		if len(policy.Spec.Ingress) != 1 {
+			t.Fatalf("policy has %d ingress rules, want 1", len(policy.Spec.Ingress))
+		}
+		count := 0
+		for _, peer := range policy.Spec.Ingress[0].From {
+			if peer.NamespaceSelector == nil {
+				continue
+			}
+			if len(peer.NamespaceSelector.MatchLabels) == 0 && len(peer.NamespaceSelector.MatchExpressions) == 0 {
+				t.Fatal("the policy admits every namespace")
+			}
+			if _, ok := peer.NamespaceSelector.MatchLabels[ingressPolicyGroupLabel]; ok {
+				count++
+			}
+		}
+		return count
+	}
+
+	cr := mcpCR()
+	cr.Spec.MCP.Enabled = boolPtr(true)
+	if got := routerPeers(cr); got != 0 {
+		t.Fatalf("gateway mode admits the ingress routers (%d peers)", got)
+	}
+	cr.Spec.MCP.Auth.Mode = "direct"
+	if got := routerPeers(cr); got != 1 {
+		t.Fatalf("direct mode admits %d router peers, want 1", got)
+	}
+	if got := len(DesiredCollectorNetworkPolicy(cr, nil).Spec.Ingress[0].From); got != 2 {
+		t.Fatalf("direct mode admits %d sources, want the plugin and the routers", got)
+	}
+	cr.Spec.MCP.Enabled = boolPtr(false)
+	if got := routerPeers(cr); got != 0 {
+		t.Fatalf("auth mode direct with MCP off admits the ingress routers (%d peers)", got)
 	}
 }

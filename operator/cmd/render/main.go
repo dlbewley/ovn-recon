@@ -58,7 +58,9 @@ func main() {
 	var gatewayNamespaces []string
 	mcpEnabled := ovnRecon.Spec.MCP.Enabled != nil && *ovnRecon.Spec.MCP.Enabled
 	mode := ovnRecon.Spec.MCP.Gateway.Mode
-	if mcpEnabled && (mode == "" || mode == "auto" || mode == "kuadrant") {
+	// Direct-access mode registers with no gateway (ovn-recon-khy.6).
+	direct := strings.EqualFold(strings.TrimSpace(ovnRecon.Spec.MCP.Auth.Mode), "direct")
+	if mcpEnabled && !direct && (mode == "" || mode == "auto" || mode == "kuadrant") {
 		gateway, err := parseGateway(mcpGateway, ovnRecon.Name)
 		if err != nil {
 			exitf("--mcp-gateway: %v", err)

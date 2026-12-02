@@ -103,6 +103,9 @@ type Server struct {
 
 	// mcp, when set, mounts the MCP server at /mcp (ovn-recon-khy.1).
 	mcp *mcpserver.Options
+	// mcpGuard, when set, is direct-access mode's check in front of /mcp
+	// (ovn-recon-khy.6).
+	mcpGuard MCPGuard
 }
 
 // warningCollectorWarming marks a zone snapshot served while the start-up
@@ -152,7 +155,7 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle(lookupPrefix, withGzip(http.HandlerFunc(s.handleLookup)))
 	mux.Handle(ovsPrefix, withGzip(http.HandlerFunc(s.handleOVSBonds)))
 	if s.mcp != nil {
-		mux.Handle(mcpserver.Path, mcpserver.NewHandler(s, *s.mcp))
+		s.mountMCP(mux, mcpserver.Path, mcpserver.NewHandler(s, *s.mcp))
 	}
 	return mux
 }

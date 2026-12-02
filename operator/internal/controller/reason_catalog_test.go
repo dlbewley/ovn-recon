@@ -69,6 +69,7 @@ func TestOperatorEventReasonCatalogIsStable(t *testing.T) {
 		"CollectorDeploymentReconcileFailed",
 		"CollectorNetworkPolicyReconcileFailed",
 		"MCPCollectorDisabled",
+		"MCPDirectAccess",
 		"MCPDisabled",
 		"MCPGatewayNone",
 		"MCPGatewayNotFound",

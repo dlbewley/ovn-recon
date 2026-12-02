@@ -63,6 +63,56 @@ type MCPSpec struct {
 
 	// Gateway selects the MCP gateway the endpoint is registered with.
 	Gateway MCPGatewaySpec `json:"gateway,omitempty"`
+
+	// Auth says who checks a caller of the endpoint: a gateway in front of
+	// the collector (the default), or the collector itself.
+	Auth MCPAuthSpec `json:"auth,omitempty"`
+}
+
+// MCPAuthSpec selects how callers of the collector's MCP endpoint are
+// authenticated.
+type MCPAuthSpec struct {
+	// Mode is gateway (the default) or direct.
+	//
+	// gateway: the collector does not authenticate callers. An MCP gateway
+	// does, and the collector NetworkPolicy admits only that gateway.
+	//
+	// direct: for clusters without a gateway. The collector requires a bearer
+	// token on /mcp that the cluster's API server accepts (a TokenReview)
+	// and whose user may get nodes (a SubjectAccessReview), and it serves
+	// OAuth protected resource metadata. The endpoint is not registered with
+	// a gateway, the collector's ServiceAccount is bound to
+	// system:auth-delegator, and the collector NetworkPolicy also admits the
+	// cluster's ingress routers, so a Route can expose /mcp. The REST routes
+	// stay unauthenticated: a Route to the collector must be limited to the
+	// path /mcp.
+	// +kubebuilder:validation:Enum=gateway;direct
+	Mode string `json:"mode,omitempty"`
+
+	// Audiences, in direct mode, are the audiences a token must have been
+	// issued for; one match is enough. Empty accepts any token the API
+	// server accepts for itself, which is what an OpenShift OAuth access
+	// token is. Set it to accept only ServiceAccount tokens requested for
+	// this server (oc create token --audience).
+	// +kubebuilder:validation:MaxItems=8
+	Audiences []string `json:"audiences,omitempty"`
+
+	// ResourceURL, in direct mode, is the public URL of the endpoint, for
+	// example https://ovn-recon-mcp.apps.example.com/mcp. It is published as
+	// the resource in the protected resource metadata. Empty derives it from
+	// each request's Host header, which is right behind a single Route.
+	// +kubebuilder:validation:Pattern=`^https?://[^\s]+$`
+	// +kubebuilder:validation:MaxLength=512
+	ResourceURL string `json:"resourceURL,omitempty"`
+
+	// AuthorizationServers, in direct mode, are the issuer URLs published as
+	// authorization_servers in the protected resource metadata. Empty
+	// publishes none: the operator does not guess one. Name an issuer only
+	// if an MCP client can obtain from it a token the cluster's API server
+	// accepts.
+	// +kubebuilder:validation:MaxItems=8
+	// +kubebuilder:validation:items:Pattern=`^https://[^\s]+$`
+	AuthorizationServers []string `json:"authorizationServers,omitempty"`
 }
 
 // MCPGatewaySpec selects an MCP gateway and the tool prefix used on it.
@@ -374,6 +424,10 @@ type EffectiveMCP struct {
 	GatewayMode string `json:"gatewayMode"`
 	// Prefix is the tool prefix used at the gateway.
 	Prefix string `json:"prefix"`
+	// AuthMode is who authenticates callers: gateway or direct. Optional in
+	// the schema so a status written by an older operator still validates.
+	// +optional
+	AuthMode string `json:"authMode,omitempty"`
 }
 
 type EffectiveOperator struct {

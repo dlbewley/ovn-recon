@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/dlbewley/ovn-recon/collector/internal/mcpauth"
 	"github.com/dlbewley/ovn-recon/collector/internal/mcpserver"
 	"github.com/dlbewley/ovn-recon/collector/internal/probe"
 	"github.com/dlbewley/ovn-recon/collector/internal/server"
@@ -33,6 +34,10 @@ func main() {
 	// turns it on with spec.mcp.enabled, `make run` turns it on locally.
 	mcpEnabled := parseBool(envOrDefault("COLLECTOR_MCP_ENABLED", "false"))
 	consoleURL := strings.TrimSpace(envOrDefault("COLLECTOR_CONSOLE_URL", ""))
+	// Who may call /mcp (ovn-recon-khy.6). "gateway", the default, trusts
+	// whatever the NetworkPolicy admits; "direct" reviews each caller's
+	// bearer token with the API server.
+	mcpAuthMode := strings.ToLower(strings.TrimSpace(envOrDefault("COLLECTOR_MCP_AUTH_MODE", mcpAuthModeGateway)))
 
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: logLevel}))
 	slog.SetDefault(logger)
@@ -86,9 +91,23 @@ func main() {
 			}
 		}
 	}
-	if mcpEnabled {
+	switch {
+	case !mcpEnabled:
+	case mcpAuthMode == mcpAuthModeGateway:
 		srv = srv.WithMCP(mcpserver.Options{ConsoleURL: consoleURL, Logger: logger.With("component", "mcp")})
-		logger.Info("MCP server enabled", "path", mcpserver.Path, "consoleURL", consoleURL)
+		logger.Info("MCP server enabled", "path", mcpserver.Path, "consoleURL", consoleURL, "auth", mcpAuthMode)
+	case mcpAuthMode == mcpAuthModeDirect:
+		// Fail closed: a direct mode that cannot review tokens serves no
+		// /mcp at all rather than an open one.
+		guard, guardErr := buildMCPGuard(logger)
+		if guardErr != nil {
+			logger.Error("MCP server not served: direct auth mode cannot be set up", "error", guardErr)
+			break
+		}
+		srv = srv.WithMCP(mcpserver.Options{ConsoleURL: consoleURL, Logger: logger.With("component", "mcp")}).WithMCPGuard(guard)
+		logger.Info("MCP server enabled", "path", mcpserver.Path, "consoleURL", consoleURL, "auth", mcpAuthMode)
+	default:
+		logger.Error("MCP server not served: unknown COLLECTOR_MCP_AUTH_MODE", "mode", mcpAuthMode)
 	}
 	addr := ":" + port
 
@@ -104,6 +123,33 @@ func main() {
 		logger.Error("collector server failed", "error", err)
 		os.Exit(1)
 	}
+}
+
+const (
+	mcpAuthModeGateway = "gateway"
+	mcpAuthModeDirect  = "direct"
+)
+
+// buildMCPGuard sets up direct-access mode: the client that creates the
+// TokenReview and SubjectAccessReview for each caller, with the collector's
+// own credentials.
+func buildMCPGuard(logger *slog.Logger) (*mcpauth.Authenticator, error) {
+	restConfig, err := loadRestConfig()
+	if err != nil {
+		return nil, err
+	}
+	clientset, err := kubernetes.NewForConfig(restConfig)
+	if err != nil {
+		return nil, fmt.Errorf("create kubernetes client: %w", err)
+	}
+	return mcpauth.New(mcpauth.Config{
+		Client:               clientset,
+		MCPPath:              mcpserver.Path,
+		Audiences:            parseCSV(envOrDefault("COLLECTOR_MCP_AUTH_AUDIENCES", "")),
+		ResourceURL:          strings.TrimSpace(envOrDefault("COLLECTOR_MCP_RESOURCE_URL", "")),
+		AuthorizationServers: parseCSV(envOrDefault("COLLECTOR_MCP_AUTHORIZATION_SERVERS", "")),
+		Logger:               logger.With("component", "mcp-auth"),
+	})
 }
 
 func buildLiveCollector(targetNamespaces []string, logger *slog.Logger, includeProbeOutput bool) (*probe.SnapshotCollector, *probe.KubernetesExecRunnerFactory, error) {
