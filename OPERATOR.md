@@ -232,8 +232,11 @@ What the operator does in direct mode:
   a ClusterRoleBinding `<name>-collector-auth-delegator`, and removes it in any other mode;
 - registers with **no** gateway, whatever `gateway.mode` says (`status.mcp.reason` is
   `MCPDirectAccess`): a gateway calls without a token the API server knows, and would be refused;
-- adds the ingress routers to the collector NetworkPolicy. It admits no other namespace: a
-  NetworkPolicy filters by port, and the unauthenticated REST routes share the port.
+- adds the ingress routers to the collector NetworkPolicy, by the namespace label
+  `policy-group.network.openshift.io/ingress: ""`, which the OpenShift network security guide
+  documents for allowing external traffic "regardless of the router configuration" on
+  OVN-Kubernetes. It admits no other namespace: a NetworkPolicy filters by port, and the
+  unauthenticated REST routes share the port.
 
 The operator creates no Route. To reach the endpoint from outside the cluster, create one that
 terminates TLS and is limited to the MCP path, and a second for the metadata document:
@@ -272,7 +275,11 @@ Limits to know before relying on it:
   client registration and no client ID metadata documents, issues tokens that are not bound to
   a resource, and is replaced altogether on clusters using external OIDC, so the operator does
   not guess an issuer. Set `authorizationServers` only for an issuer that MCP clients can
-  register with and whose tokens the API server accepts.
+  register with and whose tokens the API server accepts. Supplying a token by hand is also how
+  Red Hat OpenShift AI's gen AI playground connects to an MCP server (its "Access token" field).
+- **On a cluster using external OIDC** the built-in OAuth server and its tokens do not exist,
+  so `oc whoami -t` style tokens are not available. Direct mode then accepts the identity
+  provider's tokens and ServiceAccount tokens, as far as the API server does.
 - **Tokens are not bound to this server by default.** Any token the API server accepts is
   accepted, so a caller hands the collector a credential that is good for the whole API. The
   collector does nothing with it but the review. To accept only tokens minted for this server,

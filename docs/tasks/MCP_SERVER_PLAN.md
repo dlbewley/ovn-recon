@@ -524,6 +524,35 @@ agreed." Praxis AI describes itself as alpha.
   - *Not tested against a real cluster.* The reviews are tested against a
     stand-in API server and envtest; no OAuth server, router or MCP client's
     OAuth flow was exercised.
+  - *What Red Hat's documentation says about the open points* (searched
+    2026-12-01; documentation, not a cluster):
+    - The OpenShift authentication guide (4.17 to 5.0, "OAuth server
+      metadata") documents the built-in OAuth server's metadata only at the
+      API server, `https://openshift.default.svc/.well-known/oauth-authorization-server`.
+      It describes the `issuer` as where `.well-known` resources are
+      published but never shows the OAuth route serving them, so whether an
+      outside client can discover it there is still unverified. The sample
+      metadata has no `registration_endpoint`, and clients are `OAuthClient`
+      objects an administrator creates.
+    - With external OIDC the same guide lists the OAuth server and the OAuth
+      APIs as intentionally removed. Built-in OAuth tokens do not exist
+      there; direct mode is left with the provider's tokens and
+      ServiceAccount tokens.
+    - OpenShift AI 3.4 and 3.5 register MCP servers for the gen AI playground
+      in a ConfigMap and have the user enter an access token; no OAuth
+      discovery is documented there. Its gateway validates ServiceAccount
+      bearer tokens against the API server, with `kube-rbac-proxy` for
+      authorization: the same pattern as direct mode. The full flow with
+      protected resource metadata is documented only for the Connectivity
+      Link MCP gateway with an external OIDC provider.
+    - The network security guide documents
+      `policy-group.network.openshift.io/ingress: ""`, the label direct mode
+      uses, for allowing external traffic "regardless of the router
+      configuration" on OVN-Kubernetes, and marks the older
+      `network.openshift.io/policy-group: ingress` as reserved. That answers
+      the host-network router question from the documentation's side.
+    - How third-party MCP clients behave on metadata with no authorization
+      server was not found anywhere and is still untried.
 - **No per-user Kubernetes RBAC through the gateway.** The gateway validates an
   external OIDC token, not an OpenShift OAuth token. The OpenShift MCP server
   gets per-user RBAC only by forwarding the token to the API server on clusters
