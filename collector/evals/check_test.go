@@ -94,6 +94,23 @@ func TestTaskSetShape(t *testing.T) {
 	}
 }
 
+// Answers a model gave that a check once graded wrongly. Each stays here so the
+// check cannot go back to failing it.
+func TestChecksPassRightAnswersSeenInRuns(t *testing.T) {
+	seen := map[string]string{
+		"service-zones": "Two of the three zones carry it, and one is missing it: **ctrl-1** has no load balancer for keycloak/keycloak-service. It is found in cnv-1 and cnv-2. Normally every zone has a Service's load balancer, so pods on ctrl-1 probably can't reach the ClusterIP.",
+	}
+	for id, answer := range seen {
+		task, ok := taskByID(id)
+		if !ok {
+			t.Fatalf("no task %s", id)
+		}
+		if got := task.Check.grade(answer); !got.Pass {
+			t.Errorf("%s: a right answer fails: %s", id, got)
+		}
+	}
+}
+
 func TestNormalise(t *testing.T) {
 	got := normalise("The **VIP** `172.30.0.1`\n has no back‑ends — it’s empty.")
 	want := "the vip 172.30.0.1 has no back-ends - it's empty."

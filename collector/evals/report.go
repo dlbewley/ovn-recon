@@ -265,3 +265,52 @@ func compare(beforeDir, afterDir string) (string, error) {
 	fmt.Fprintf(&out, "| **All** | **%s** | **%s** | %s | %s | %s | %s |\n", bp, ap, bc, ac, bt, at)
 	return out.String(), nil
 }
+
+// regrade grades the answers saved in a run directory again, with the checks
+// as they are now, and rewrites its result lines and summary. A check that
+// was wrong can then be fixed without paying for the answers twice, and two
+// runs are always compared under one version of the checks.
+func regrade(dir string) error {
+	names, err := filepath.Glob(filepath.Join(dir, "transcripts", "*.json"))
+	if err != nil {
+		return err
+	}
+	if len(names) == 0 {
+		return fmt.Errorf("no transcripts in %s", dir)
+	}
+	sort.Strings(names)
+	runs := []run{}
+	for _, name := range names {
+		data, err := os.ReadFile(name)
+		if err != nil {
+			return err
+		}
+		var r run
+		if err := json.Unmarshal(data, &r); err != nil {
+			return fmt.Errorf("%s: %w", name, err)
+		}
+		if t, ok := taskByID(r.Task); ok && scored(r) {
+			r.Grade = t.Check.grade(r.Answer)
+		}
+		runs = append(runs, r)
+	}
+	order := map[string]int{}
+	for i, t := range tasks {
+		order[t.ID] = i
+	}
+	sort.SliceStable(runs, func(i, j int) bool {
+		if runs[i].Task != runs[j].Task {
+			return order[runs[i].Task] < order[runs[j].Task]
+		}
+		return runs[i].Rep < runs[j].Rep
+	})
+	if err := writeRuns(dir, runs); err != nil {
+		return err
+	}
+	summary, err := os.ReadFile(filepath.Join(dir, summaryFile))
+	if err != nil {
+		return err
+	}
+	fmt.Print(string(summary))
+	return nil
+}

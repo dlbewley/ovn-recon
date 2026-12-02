@@ -168,11 +168,11 @@ func toolDefinition(tool *mcp.Tool) (anthropic.ToolParam, error) {
 
 // attempt runs the loop for one task: ask, run the tools the model calls,
 // hand the results back, until it answers without calling one.
-func (a *agent) attempt(ctx context.Context, t task, rep int, label string) run {
+func (a *agent) attempt(ctx context.Context, t task, rep int, label string) (out run) {
 	ctx, cancel := context.WithTimeout(ctx, caseTimeout)
 	defer cancel()
 	started := time.Now()
-	out := run{Task: t.ID, Rep: rep, Label: label, Model: a.model, Effort: a.effort, Answerable: t.Answerable, Status: statusOK, ToolCalls: []toolCall{}}
+	out = run{Task: t.ID, Rep: rep, Label: label, Model: a.model, Effort: a.effort, Answerable: t.Answerable, Status: statusOK, ToolCalls: []toolCall{}}
 	defer func() { out.WallMillis = time.Since(started).Milliseconds() }()
 
 	messages := []anthropic.MessageParam{anthropic.NewUserMessage(anthropic.NewTextBlock(t.Question))}

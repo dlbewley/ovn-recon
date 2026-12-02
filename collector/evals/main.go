@@ -41,6 +41,12 @@ func main() {
 		list()
 	case "run":
 		err = runCommand(os.Args[2:])
+	case "regrade":
+		if len(os.Args) != 3 {
+			printUsage()
+			os.Exit(2)
+		}
+		err = regrade(os.Args[2])
 	case "compare":
 		if len(os.Args) != 4 {
 			printUsage()
@@ -65,6 +71,7 @@ func printUsage() {
   evals list                          the tasks, and what a run costs in requests
   evals run [flags]                   run tasks and write a run directory
   evals compare BEFORE_DIR AFTER_DIR  per-task table of two run directories
+  evals regrade DIR                   grade a run directory's saved answers again with the current checks
 
 run flags:
 `)

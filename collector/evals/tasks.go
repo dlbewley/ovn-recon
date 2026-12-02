@@ -159,10 +159,12 @@ var tasks = []task{
 				{"cnv-2 carries it", []string{`cnv-2`}},
 				{"ctrl-1 is missing it", []string{near(`ctrl-1`, `missing|lacks?|does not|doesn't|not (carry|have|hold|present|there|in)|absent|without|no load balancer|none`, 150)}},
 			},
-			None: []string{`(all|every|each) (three |3 )?(of the )?(node )?zones? (carry|carries|hold|holds|have|has)`, `no zone is missing`, `none (is|are) missing`},
+			// Narrow on purpose: "normally every zone has it" is a true remark in a
+			// right answer (smoke run, 2026-12-01).
+			None: []string{`no zone is missing`, `none (of them )?(is|are) missing`, `ctrl-1 (also |too )?(carries|holds|has) (it|the load balancer)`},
 		},
 		Reference: "cnv-1 and cnv-2 carry it (Service_keycloak/keycloak-service_TCP_cluster). ctrl-1 is missing it: its zone has no load balancer for the Service.",
-		Wrong:     []string{"All three zones carry it: cnv-1, cnv-2 and ctrl-1. None is missing.", "Only cnv-1 carries it."},
+		Wrong:     []string{"All three zones carry it: cnv-1, cnv-2 and ctrl-1. None is missing.", "All three zones carry it.", "Only cnv-1 carries it."},
 		Evidence: []evidence{{Tool: "get_service", Args: map[string]any{"service": "keycloak/keycloak-service"},
 			Has: []string{`"zonesCarrying":["cnv-1","cnv-2"]`, `"zonesMissing":["ctrl-1"]`}}},
 	},
