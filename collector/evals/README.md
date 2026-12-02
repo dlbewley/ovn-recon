@@ -29,14 +29,16 @@ fails when a fixture or a tool changes under it. No API key needed.
 make eval-smoke
 ```
 
-Two tasks, once each, about 60,000 tokens. Needs `ANTHROPIC_API_KEY`.
+Two tasks, once each, about 60,000 tokens. Needs `ANTHROPIC_API_KEY` exported in
+the shell that runs it.
 
 ```bash
 make eval EVAL_ARGS="-reps 3 -label baseline"
 ```
 
-The whole suite. Each attempt costs roughly 20,000 to 90,000 tokens, most of
-them cache reads, so twenty tasks three times is about three million tokens.
+The whole suite. Measured on `claude-opus-5-5` at effort medium: 18,000 to 66,000
+tokens per attempt, about 28,000 on average, three quarters of them cache reads.
+Twenty tasks three times came to 1.66 million tokens and took about four minutes.
 
 ```bash
 cd evals && go run . compare results/baseline results/tuned
@@ -45,7 +47,16 @@ cd evals && go run . compare results/baseline results/tuned
 The before and after table.
 
 `go run . list` names the tasks; `go run . run -h` lists the flags (`-tasks`,
-`-reps`, `-model`, `-effort`, `-parallel`, `-out`).
+`-reps`, `-model`, `-effort`, `-parallel`, `-out`, and `-collector` to run against
+another collector binary, such as one built before a change).
+
+```bash
+cd evals && go run . regrade results/baseline
+```
+
+Grades a run's saved answers again with the checks as they are now. Fix a check
+that was wrong without paying for the answers twice, and regrade both runs before
+comparing them.
 
 **The API key** is read from the environment by the Anthropic SDK. The harness
 takes it from nowhere else and writes it nowhere: not to a flag, a file, a log or
@@ -77,7 +88,8 @@ A run directory (`results/<label>/`, not committed) holds:
 | `transcripts/<task>.<rep>.json` | Every turn, tool call and full tool result |
 | `summary.md` | The per-task table |
 
-Runs worth keeping are copied to `runs/` without their transcripts.
+Runs worth keeping are copied to `runs/` without their transcripts: `runs/baseline`
+and `runs/tuned` are the two behind the first tuning round (2026-12-01).
 
 ## The corpus
 

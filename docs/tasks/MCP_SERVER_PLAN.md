@@ -646,6 +646,24 @@ the fixture corpus:
 - Which zones carry the load balancer for Service `<s>`?
 - Why does the logical view for node `<y>` show a fallback warning?
 
+**As built (`ovn-recon-khy.7`, 2026-12-01).** The suite is `collector/evals`, a
+separate Go module with its own make targets (`make eval-test`, `eval-smoke`, `eval`
+in `collector/`) and README. Twenty tasks: sixteen with an answer, covering all nine
+tools, and four the tools cannot answer. Of the planned tasks above, "which interface
+and bridge carry CUDN x" is one of the four (the bridge is answerable from the bridge
+mappings, the interface is not), and "which node is missing the bridge mapping" turned
+out to be answerable from `get_logical_summary`, in about five calls. Three states the
+healthy fixture capture lacks (a degraded zone, a Service missing from a zone, one
+address on two networks) are made at run time on a copy of the fixtures. Checks are
+patterns over the facts an answer states; no model grades anything.
+
+One baseline and one tuned run, each 20 tasks x 3 attempts on `claude-opus-5-5` at
+effort medium, are kept in `collector/evals/runs/`. Both passed 60 of 60, so on this
+model the suite measures cost and routing, not correctness: the tuning round took
+tool calls from 137 to 124 and tokens from 1.66 to 1.55 million. Three attempts per
+task is a small sample and a 100% baseline leaves no room to show an improvement in
+pass rate; harder tasks or a smaller model are what would.
+
 Manual verification uses [MCP Inspector](https://github.com/modelcontextprotocol/inspector)
 against a local `make run` collector in fixture mode, and `claude mcp add`
 for end-to-end use from Claude Code.
@@ -700,6 +718,22 @@ for end-to-end use from Claude Code.
    by a test over the route patterns.
 6. Fourteen tools or fewer? Settle with the evals whether `get_construct` and
    `get_service` are tools or resources.
+
+   Evidence from the evals (`ovn-recon-khy.7`, 2026-12-01; 120 attempts on
+   `claude-opus-5-5`, nine tools offered; not a decision):
+   - No attempt chose the wrong one of the two, or another tool where one of them
+     was right. All 18 attempts at the three Service tasks called `get_service`
+     first; all 6 at the gateway router task called `get_construct` first.
+   - Both were called with arguments a resource URI would have to encode:
+     `get_service` by `vip` as often as by `service`, and with `response_format`;
+     `get_construct` with `section`, `limit` and `response_format` (`detailed` in 15
+     of 30 calls).
+   - The one misuse was of `get_construct` as a search: paging 100 ports of a switch
+     to look for an address `find` had already said no port holds (3 of 3 baseline
+     attempts at one task, 15,000 characters each). A sentence in `find`'s and
+     `get_service`'s descriptions ended it (0 of 3 after).
+   - What this does not show: behaviour with fourteen tools, since only nine exist,
+     or with a smaller model.
 7. Resolved 2026-12-01 (`ovn-recon-khy.4`): yes, cheaply enough, and the cost is not
    where the question put it. The collector never assembles a section per call: a zone
    is collected in one pass and kept whole, and `explain_policy` reads it as any
