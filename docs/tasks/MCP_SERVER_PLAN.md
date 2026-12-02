@@ -292,6 +292,32 @@ the person a link to the diagram.
 - `audit_network` — argument `name`; `get_network` plus `get_findings` scoped to
   that network. Needs the derived tools (phase G).
 
+**As built (`ovn-recon-khy.8`, 2026-12-01).** Two prompts ship, in
+`collector/internal/mcpserver/prompts.go`:
+
+- `diagnose_connectivity` as described. It tells the agent what each step
+  establishes, never to pick among several owners of one address (ask, or keep the
+  results apart, and narrow `trace_path` with `network`, `source_node` or
+  `destination_node`), and to say that the tools read the northbound database and
+  not the datapath or the physical side.
+- `explain_node` narrates `list_nodes`, `get_logical_summary` and `get_bond_state`,
+  and names the node's Physical topology page for what they do not cover. The
+  `get_node_summary` half waits for phase G.
+- `audit_network` is **not shipped**. It is `get_network` plus that network's
+  findings, and neither exists: `get_findings` has no `network` argument and runs
+  three logical rules, none about a network's placement. A narrower prompt over
+  `get_logical_summary`'s `network` filter was considered and left out, because it
+  could only list the network's routers and switches per zone under a name that
+  promises an audit, and the name is better kept for the real one in
+  `ovn-recon-khy.10`.
+
+A test renders each prompt and fails if its text names anything in backticks that
+is not a registered tool, or names a deferred tool. Two limits found while writing
+them: the prompt text names tools bare, because the server never learns a gateway's
+prefix, so behind the gateway `find` is `ovnrecon_find` and whether agents bridge
+that unaided is untried; and Red Hat's OpenShift Lightspeed guide describes tools
+only, so Lightspeed may not offer prompts at all.
+
 ## Architecture
 
 ```
