@@ -87,11 +87,13 @@ func TestManagerClientOptionsBypassCacheForUnwatchedTypes(t *testing.T) {
 			disabled["ClusterRole"] = true
 		case *rbacv1.RoleBinding:
 			disabled["RoleBinding"] = true
+		case *rbacv1.ClusterRoleBinding:
+			disabled["ClusterRoleBinding"] = true
 		case *networkingv1.NetworkPolicy:
 			disabled["NetworkPolicy"] = true
 		}
 	}
-	for _, kind := range []string{"Namespace", "ServiceAccount", "ClusterRole", "RoleBinding", "NetworkPolicy"} {
+	for _, kind := range []string{"Namespace", "ServiceAccount", "ClusterRole", "RoleBinding", "ClusterRoleBinding", "NetworkPolicy"} {
 		if !disabled[kind] {
 			t.Errorf("%s reads still go through the cache, creating a cluster-wide informer", kind)
 		}

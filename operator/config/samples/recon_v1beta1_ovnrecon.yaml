@@ -41,3 +41,6 @@ spec:
   #   gateway:
   #     mode: auto              # auto | kuadrant | praxis (not yet) | none
   #     prefix: ovnrecon_       # tool prefix at the gateway
+  #   auth:
+  #     mode: gateway           # gateway | direct (no gateway: the collector
+  #                             # checks each caller's Kubernetes token)

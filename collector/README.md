@@ -348,8 +348,9 @@ default; `make run` turns it on. The REST routes above are the same either way.
 It is stateless Streamable HTTP: no session is issued, `GET /mcp` answers 405,
 and every answer is plain JSON. It reads no gateway header and returns bare tool
 names, so the same endpoint works behind an MCP gateway (which adds its prefix)
-and straight from a desktop client. It has no authentication of its own yet
-(`ovn-recon-khy.6`): expose it only where the REST API may be exposed.
+and straight from a desktop client. By default it has no authentication of its
+own and trusts whatever can reach it, which in a cluster is the MCP gateway;
+[direct-access mode](#direct-access-mode) makes it check callers itself.
 
 | Tool | Arguments | Returns |
 |---|---|---|
@@ -428,6 +429,52 @@ Or one request with `curl`, since nothing needs a handshake:
 curl -s http://localhost:8090/mcp \
   -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' \
   -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"list_nodes","arguments":{}}}'
+```
+
+### Direct-access mode
+
+`COLLECTOR_MCP_AUTH_MODE=direct` (default `gateway`; the operator's
+`spec.mcp.auth.mode`) is for a cluster with no MCP gateway (`ovn-recon-khy.6`).
+`/mcp` then needs `Authorization: Bearer <token>` with a token the cluster's API
+server accepts. `internal/mcpauth` wraps the handler in the SDK's
+`auth.RequireBearerToken`, whose verifier creates a `TokenReview` for the token
+and then a `SubjectAccessReview` asking whether that user may `get` `nodes`:
+
+| Request | Answer |
+|---|---|
+| no token, or one the API server rejects | `401`, `WWW-Authenticate: Bearer resource_metadata="..."` |
+| a valid token whose user may not get nodes | `403` |
+| a valid token whose user may | the tool answer |
+| the reviews cannot be made | `500`; nothing is served |
+
+The caller's token is sent in that one `TokenReview` and nowhere else: not in
+the `SubjectAccessReview`, not upstream, not in a log line. Verdicts are reused
+for 30 seconds from a cache of at most 1024 entries keyed by the token's
+SHA-256 digest. `TestCallerTokenGoesNowhereButTheTokenReview` records every
+request the process sends and fails on any other use.
+
+RFC 9728 protected resource metadata is served, in this mode only, at
+`/.well-known/oauth-protected-resource/mcp` and
+`/.well-known/oauth-protected-resource`. The REST and health routes are the
+same in both modes.
+
+| Variable | Meaning |
+|---|---|
+| `COLLECTOR_MCP_AUTH_MODE` | `gateway` (default) or `direct`. An unknown value, or `direct` with no way to reach the API server, leaves `/mcp` unserved rather than open. |
+| `COLLECTOR_MCP_AUTH_AUDIENCES` | Comma-separated audiences a token must be valid for. Empty: the API server's own. |
+| `COLLECTOR_MCP_RESOURCE_URL` | The endpoint's public URL, the metadata's `resource`. Empty: derived from each request's `Host` and `X-Forwarded-Proto`. |
+| `COLLECTOR_MCP_AUTHORIZATION_SERVERS` | Comma-separated issuer URLs for the metadata's `authorization_servers`. Empty: none is published. |
+
+The collector's identity needs `create` on `tokenreviews` and
+`subjectaccessreviews` (the `system:auth-delegator` ClusterRole). To try it
+locally against the cluster in your kubeconfig, as a user with that right:
+
+```bash
+COLLECTOR_MCP_AUTH_MODE=direct make run
+curl -s http://localhost:8090/mcp \
+  -H "Authorization: Bearer $(oc whoami -t)" \
+  -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}'
 ```
 
 ### Adding a tool

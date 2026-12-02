@@ -105,7 +105,8 @@ func ManagerCacheOptions() cache.Options {
 //     probe-namespace watch is metadata-only, so it cannot serve typed reads.
 //   - corev1.ServiceAccount,
 //     rbacv1.ClusterRole,
-//     rbacv1.RoleBinding    - collector access controls, written rarely and read
+//     rbacv1.RoleBinding,
+//     rbacv1.ClusterRoleBinding - collector access controls, written rarely and read
 //     only inside CreateOrUpdate. Not worth a cluster-wide informer.
 //   - corev1.PersistentVolumeClaim - one cache claim read per collector
 //     reconcile. A cached read would lazily spawn a cluster-wide PVC
@@ -136,6 +137,7 @@ func ManagerClientOptions() client.Options {
 				&corev1.ServiceAccount{},
 				&rbacv1.ClusterRole{},
 				&rbacv1.RoleBinding{},
+				&rbacv1.ClusterRoleBinding{},
 				&corev1.PersistentVolumeClaim{},
 				&storagev1.StorageClass{},
 				&networkingv1.NetworkPolicy{},

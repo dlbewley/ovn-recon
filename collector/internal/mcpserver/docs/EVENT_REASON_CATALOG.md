@@ -36,6 +36,7 @@ This document defines the current `reason` values emitted by the `ovn-recon` ope
 | `MCPUnregistered` | `Normal` | `MCPRegistered` | MCP was turned off and the gateway registration objects were removed. |
 | `MCPCollectorDisabled` | `Warning` | `MCPRegistered` | MCP is enabled but the collector, which serves it, is disabled. |
 | `MCPGatewayNone` | `Normal` | `MCPRegistered` | MCP is enabled with `gateway.mode: none`; nothing is registered. |
+| `MCPDirectAccess` | `Normal` | `MCPRegistered` | MCP is enabled with `auth.mode: direct`: the collector authenticates callers itself and nothing is registered with a gateway. |
 | `MCPGatewayNotFound` | `Normal` | `MCPRegistered` | `gateway.mode: auto` found no supported gateway API on the cluster; nothing is registered. Rechecked every 5 minutes. |
 | `MCPGatewayUnsupported` | `Warning` | `MCPRegistered` | `gateway.mode: praxis`, which this operator does not implement yet; nothing is registered. |
 | `MCPRegistered` | `Normal` | `MCPRegistered` | The registration objects exist for the resolved gateway. |
