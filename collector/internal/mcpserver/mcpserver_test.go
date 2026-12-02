@@ -288,6 +288,14 @@ func TestListNodesReportsWarmUpWarningsAndDegradedZones(t *testing.T) {
 	if degraded.SourceHealth != snapshot.SourceDegraded || len(degraded.WarningCodes) != 1 || degraded.WarningCodes[0] != "SNAPSHOT_DEFAULT" {
 		t.Errorf("degraded zone = %+v", degraded)
 	}
+	// Concise carries the warning's message too: an agent given only the
+	// code calls again for it (ovn-recon-khy.7).
+	if len(degraded.Warnings) != 1 || degraded.Warnings[0].Message == "" {
+		t.Errorf("degraded zone warnings = %+v, want the message in the concise format", degraded.Warnings)
+	}
+	if healthy := output.Zones[0]; len(healthy.Warnings) != 0 {
+		t.Errorf("healthy zone warnings = %+v, want none", healthy.Warnings)
+	}
 	if degraded.ConsoleLink != "https://console.example.com/ovn-recon/ovn/elsewhere" {
 		t.Errorf("consoleLink = %q, want an absolute URL under the console", degraded.ConsoleLink)
 	}

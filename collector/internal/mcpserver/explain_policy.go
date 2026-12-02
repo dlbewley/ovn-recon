@@ -109,7 +109,7 @@ Reading the answer:
 - No ACL at all means nothing restricts the port at this layer.
 - A match naming @group or $set is about peers; response_format "detailed" says what each is.
 
-It reads one zone: under OVN interconnect a pod's ACLs live only in the database of the node it runs on. It does not evaluate a packet (use trace_path when available) and does not read the Kubernetes policy objects themselves. Read-only; reads the policy section of the collector's snapshot.`
+It reads one zone: under OVN interconnect a pod's ACLs live only in the database of the node it runs on. It does not evaluate a packet (trace_path walks the path between two endpoints) and does not read the Kubernetes policy objects themselves. Read-only; reads the policy section of the collector's snapshot.`
 
 func registerExplainPolicy(server *sdk.Server, d deps) {
 	addTool(server, &sdk.Tool{
