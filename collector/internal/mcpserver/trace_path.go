@@ -158,6 +158,8 @@ outcome is one of:
 
 Along the way it reports, without evaluating them: the ACLs that apply to the source port (egress) and destination port (ingress), NAT rows on a router that cover the packet, and load balancers on the path.
 
+Next steps: explain_policy with either pod for the ACL rows on its port and who owns each; get_service for a load balancer the path meets; find to see what an address on the path is.
+
 Limits, repeated in notModelled: this reads the northbound database only. It cannot see datapath or southbound state, does not evaluate ACL matches, and does not see logical router policies, so "reached" is a path that exists in configuration, not proof that packets flow. A stop is reported honestly rather than guessed past. Read-only.`
 
 func registerTracePath(server *sdk.Server, d deps) {

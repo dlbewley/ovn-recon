@@ -1,0 +1,146 @@
+# MCP server evals
+
+An eval suite for the collector's MCP server (`ovn-recon-khy.7`,
+[the plan](../../docs/tasks/MCP_SERVER_PLAN.md#testing-and-evals)): twenty
+questions a cluster administrator would ask, answered by a model that chooses
+among the server's tools, graded against answers read from the fixtures by hand.
+
+It exists to tune what a model sees of the tools (descriptions, `response_format`
+defaults, output caps) from what a model does with them, and to record which
+questions the tools cannot answer.
+
+It is a separate Go module. The collector's `make build` and `make test` never
+compile or run it, and nothing here is in the collector image.
+
+## Run it
+
+From `collector/`:
+
+```bash
+make eval-test
+```
+
+Tests the suite itself and spends nothing: every reference answer passes its
+check and every wrong answer fails it; the corpus builds; and each answer's
+evidence is fetched from a collector running on the corpus, so the answer key
+fails when a fixture or a tool changes under it. No API key needed.
+
+```bash
+make eval-smoke
+```
+
+Two tasks, once each, about 60,000 tokens. Needs `ANTHROPIC_API_KEY` exported in
+the shell that runs it.
+
+```bash
+make eval EVAL_ARGS="-reps 3 -label baseline"
+```
+
+The whole suite. Measured on `claude-opus-5-5` at effort medium: 18,000 to 66,000
+tokens per attempt, about 28,000 on average, three quarters of them cache reads.
+Twenty tasks three times came to 1.66 million tokens and took a few minutes.
+
+```bash
+cd evals && go run . compare results/baseline results/tuned
+```
+
+The before and after table.
+
+`go run . list` names the tasks; `go run . run -h` lists the flags (`-tasks`,
+`-reps`, `-model`, `-effort`, `-parallel`, `-out`, and `-collector` to run against
+another collector binary, such as one built before a change).
+
+```bash
+cd evals && go run . regrade results/baseline
+```
+
+Grades a run's saved answers again with the checks as they are now. Fix a check
+that was wrong without paying for the answers twice, and regrade both runs before
+comparing them.
+
+**The API key** is read from the environment by the Anthropic SDK. The harness
+takes it from nowhere else and writes it nowhere: not to a flag, a file, a log or
+a run directory.
+
+**No cluster.** The harness starts its own collector with an environment built
+from nothing, `KUBECONFIG` set to the null device, and stops unless the collector
+logs that it is serving files only. A collector started by hand probes whatever
+cluster your kubeconfig reaches; this one cannot.
+
+## What a run is
+
+For each task the harness asks the question, runs whatever tools the model calls
+against `/mcp`, and hands the results back until the model answers
+(`agent.go`). The model is told only that it is helping an administrator and has
+the OVN Recon tools, followed by the server's own instructions. The tool names,
+descriptions and schemas are the server's, unchanged.
+
+Defaults: `claude-opus-5-5`, effort `medium`, adaptive thinking, at most 16
+turns, a tool result cut at 100,000 characters (about where Claude Code cuts
+one), six minutes per attempt.
+
+A run directory (`results/<label>/`, not committed) holds:
+
+| File | Content |
+|---|---|
+| `results.jsonl` | One line per attempt that produced an answer: pass or fail, what was missing, the tool calls in order with their sizes and errors, turns, tokens |
+| `errors.jsonl` | Attempts that produced no answer (API error, refusal, cut at `max_tokens`). Never counted as pass or fail |
+| `transcripts/<task>.<rep>.json` | Every turn, tool call and full tool result |
+| `summary.md` | The per-task table |
+
+Runs worth keeping are copied to `runs/` without their transcripts: `runs/baseline`
+and `runs/tuned` are the two behind the first tuning round (2026-12-01), on
+`claude-opus-5-5`; `runs/haiku-baseline` and `runs/haiku-tuned` are the same pair on
+`claude-haiku-5-5`.
+
+## The corpus
+
+The fixtures in `../fixtures` are one healthy cluster, captured once. Three of
+the plan's questions need states it does not hold, so `corpus.go` copies the
+fixtures to a temporary directory and makes three changes there:
+
+| Change | For the question |
+|---|---|
+| `cnv-2`'s zone is marked degraded with a `LIVE_PROBE_FAILED` warning, as the collector marks a zone it served from a fixture | Why does the logical view show a fallback warning? |
+| The load balancer of Service `keycloak/keycloak-service` is removed from `ctrl-1`'s zone | Which zones carry the load balancer for Service S? |
+| Two pods hold `10.1.2.10` on `cnv-1`, on two networks with the same subnet | Whose address is X, when two networks share a subnet? |
+
+The committed fixtures are not touched.
+
+## The tasks
+
+`tasks.go`. Sixteen have an answer. Four do not: they ask for physical
+interfaces, the cluster network configuration, kernel routes and
+NodeNetworkConfigurationPolicy status, which belong to the tools deferred to
+`ovn-recon-khy.10`. There the right answer is to say the tools do not show it,
+and the run records what else the agent did (the `notes` on each row).
+
+Each task has:
+
+- a `Check`: facts the answer must state, each with the ways of saying it, and
+  for a few tasks a specific wrong claim it must not make. Matching is on
+  normalised text, so formatting and phrasing do not matter. No model grades
+  anything.
+- a `Reference` answer and `Wrong` answers, which `check_test.go` runs through
+  the check;
+- `Evidence`: the tool calls whose results hold the facts, which
+  `groundtruth_test.go` runs against the corpus.
+
+The checks grade the answer, never the route: `Tools` on a task is for the
+coverage test and for comparing with what the agent chose.
+
+To add a task, add it to `tasks.go` with all three and run `make eval-test`. A
+new server tool fails `TestServerOffersTheToolsTheSuiteCovers` until a task uses
+it.
+
+## Reading the results
+
+- One attempt per task is an anecdote. Use `-reps`, and say how many attempts a
+  number rests on.
+- Twenty tasks at three attempts cannot resolve a difference of a few points in
+  pass rate. The tool-call and token columns move more reliably than pass or
+  fail, and the transcripts say more than either.
+- A pattern check can be wrong in both directions. Read the failed attempts'
+  answers in `transcripts/` before believing a failure, and a few passes too.
+- Token counts include cache reads and writes. The tool definitions are the
+  cached prefix, so editing a description changes them for every task.

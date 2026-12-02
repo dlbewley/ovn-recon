@@ -84,7 +84,7 @@ Reading the answer:
 - A load balancer nothing applies has no effect; note says so.
 - A headless Service (clusterIP None) has no load balancer at all.
 
-Backends are pod addresses: call find with one to see the pod. This shows OVN's rows, not the Service or EndpointSlice objects, and not NodePort handling on the host. Read-only; reads the services section of the collector's snapshots.`
+Backends are pod addresses: call find with one to see the pod. If find has no exact hit for it, the pod runs on a node whose zone the collector does not hold, or started after the snapshot; say so rather than searching further. This shows OVN's rows, not the Service or EndpointSlice objects, and not NodePort handling on the host. Read-only; reads the services section of the collector's snapshots.`
 
 func registerGetService(server *sdk.Server, d deps) {
 	addTool(server, &sdk.Tool{

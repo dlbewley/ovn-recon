@@ -39,3 +39,7 @@ _spike/
 # Python bytecode from the operator hack scripts and their tests
 __pycache__/
 *.pyc
+
+# MCP eval run directories (collector/evals/README.md); committed runs live in collector/evals/runs/
+collector/evals/results/
+collector/evals/evals

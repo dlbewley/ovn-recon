@@ -92,6 +92,8 @@ Use it first when a question starts from an address or a name ("whose is 10.131.
 Reading the answer:
 - It never picks one answer. User-defined networks may reuse the same subnet, so one address can be a different pod in each network: check each hit's network, and narrow with the network argument.
 - matchType matters. "exact" rows hold the value. "containment" rows hold a subnet or route the value falls inside, which says where the value would be routed, not who has it.
+- No exact hit for an address means no port, router port, NAT rule or VIP in the zones held has it: it is outside the cluster, unassigned, on a node whose zone the collector does not hold, or newer than the snapshot. That is the answer; listing the ports of the switch whose subnet contains it will not find it either.
+- total counts rows before the network and node filters and matched after them, so with a filter total can be larger than the hits you were given without anything being cut.
 - A pod on a layer 2 network appears in every zone (as a remote port away from its own node); a pod on the default network only in its node's zone.
 - Names match as case-insensitive substrings, on switches, routers, switch ports and namespaces only.
 
