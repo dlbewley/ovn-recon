@@ -1,0 +1,177 @@
+// Package mcpserver is the collector's read-only Model Context Protocol server
+// (epic ovn-recon-khy, docs/tasks/MCP_SERVER_PLAN.md): a stateless Streamable
+// HTTP handler the collector mounts at /mcp.
+//
+// Design rules it keeps:
+//
+//   - Stateless. Each request stands alone; anything that spans calls (a page
+//     offset) is an argument.
+//   - It never knows which gateway is in front of it: it reads no gateway
+//     header and returns bare tool names (the gateway adds the prefix).
+//   - No command execution. Tools read what the collector already holds; no
+//     tool input ever reaches a pod exec.
+//   - Bounded output. Lists are capped and say how to get the rest; the raw
+//     snapshot is a resource, not a tool result.
+//
+// To add a tool: write its file beside list_nodes.go with a
+// register<Name>(server, deps) function that calls addTool, and add that
+// function to the registrations list below. Resources go in resources.go.
+package mcpserver
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"net/http"
+	"runtime/debug"
+	"strings"
+	"time"
+
+	"github.com/google/jsonschema-go/jsonschema"
+	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/dlbewley/ovn-recon/collector/internal/snapshot"
+)
+
+// Path is where the collector mounts the handler.
+const Path = "/mcp"
+
+// ErrNodesUnknown is what Source.Nodes returns when the collector has no node
+// source, so a tool cannot tell an unknown node from a known one.
+var ErrNodesUnknown = errors.New("the collector has no node source")
+
+// Source is what the tools read: the collector's own resolution of zone
+// snapshots (cache, live probe, fixtures), so a tool and the REST route it
+// stands on report the same thing.
+type Source interface {
+	// Status is GET /api/v1/status, with the zone snapshots it was reduced
+	// from, in the same order as its Zones.
+	Status(ctx context.Context) (snapshot.CollectorStatus, []snapshot.LogicalTopologySnapshot, error)
+	// Snapshot is GET /api/v1/snapshots/{node} before any section is
+	// projected away. It reports snapshot.ErrNotFound for a node with none.
+	Snapshot(ctx context.Context, nodeName string) (snapshot.LogicalTopologySnapshot, error)
+	// Nodes names the nodes the collector serves a zone for, or
+	// ErrNodesUnknown.
+	Nodes(ctx context.Context) ([]string, error)
+}
+
+// Options configures the server.
+type Options struct {
+	// ConsoleURL is the OpenShift console's base URL
+	// (https://console-openshift-console.apps.example.com). With it, console
+	// links are absolute; without it they are paths under the console.
+	ConsoleURL string
+	// Logger receives the SDK's server and transport logs. Nil: none.
+	Logger *slog.Logger
+	// Now is the clock snapshot ages are measured against. Nil: time.Now.
+	Now func() time.Time
+}
+
+// deps is what every tool and resource handler is given.
+type deps struct {
+	source Source
+	links  linker
+	now    func() time.Time
+}
+
+// registrations is every tool the server offers. Add a tool's register
+// function here (khy.4: find, explain_policy, get_service, get_construct,
+// get_bond_state; khy.5: trace_path, get_findings).
+var registrations = []func(*sdk.Server, deps){
+	registerListNodes,
+	registerGetLogicalSummary,
+}
+
+const instructions = `OVN Recon answers questions about the OVN-Kubernetes logical network of one OpenShift cluster, read from each node's OVN northbound database (one zone per node). Everything here is read-only.
+
+Start with list_nodes: it names the nodes, says how fresh and how healthy each zone's snapshot is, and gives the node names the other tools take. Then get_logical_summary for one node's routers and switches per network.
+
+These tools see OVN's logical (northbound) state only. Physical interfaces, bridges and NodeNetworkState are not here; each answer links to the console page that shows them.`
+
+// New builds the MCP server over a source.
+func New(source Source, options Options) *sdk.Server {
+	now := options.Now
+	if now == nil {
+		now = time.Now
+	}
+	d := deps{source: source, links: newLinker(options.ConsoleURL), now: now}
+
+	server := sdk.NewServer(&sdk.Implementation{
+		Name:    "ovn-recon",
+		Title:   "OVN Recon",
+		Version: buildVersion(),
+	}, &sdk.ServerOptions{
+		Instructions: instructions,
+		Logger:       options.Logger,
+		// Nothing is added or removed after start-up and a stateless server
+		// cannot notify anyone, so no list-changed capability is claimed.
+		Capabilities: &sdk.ServerCapabilities{
+			Tools:     &sdk.ToolCapabilities{},
+			Resources: &sdk.ResourceCapabilities{},
+		},
+	})
+	for _, register := range registrations {
+		register(server, d)
+	}
+	registerResources(server, d)
+	return server
+}
+
+// NewHandler is the stateless Streamable HTTP handler for New's server. One
+// server is shared by every request: it holds no per-client state.
+func NewHandler(source Source, options Options) http.Handler {
+	server := New(source, options)
+	return sdk.NewStreamableHTTPHandler(func(*http.Request) *sdk.Server { return server }, &sdk.StreamableHTTPOptions{
+		// Required for protocol 2026-07-28, and the only mode the gateways
+		// planned for support (see the plan's design rules).
+		Stateless: true,
+		// A tool call is one request and one response, with no notifications
+		// in between, so answer in plain JSON rather than an event stream.
+		JSONResponse: true,
+		Logger:       options.Logger,
+	})
+}
+
+// addTool registers a typed tool. It is sdk.AddTool with the two things every
+// tool here shares: the read-only annotations, and the response_format
+// argument's allowed values written into the input schema so a client sees
+// them (the SDK infers types and descriptions from struct tags, not enums).
+func addTool[In, Out any](server *sdk.Server, tool *sdk.Tool, handler sdk.ToolHandlerFor[In, Out]) {
+	closedWorld := false
+	title := ""
+	if tool.Annotations != nil {
+		title = tool.Annotations.Title
+	}
+	tool.Annotations = &sdk.ToolAnnotations{
+		Title:          title,
+		ReadOnlyHint:   true,
+		IdempotentHint: true,
+		OpenWorldHint:  &closedWorld,
+	}
+	if tool.InputSchema == nil {
+		schema, err := jsonschema.For[In](nil)
+		if err != nil {
+			panic("mcpserver: input schema of tool " + tool.Name + ": " + err.Error())
+		}
+		if property := schema.Properties[responseFormatArgument]; property != nil {
+			property.Enum = []any{formatConcise, formatDetailed}
+			property.Default = []byte(`"` + formatConcise + `"`)
+		}
+		tool.InputSchema = schema
+	}
+	sdk.AddTool(server, tool, handler)
+}
+
+// buildVersion is the collector module's version when the binary was built
+// from a tagged module, else "dev".
+func buildVersion() string {
+	info, ok := debug.ReadBuildInfo()
+	if !ok {
+		return "dev"
+	}
+	version := strings.TrimSpace(info.Main.Version)
+	if version == "" || version == "(devel)" {
+		return "dev"
+	}
+	return version
+}

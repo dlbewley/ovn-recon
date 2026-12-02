@@ -37,8 +37,8 @@ build: fmt vet test ## Build collector binary
 	mkdir -p bin
 	go build -o bin/ovn-collector ./cmd/ovn-collector
 
-run: ## Run collector locally
-	go run ./cmd/ovn-collector
+run: ## Run collector locally, with the MCP server on at /mcp (COLLECTOR_MCP_ENABLED=false turns it off)
+	COLLECTOR_MCP_ENABLED=$${COLLECTOR_MCP_ENABLED:-true} go run ./cmd/ovn-collector
 
 image: ## Build a local single-platform collector container image
 	$(CONTAINER_ENGINE) build --platform $(IMAGE_PLATFORM) -t $(IMG) .

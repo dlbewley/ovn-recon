@@ -316,8 +316,18 @@ auth.RequireBearerToken(verifier, &auth.RequireBearerTokenOptions{...})
 auth.ProtectedResourceMetadataHandler(&oauthex.ProtectedResourceMetadata{...})
 ```
 
-The collector's `go.mod` is at Go 1.23; the SDK's minimum should be checked
-when the dependency is added.
+**As built (`ovn-recon-khy.1`, 2026-12-01).** The dependency is v1.9.0, whose
+`go.mod` asks for Go 1.25, so the collector's went from 1.23 to 1.25 (its image and
+CI already build with 1.27). The sample above still holds, with three differences:
+
+- The handler also sets `JSONResponse: true`: a tool call is one request and one
+  answer, so it is plain JSON, not an event stream.
+- The SDK infers a tool's input schema from struct tags but not an enum, so the
+  server's own `addTool` wrapper writes `response_format`'s two values into the
+  schema and sets the annotations for every tool.
+- The server lives in `collector/internal/mcpserver` and is mounted only when
+  `COLLECTOR_MCP_ENABLED=true`; `COLLECTOR_CONSOLE_URL`, when set, makes console
+  links absolute. `collector/README.md` says how to try it and how to add a tool.
 
 ### The split: collector-native tools first
 
