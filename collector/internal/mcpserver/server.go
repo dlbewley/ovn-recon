@@ -85,7 +85,7 @@ type deps struct {
 
 // registrations is every tool the server offers. Add a tool's register
 // function here (khy.4: find, explain_policy, get_service, get_construct,
-// get_bond_state; khy.5: trace_path, get_findings).
+// get_bond_state; khy.5: trace_path and get_findings, registered below).
 var registrations = []func(*sdk.Server, deps){
 	registerListNodes,
 	registerGetLogicalSummary,
@@ -94,11 +94,13 @@ var registrations = []func(*sdk.Server, deps){
 	registerGetService,
 	registerGetConstruct,
 	registerGetBondState,
+	registerTracePath,
+	registerGetFindings,
 }
 
 const instructions = `OVN Recon answers questions about the OVN-Kubernetes logical network of one OpenShift cluster, read from each node's OVN northbound database (one zone per node). Everything here is read-only.
 
-Start with list_nodes: it names the nodes, says how fresh and how healthy each zone's snapshot is, and gives the node names the other tools take. Then get_logical_summary for one node's routers and switches per network.
+Start with list_nodes: it names the nodes, says how fresh and how healthy each zone's snapshot is, and gives the node names the other tools take. Then get_logical_summary for one node's routers and switches per network. To diagnose: get_findings reports what looks broken under the rule ids the console uses, and trace_path walks the logical path between two endpoints and says where it stops.
 
 To locate something, call find with an IP, MAC, CIDR or name: it searches every zone and returns every row that holds the value. To look closer: get_construct for one switch or router, explain_policy for the ACLs on a pod's port, get_service for a Service's load balancers. get_bond_state reads a node's OVS bonds live.
 

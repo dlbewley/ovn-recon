@@ -192,7 +192,7 @@ func TestToolsAreBareNamedReadOnlyAndTakeAResponseFormat(t *testing.T) {
 			t.Errorf("%s: response_format enum = %v, want [concise detailed]", tool.Name, got)
 		}
 	}
-	if got, want := strings.Join(names, ","), "explain_policy,find,get_bond_state,get_construct,get_logical_summary,get_service,list_nodes"; got != want {
+	if got, want := strings.Join(names, ","), "explain_policy,find,get_bond_state,get_construct,get_findings,get_logical_summary,get_service,list_nodes,trace_path"; got != want {
 		t.Errorf("tools = %s, want %s", got, want)
 	}
 }

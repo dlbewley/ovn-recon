@@ -256,6 +256,20 @@ Kubernetes objects the collector does not watch, and wait with the physical rule
 Each result says which rules ran, so an agent never reads a quiet answer as a clean
 cluster.
 
+**As built (`ovn-recon-khy.5`, 2026-12-01).** `get_findings` also takes `limit` and
+`offset`, and reports per rule the zones it skipped and why: `match-ref-unresolved`
+skips a zone without the policy section, and `mac-binding-orphan` judges no zone
+until the collector sends `Static_MAC_Binding` (`ovn-recon-e2b.7`). `trace_path`
+takes three optional arguments beside its endpoints (`network`, `source_node`,
+`destination_node`) because an ambiguous endpoint is returned, never picked, and the
+caller needs a way to choose. Its model (what a hop is, how another node's zone is
+followed, what it does not model) is recorded on the bead and in the header of
+`collector/internal/mcpserver/trace_walk.go`. Two things it showed about the data:
+`Logical_Router_Policy` rows are not collected, so a reroute policy can override a
+route the walk reports (each such router hop says so), and the route order it
+assumes (longest prefix; then connected, dst-ip static, src-ip static) has been
+checked against the fixtures only, not against a live cluster's logical flows.
+
 All tools set `ReadOnlyHint: true` and `OpenWorldHint: false`. Every result that
 names a node or network carries the matching console URL so the agent can hand
 the person a link to the diagram.
