@@ -16,7 +16,7 @@ IMAGE_MANIFEST_WORK ?= localhost/$(IMAGE_NAME):$(IMAGE_TAG)-multiarch
 IMAGE_AMD64_WORK ?= localhost/$(IMAGE_NAME):$(IMAGE_TAG)-amd64
 IMAGE_ARM64_WORK ?= localhost/$(IMAGE_NAME):$(IMAGE_TAG)-arm64
 
-.PHONY: help fmt vet test build run image push clean
+.PHONY: help fmt vet test build run image push clean eval-collector eval-test eval-smoke eval
 
 help: ## Show this help message
 	@echo 'Usage: make [target]'
@@ -39,6 +39,23 @@ build: fmt vet test ## Build collector binary
 
 run: ## Run collector locally, with the MCP server on at /mcp (COLLECTOR_MCP_ENABLED=false turns it off)
 	COLLECTOR_MCP_ENABLED=$${COLLECTOR_MCP_ENABLED:-true} go run ./cmd/ovn-collector
+
+# The MCP eval suite (ovn-recon-khy.7) is its own Go module in evals/, so the
+# targets above never build or test it. See evals/README.md.
+EVAL_ARGS ?=
+
+eval-collector: ## Build the collector binary the eval suite runs (no fmt, vet or tests)
+	mkdir -p bin
+	go build -o bin/ovn-collector ./cmd/ovn-collector
+
+eval-test: eval-collector ## Test the eval suite's checks, corpus and answer key (no API key, no tokens)
+	cd evals && EVALS_REQUIRE_COLLECTOR=1 go test -count=1 ./...
+
+eval-smoke: eval-collector ## Run two eval tasks once (needs ANTHROPIC_API_KEY; spends tokens)
+	cd evals && go run . run -tasks smoke -label smoke $(EVAL_ARGS)
+
+eval: eval-collector ## Run the MCP eval suite (needs ANTHROPIC_API_KEY; spends tokens). EVAL_ARGS="-reps 3 -label baseline"
+	cd evals && go run . run $(EVAL_ARGS)
 
 image: ## Build a local single-platform collector container image
 	$(CONTAINER_ENGINE) build --platform $(IMAGE_PLATFORM) -t $(IMG) .
