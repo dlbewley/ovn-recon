@@ -38,7 +38,7 @@ make eval EVAL_ARGS="-reps 3 -label baseline"
 
 The whole suite. Measured on `claude-opus-5-5` at effort medium: 18,000 to 66,000
 tokens per attempt, about 28,000 on average, three quarters of them cache reads.
-Twenty tasks three times came to 1.66 million tokens and took about four minutes.
+Twenty tasks three times came to 1.66 million tokens and took a few minutes.
 
 ```bash
 cd evals && go run . compare results/baseline results/tuned
