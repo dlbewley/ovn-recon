@@ -1,6 +1,11 @@
 # Plan: OVN Recon MCP Server
 
-Status: proposal (2026-11-04). Epic: `ovn-recon-khy`.
+Status: proposal (2026-11-04), revised 2026-12-01. Epic: `ovn-recon-khy`.
+
+> **Revision 2026-12-01.** A month of feature work changed what the server can stand
+> on. The gateway, authorization and stateless design below are unchanged. The tool
+> surface, the derived-model approach and the phases are rewritten; see
+> [What changed since the first draft](#what-changed-since-the-first-draft).
 
 ## Intent
 
@@ -40,6 +45,49 @@ not duplicate that. Its value is in two things no generic server can do:
 An agent holding both can answer "why can't pod A reach pod B" or "which node is
 missing the localnet mapping for CUDN X" in one or two tool calls. That is the
 product.
+
+## What changed since the first draft
+
+The first draft assumed the collector served per-node snapshots and nothing else,
+and that the plugin's derived knowledge was one selectors file.
+
+**The collector now serves most of what the tools need** (all in Go, all read from
+the snapshots it already holds):
+
+| Endpoint | Since | What a tool gets from it |
+|---|---|---|
+| `GET /api/v1/status` | `ovn-recon-1zx` | Per zone: node, age, health, OVN version, warnings; warm-up progress |
+| `GET /api/v1/lookup/{ip\|mac\|cidr\|name}/{value}` | `ovn-recon-tpp.1` | Every northbound row that holds an address or name, across zones, with the match type |
+| `GET /api/v1/attachments` | `ovn-recon-nfs.4` | Pods and VM launcher pods per NAD and node |
+| `GET /api/v1/sections/...` (`policy`, `services`) | `ovn-recon-e2b.5`, `e2b.6` | ACLs, port groups and address sets attributed to their Kubernetes owners; load balancers and groups |
+| `GET /api/v1/ovs/bonds/{node}` | `ovn-recon-1tw.7` | Live OVS bond members and LACP state (`ovs-appctl bond/show`) |
+
+The snapshot itself also grew: the columns first skipped, `Gateway_Chassis`,
+`NB_Global`, and per-port detail (`ovn-recon-e2b.3`, `e2b.4`).
+
+**The derived knowledge grew, almost all of it in TypeScript**, as pure modules the
+browser runs:
+
+- the findings engine (`src/insights/`, epic `ovn-recon-7i6`): 22 physical and
+  Kubernetes rules and 5 logical ones, each with evidence, a remedy and a stable id;
+- the address book and the masquerade model (`addressBook.ts`, `masqueradeIps.ts`):
+  "whose is this address?", never picking one of several candidates;
+- the network model (`networkPageModel.ts`): one network's placement on every node;
+- the cluster network configuration model (`cnoConfigModel.ts`): Cluster Network
+  Operator settings and a feature-prerequisite checklist;
+- the physical graph model, which now knows OVS bonds, SR-IOV functions, EVPN devices
+  and kernel route tables.
+
+**Console links are settled.** Every page path is built in `src/routes.ts`, and the
+graph pages take `?select=KIND:NAME`. Open question 5 is closed.
+
+**Still true:** the operator creates no NetworkPolicy for the collector.
+
+Two consequences shape the rest of this revision. The tool surface gets wider where
+the collector already has the data, and the plan to port "the selectors" to Go is no
+longer a bounded task: it would mean rewriting the rules and four models and keeping
+them in step with the UI. That choice is deferred; see
+[The split](#the-split-collector-native-tools-first).
 
 ## Context: what shipped in late 2026
 
@@ -135,16 +183,58 @@ Tool names are bare (no product prefix). The gateway prepends the prefix from
 the registration and strips it on `tools/call`, and desktop clients namespace
 by server name. The documented prefix for registration is `ovnrecon_`.
 
+Tools are in two groups. The first reads only what the collector already holds
+and is built in Go, in the collector. The second needs the derived models that
+exist in TypeScript and waits on a decision
+([The split](#the-split-collector-native-tools-first)).
+
+**Collector-native (phases A and C):**
+
 | Tool | Input | Returns | Phase |
 |---|---|---|---|
-| `list_nodes` | `response_format` | Nodes with collector health, zone status, counts of switches/routers/ports, console deep link per node | A |
+| `list_nodes` | `response_format` | Per zone: collector health, snapshot age, OVN version, warnings, counts of switches, routers and ports, warm-up progress, console link. Wraps `/api/v1/status` | A |
 | `get_logical_summary` | `node`, `response_format` | Routers, switches, port counts, NAT and static route counts for one zone, grouped per network | A |
-| `get_node_summary` | `node`, `response_format` | Physical view: interfaces, bridges, VRFs, bridge mappings, CUDN/NAD placement, LLDP neighbors | C |
-| `get_network` | `name` (CUDN/UDN/NAD) | Nodes carrying it, interface and bridge per node, namespaces, NADs, RouteAdvertisements | C |
-| `lookup_address` | `ip` or `mac` or `pod` (`namespace/name`) | Logical switch port, switch, router, NAT rows, static routes that match, console deep link | C |
-| `check_consistency` | none | Per-node diff of bridge mappings and per-network switch presence; outliers named | C |
-| `trace_path` | `source`, `destination` (ip or pod) | Ordered hops through the logical graph and the first point where the walk fails | D |
-| `lint` | optional `node` | Findings: collector warnings (`FALLBACK`, `ZONE_COLLECTION_FAILED`), CUDN without NAD, missing bridge mapping, RouteAdvertisements with no FRR state | D |
+| `find` | `value`, optional `kind` (`ip`, `mac`, `cidr`, `name`; detected when omitted) | Every row that holds the value, across zones: port, switch, router, NAT, static route, load balancer VIP, with the match type and a console link. Returns every candidate tagged with its network and never picks one, because user-defined network subnets may overlap. Wraps `/api/v1/lookup/`. Replaces `lookup_address` | C |
+| `explain_policy` | `pod` (`namespace/name`) or `port`, optional `node` | The ACLs that apply to the port through its switch and port groups, in evaluation order (tier, priority, direction, action, match), each with the NetworkPolicy, MultiNetworkPolicy or AdminNetworkPolicy that owns it | C |
+| `get_service` | `service` (`namespace/name`) or a VIP | Load balancer rows and VIPs, backends, the switches and routers that carry them, and which zones do | C |
+| `get_construct` | `node`, `kind` (`switch`, `router`), `name` | One construct: ports with addresses and state, NAT grouped by intent, static routes, router policies, console link to its page | C |
+| `get_bond_state` | `node` | Live OVS bond state: active member, each member's enabled and LACP status. The only runtime, not configured, state the server exposes; marked when the answer is not live | C |
+| `trace_path` | `source`, `destination` (ip or pod) | Ordered hops through the logical graph, the ACL or load balancer a hop meets, and the first point where the walk fails | D |
+| `get_findings` (logical) | optional `node`, `severity` | The findings the UI shows for a zone, by the same rule id. See below for which rules | D |
+
+**Derived (phase G, after the decision):**
+
+| Tool | Input | Returns |
+|---|---|---|
+| `get_node_summary` | `node`, `response_format` | Physical view: interfaces, bridges, kernel and OVS bonds, VRFs, bridge mappings, SR-IOV functions, EVPN devices, CUDN and NAD placement, LLDP neighbours |
+| `get_network` | `name` (CUDN, UDN or NAD) | Nodes carrying it, interface and bridge per node, namespaces, NADs, RouteAdvertisements, network ID and masquerade pair, pods and VMs attached per node, and its findings |
+| `get_network_config` | optional `feature` | The Cluster Network Operator's settings, set or defaulted, and the capability checklist: per feature (route advertisements, EVPN, IPsec, MultiNetworkPolicy and others) each prerequisite met, unmet or unknown |
+| `get_findings` (physical) | optional `node`, `network`, `severity` | The physical and Kubernetes findings, by the same rule id as the UI |
+| `match_route` | `address`, `node` | The kernel route (main and VRF tables) and the OVN router route that carry the address, with the runners-up. Depends on `ovn-recon-tpp.3` |
+
+Changes from the first draft:
+
+- `lookup_address` became `find`, since the lookup endpoint already answers names and
+  CIDRs as well.
+- `lint` became `get_findings`. Its four ad hoc checks are replaced by the rules of
+  `ovn-recon-7i6`, so an agent and the UI report the same thing under the same id.
+- `check_consistency` is dropped. What it diffed is reported by `get_findings`
+  (`localnet-unmapped`, `workload-on-unmapped-node`) and by `get_network`'s placement.
+- `explain_policy`, `get_service`, `get_construct`, `get_bond_state`,
+  `get_network_config` and `match_route` are new.
+
+That is fourteen names against the first draft's eight, and the guidance above favours
+fewer. `get_construct` and `get_service` are the first candidates to become resources
+if the evals show agents choosing badly among them.
+
+**Which logical rules `get_findings` reports in Go.** Three of the five read the
+snapshot and nothing else: `match-ref-unresolved`, `mac-binding-orphan` and
+`collector-degraded`. They are ported to Go against the same snapshot fixtures the
+Jest tests use, and a test compares rule ids with `src/insights/registry.ts` so the
+two lists cannot drift apart unnoticed. `lsp-down` and `mnp-missing-nad` also need
+Kubernetes objects the collector does not watch, and wait with the physical rules.
+Each result says which rules ran, so an agent never reads a quiet answer as a clean
+cluster.
 
 All tools set `ReadOnlyHint: true` and `OpenWorldHint: false`. Every result that
 names a node or network carries the matching console URL so the agent can hand
@@ -161,11 +251,12 @@ the person a link to the diagram.
 ### Prompts
 
 - `diagnose_connectivity` — arguments `source`, `destination`; a playbook that
-  calls `lookup_address` on both, then `trace_path`, then `lint`.
-- `explain_node` — argument `node`; narrates `get_node_summary` and
-  `get_logical_summary` for someone new to OVN-Kubernetes.
-- `audit_network` — argument `name`; `get_network` plus `check_consistency`
-  scoped to that network.
+  calls `find` on both, then `trace_path`, `explain_policy` on each end, then
+  `get_findings`.
+- `explain_node` — argument `node`; narrates `get_logical_summary`, and
+  `get_node_summary` once phase G lands, for someone new to OVN-Kubernetes.
+- `audit_network` — argument `name`; `get_network` plus `get_findings` scoped to
+  that network. Needs the derived tools (phase G).
 
 ## Architecture
 
@@ -183,7 +274,8 @@ the person a link to the diagram.
                          │  /.well-known/oauth-protected-resource (direct mode only)
                          │                                      │
                          │  snapshot store  ◀─ probe (pod exec) │
-                         │  derived model   ◀─ informers (NNS, CUDN, UDN, NAD, RA)
+                         │  lookup, status, attachments, sections, bond state
+                         │  (derived model: deferred, see The split)
                          └──────────────────────────────────────┘
 ```
 
@@ -206,13 +298,13 @@ API, confirmed with `go doc`:
 
 ```go
 // Tool handler: typed input and output, schema generated from struct tags.
-func lookupAddress(ctx context.Context, req *mcp.CallToolRequest, in LookupInput) (*mcp.CallToolResult, LookupOutput, error)
+func find(ctx context.Context, req *mcp.CallToolRequest, in FindInput) (*mcp.CallToolResult, FindOutput, error)
 
 mcp.AddTool(server, &mcp.Tool{
-    Name:        "lookup_address",
+    Name:        "find",
     Description: "...",
     Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, OpenWorldHint: ptr(false)},
-}, lookupAddress)
+}, find)
 
 // Stateless Streamable HTTP, per SEP-2567.
 handler := mcp.NewStreamableHTTPHandler(func(*http.Request) *mcp.Server { return server },
@@ -227,16 +319,30 @@ auth.ProtectedResourceMetadataHandler(&oauthex.ProtectedResourceMetadata{...})
 The collector's `go.mod` is at Go 1.23; the SDK's minimum should be checked
 when the dependency is added.
 
-### Derived model in Go
+### The split: collector-native tools first
 
-The physical-topology tools need the relationships the plugin computes in
-TypeScript. Plan: port the pure functions in `nodeVisualizationSelectors.ts`
-to a Go package in the collector, driven by the same fixture files and
-asserting the same outputs as the Jest suite. The collector then watches
-`NodeNetworkState`, `ClusterUserDefinedNetwork`, `UserDefinedNetwork`,
-`NetworkAttachmentDefinition` and `RouteAdvertisements` with informers, which
-also lets it serve those relationships to the plugin later if we ever want to
-move that work server-side.
+The first draft planned to port the pure functions of
+`nodeVisualizationSelectors.ts` to Go and add informers for NodeNetworkState, CUDN,
+UDN, NAD and RouteAdvertisements. Since then the derived knowledge has spread across
+the findings engine and four models, all TypeScript. There are now two ways to give
+the server that knowledge, and neither is cheap:
+
+| | Port to Go | Run the TypeScript models server-side |
+|---|---|---|
+| What it takes | Rewrite the other 24 rules and four models in Go, with informers | A Node process that imports `src/insights` and the models, fed by the collector's REST API and the Kubernetes API |
+| Agreement with the UI | By discipline: shared fixtures and a rule-id check, forever | By construction: the same code |
+| Runtime | One binary, as today | A Node runtime, as a second container or a fourth image |
+| Risk | Drift; every new rule is written twice | A spot check found no React or console SDK import in the rule and model files, `clusterSearchModel.ts` excepted, but nothing has run them outside the browser or Jest |
+
+**Decision (2026-12-01): split, and defer that choice.** Build the collector-native
+tools in Go now. They need no port, and they are the half no generic Kubernetes MCP
+server can offer. Decide between the two columns above (`ovn-recon-khy.11`) once the
+evals (`ovn-recon-khy.7`) show which physical and configuration questions agents
+actually ask. Until then `ovn-recon-khy.3` (the Go port) and the derived tools
+(`ovn-recon-khy.10`) do not start.
+
+The cost of the split is stated in every answer rather than hidden: a tool that
+cannot see the physical side says so, and names the console page that can.
 
 ### Operator wiring
 
@@ -396,6 +502,9 @@ the fixture corpus:
 - Which interface and bridge carry CUDN `<x>` on node `<y>`?
 - Which node is missing the bridge mapping for localnet `<z>`?
 - What is the logical path from pod `<a>` to pod `<b>`?
+- Which policy drops traffic from pod `<a>` to pod `<b>`, and who owns it?
+- Whose address is `<ip>`, when two networks use the same subnet?
+- Which zones carry the load balancer for Service `<s>`?
 - Why does the logical view for node `<y>` show a fallback warning?
 
 Manual verification uses [MCP Inspector](https://github.com/modelcontextprotocol/inspector)
@@ -404,14 +513,18 @@ for end-to-end use from Claude Code.
 
 ## Phases
 
-- **A. Foundation.** SDK dependency, `/mcp` handler, `list_nodes`,
-  `get_logical_summary`, resources, fixture mode, Inspector-verified.
+- **A. Foundation.** SDK dependency, `/mcp` handler, `list_nodes` over the status
+  endpoint, `get_logical_summary`, resources, fixture mode, Inspector-verified.
 - **B. Operator.** `spec.mcp`, NetworkPolicy, Kuadrant registrar, status.
-- **C. Derived model.** Selector port to Go, informers, `get_node_summary`,
-  `get_network`, `lookup_address`, `check_consistency`.
-- **D. Diagnosis.** `trace_path`, `lint`, prompts.
+- **C. Collector-native tools.** `find`, `explain_policy`, `get_service`,
+  `get_construct`, `get_bond_state`.
+- **D. Diagnosis.** `trace_path`, `get_findings` over the three snapshot-only
+  logical rules, the `diagnose_connectivity` prompt.
 - **E. Hardening.** Direct-mode auth, evals, description tuning, docs.
 - **F. Praxis.** Second registrar when the `aigateway.praxis.io` API ships.
+- **G. Derived tools.** After the decision in `ovn-recon-khy.11`:
+  `get_node_summary`, `get_network`, `get_network_config`, the physical findings,
+  `match_route`, and the two prompts that need them.
 
 ## Initial Beads Backlog Mapping
 
@@ -420,13 +533,15 @@ for end-to-end use from Claude Code.
 | MCP server epic | epic | `ovn-recon-khy` | `OPEN` |
 | MCP foundation: stateless `/mcp` with `list_nodes` and `get_logical_summary` | task | `ovn-recon-khy.1` | `OPEN` |
 | Operator: `spec.mcp`, NetworkPolicy, conditional gateway registration | task | `ovn-recon-khy.2` | `OPEN` |
-| Port physical-topology selectors from TypeScript to Go | task | `ovn-recon-khy.3` | `OPEN` |
-| Tools: `lookup_address`, `get_network`, `check_consistency` | task | `ovn-recon-khy.4` | `OPEN` |
-| Tools: `trace_path` and `lint` | task | `ovn-recon-khy.5` | `OPEN` |
+| Port physical-topology selectors from TypeScript to Go (on hold: one outcome of `khy.11`) | task | `ovn-recon-khy.3` | `OPEN` |
+| Tools: `find`, `explain_policy`, `get_service`, `get_construct`, `get_bond_state` | task | `ovn-recon-khy.4` | `OPEN` |
+| Tools: `trace_path` and `get_findings` (snapshot-only logical rules) | task | `ovn-recon-khy.5` | `OPEN` |
 | Direct-access auth mode with TokenReview verifier | task | `ovn-recon-khy.6` | `OPEN` |
 | Evals and tool-description iteration loop | task | `ovn-recon-khy.7` | `OPEN` |
 | Prompts and user documentation | task | `ovn-recon-khy.8` | `OPEN` |
-| Praxis registrar | task | `ovn-recon-khy.9` | `OPEN` |
+| Praxis registrar | task | `ovn-recon-khy.9` | `DEFERRED` |
+| Derived tools: `get_node_summary`, `get_network`, `get_network_config`, physical findings, `match_route` | task | `ovn-recon-khy.10` | `OPEN` |
+| Decide: port the derived models to Go, or run the TypeScript ones server-side | decision | `ovn-recon-khy.11` | `OPEN` |
 
 ## Open questions
 
@@ -438,10 +553,17 @@ for end-to-end use from Claude Code.
    `spec.collector.enabled`?
 3. Is the `credentialRef` shared-secret check worth the operational cost, given
    NetworkPolicy already limits ingress?
-4. Should the ported Go selectors eventually replace the TypeScript ones, with
-   the plugin consuming derived relationships from the collector?
-5. What is the right console deep-link format once the OVN perspective
-   cross-links (`ovn-recon-s3t.16`, `ovn-recon-s3t.31`) land?
+4. Superseded 2026-12-01 by `ovn-recon-khy.11`: port the derived models to Go, or
+   run the TypeScript ones server-side. If they are ported, should the plugin then
+   consume derived relationships from the collector?
+5. Resolved 2026-12-01: links are built by `src/routes.ts`, with `?select=KIND:NAME`
+   on the graph pages. The server needs the same path builders in Go, kept in step
+   by a test over the route patterns.
+6. Fourteen tools or fewer? Settle with the evals whether `get_construct` and
+   `get_service` are tools or resources.
+7. `explain_policy` reads the policy section, megabytes on a real cluster. Confirm
+   the collector can answer for one port without assembling the whole section per
+   call.
 
 ## References
 
