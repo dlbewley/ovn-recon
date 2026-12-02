@@ -7,11 +7,16 @@ on:
     paths:
       - 'collector/**'
       - '.github/workflows/collector-release.yaml'
+      # docs/EVENT_REASON_CATALOG.md is embedded in the collector as a copy and
+      # TestResources compares the two, so a change to it must run these tests
+      # even when nothing under collector/ changed. See beads ovn-recon-12y.
+      - 'docs/EVENT_REASON_CATALOG.md'
   pull_request:
     branches: [ main ]
     paths:
       - 'collector/**'
       - '.github/workflows/collector-release.yaml'
+      - 'docs/EVENT_REASON_CATALOG.md'
 
 jobs:
   build:
