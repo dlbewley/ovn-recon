@@ -21,6 +21,7 @@ import (
 
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
+	networkingv1 "k8s.io/api/networking/v1"
 	rbacv1 "k8s.io/api/rbac/v1"
 	storagev1 "k8s.io/api/storage/v1"
 	"k8s.io/apimachinery/pkg/labels"
@@ -112,6 +113,8 @@ func ManagerCacheOptions() cache.Options {
 //   - storagev1.StorageClass - auto-mode viability check for the managed
 //     cache claim; same cluster-wide-informer argument, and the objects are
 //     not this operator's to label-scope.
+//   - networkingv1.NetworkPolicy - the collector's one policy, read only
+//     inside CreateOrUpdate.
 //
 // Unstructured is pinned to false (also the controller-runtime default) so the
 // ConsolePlugin (console.openshift.io/v1) and Console (operator.openshift.io/v1)
@@ -135,6 +138,7 @@ func ManagerClientOptions() client.Options {
 				&rbacv1.RoleBinding{},
 				&corev1.PersistentVolumeClaim{},
 				&storagev1.StorageClass{},
+				&networkingv1.NetworkPolicy{},
 			},
 		},
 	}

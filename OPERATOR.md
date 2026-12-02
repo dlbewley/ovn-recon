@@ -58,6 +58,9 @@ the object was created. To see what the operator actually resolved, read
 | `collector.cache.storage.claimName` | `string` | `<collector>-cache` | Claim to mount (and to create, in managed mode). |
 | `collector.cache.storage.size` | `string` | `1Gi` | Managed claim size. |
 | `collector.cache.storage.storageClassName` | `string` | _cluster default_ | Managed claim StorageClass. |
+| `mcp.enabled` | `bool` | `false` | Turns on the collector's read-only MCP endpoint (`/mcp`) and its registration with an MCP gateway. Needs the collector. See [MCP Server](#mcp-server). |
+| `mcp.gateway.mode` | `string` | `auto` | Gateway to register with. `auto` uses the Kuadrant MCP gateway when its API is installed and otherwise registers nowhere; `kuadrant` requires it; `praxis` is reserved and not supported yet; `none` never registers. |
+| `mcp.gateway.prefix` | `string` | `ovnrecon_` | Prefix the gateway puts on this server's tool names. Lowercase letters, digits and underscores. |
 
 ### Migration Notes
 
@@ -134,6 +137,60 @@ Set a switch to `false`, or remove it, to take the additions away again.
 - Each tab and action is a console extension that requires a feature flag
   (`OVN_RECON_RESOURCE_TABS`, `OVN_RECON_RESOURCE_ACTIONS`) which only these switches set.
 
+### Collector NetworkPolicy
+
+The operator creates a NetworkPolicy named `<name>-collector` in the target namespace that
+admits ingress to the collector pods on TCP 8090 only from:
+
+- the plugin pods of the same `OvnRecon` (the console reaches the collector through the plugin
+  pod's nginx, not through a `ConsolePlugin` proxy), and
+- with MCP registered, the namespaces of the MCP gateway and of its broker.
+
+It applies **whether or not MCP is enabled**. The collector has no authentication of its own,
+so before this policy any pod on the cluster network could read it. Anything else that called
+the collector Service directly (a Route you added, a script in another namespace) stops
+working; `oc port-forward` is not affected.
+
+### MCP Server
+
+`spec.mcp.enabled: true` switches on the collector's read-only Model Context Protocol endpoint
+and, where a gateway is found, registers it. Off by default.
+
+With the Kuadrant MCP gateway (Red Hat Connectivity Link) installed, the operator finds the
+cluster's `MCPGatewayExtension`, reads the `Gateway` it names, and creates in the target
+namespace, owned by the `OvnRecon`:
+
+- an `HTTPRoute` `<name>-mcp` attached to the Gateway's backend listener (`mcps`, or the first
+  wildcard listener that is not the public one), with hostname `<name>.<listener wildcard>`
+  and the collector Service as its only backend, matching `/mcp` only;
+- an `mcp.kuadrant.io/v1` `MCPServerRegistration` `<name>-mcp` pointing at that route, with
+  `spec.prefix` and `spec.path: /mcp`.
+
+Turning MCP off, or changing the mode to `none`, removes both. The gateway's
+`MCPServerRegistration.spec.prefix` is immutable, so a new prefix replaces the registration.
+
+The operator does not create a `Gateway`, an `MCPGatewayExtension`, an `AuthPolicy` or a
+`ReferenceGrant`, and it does not check that the Gateway's `allowedRoutes` admit a route from
+the target namespace. With several `MCPGatewayExtension`s it picks a `Ready` one, then the
+first by namespace and name. Authentication and per-tool authorization are the gateway's.
+
+A gateway problem never fails the reconcile. The outcome is in `status.mcp`:
+
+```bash
+oc get ovnrecon ovn-recon -o jsonpath='{.status.mcp}' | jq
+```
+
+| Field | Meaning |
+|-------|---------|
+| `mode` | What the mode resolved to: `kuadrant`, `praxis` or `none`. |
+| `registered` | Whether the registration objects exist. Whether the gateway accepted them is on the `MCPServerRegistration`'s own `Ready` condition. |
+| `reason`, `message` | The outcome; `reason` is also the `MCPRegistered` condition's reason. See `docs/EVENT_REASON_CATALOG.md`. |
+| `registrations` | The objects the operator created. |
+| `gateway` | The Gateway and listener the route attaches to. |
+| `endpoint` | The gateway's MCP URL for clients, derived from the public listener and `publicHost`; absent when it cannot be derived. |
+
+`status.mcp` is absent while MCP is off.
+
 ### Status Conditions
 
 | Condition Type | Description |
@@ -143,6 +200,7 @@ Set a switch to `false`, or remove it, to take the additions away again.
 | `NamespaceReady`| `True` if the `targetNamespace` exists and is accessible. |
 | `ServiceReady` | `True` if the backend Service is reconciled. |
 | `ConsolePluginReady` | `True` if the `ConsolePlugin` resource is reconciled. |
+| `MCPRegistered` | `True` while the MCP gateway registration objects exist. `False` with reason `MCPDisabled` on an install that does not use MCP. |
 
 ### Effective Configuration (`status.effective`)
 
@@ -168,6 +226,7 @@ oc get ovnrecon ovn-recon -o jsonpath='{.status.effective}' | jq
 | `collector.cache.backing` | What the collector Deployment **actually mounts** (`PVC` or `EmptyDir`) after any auto-mode fallback. Empty while the collector is disabled. |
 | `collector.cache.fallbackReason` | Why auto mode fell back to `EmptyDir`, when it did. |
 | `collector.cache.claimName`, `managed`, `size`, `storageClassName` | The claim in use or being created. |
+| `mcp.enabled`, `gatewayMode`, `prefix` | Resolved `spec.mcp`. `gatewayMode` is the requested mode; what it resolved to is `status.mcp.mode`. |
 
 ---
 

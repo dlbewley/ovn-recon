@@ -65,6 +65,10 @@ func explicitDefaultsCR(name string) *reconv1beta1.OvnRecon {
 					},
 				},
 			},
+			MCP: reconv1beta1.MCPSpec{
+				Enabled: boolPtr(false),
+				Gateway: reconv1beta1.MCPGatewaySpec{Mode: "auto", Prefix: "ovnrecon_"},
+			},
 		},
 	}
 }
@@ -101,6 +105,8 @@ func TestEmptySpecRendersSameAsExplicitDefaults(t *testing.T) {
 		"collector enabled":             {collectorFeatureEnabled(bare), collectorFeatureEnabled(explicit)},
 		"console plugin enabled":        {consolePluginEnabledFor(bare), consolePluginEnabledFor(explicit)},
 		"console integration":           {consolePluginIntegrationFor(bare), consolePluginIntegrationFor(explicit)},
+		"mcp":                           {effectiveMCPFor(bare), effectiveMCPFor(explicit)},
+		"collector network policy":      {DesiredCollectorNetworkPolicy(bare, nil).Spec, DesiredCollectorNetworkPolicy(explicit, nil).Spec},
 		"cache wants PVC":               {collectorCacheWantsPVC(bare), collectorCacheWantsPVC(explicit)},
 		"cache claim name":              {collectorCacheClaimNameFor(bare), collectorCacheClaimNameFor(explicit)},
 		"operator log/event policy":     {policiesOf(bare), policiesOf(explicit)},
@@ -181,6 +187,7 @@ func TestEffectiveConfigReportsResolvedValuesForBareCR(t *testing.T) {
 				ClaimName: "ovn-recon-collector-cache", Managed: true, Size: "1Gi",
 			},
 		},
+		MCP: reconv1beta1.EffectiveMCP{Enabled: false, GatewayMode: "auto", Prefix: "ovnrecon_"},
 	}
 	if !reflect.DeepEqual(eff, want) {
 		t.Fatalf("effective config mismatch:\n got:  %+v\n want: %+v", eff, want)

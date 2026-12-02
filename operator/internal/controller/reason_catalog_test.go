@@ -6,6 +6,7 @@ import (
 	"go/token"
 	"sort"
 	"strconv"
+	"strings"
 	"testing"
 )
 
@@ -43,9 +44,39 @@ func TestOperatorEventReasonCatalogIsStable(t *testing.T) {
 		return true
 	})
 
+	// The MCP reasons are constants in mcp.go, because one outcome feeds the
+	// event, the condition and status.mcp.reason.
+	mcpFile, err := parser.ParseFile(fileSet, "mcp.go", nil, 0)
+	if err != nil {
+		t.Fatalf("failed to parse mcp source: %v", err)
+	}
+	ast.Inspect(mcpFile, func(n ast.Node) bool {
+		spec, ok := n.(*ast.ValueSpec)
+		if !ok {
+			return true
+		}
+		for i, name := range spec.Names {
+			if !strings.HasPrefix(name.Name, "reason") || i >= len(spec.Values) {
+				continue
+			}
+			addReasonFromArg(t, spec.Values, i, reasons)
+		}
+		return true
+	})
+
 	expected := []string{
 		"CollectorCacheFallback",
 		"CollectorDeploymentReconcileFailed",
+		"CollectorNetworkPolicyReconcileFailed",
+		"MCPCollectorDisabled",
+		"MCPDisabled",
+		"MCPGatewayNone",
+		"MCPGatewayNotFound",
+		"MCPGatewayUnsupported",
+		"MCPRegistered",
+		"MCPRegistrationFailed",
+		"MCPUnregisterFailed",
+		"MCPUnregistered",
 		"CollectorFeatureDisabled",
 		"CollectorRBACReconcileFailed",
 		"CollectorReady",
