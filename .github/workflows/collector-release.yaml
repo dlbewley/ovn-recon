@@ -7,11 +7,25 @@ on:
     paths:
       - 'collector/**'
       - '.github/workflows/collector-release.yaml'
+      # Files outside collector/ that its tests read: the event catalog it embeds a
+      # copy of, the page routes its console links mirror, and the plugin's rules
+      # whose ids get_findings must match.
+      - 'docs/EVENT_REASON_CATALOG.md'
+      - 'src/routes.ts'
+      - 'src/insights/registry.ts'
+      - 'src/insights/rules/**'
   pull_request:
     branches: [ main ]
     paths:
       - 'collector/**'
       - '.github/workflows/collector-release.yaml'
+      # Files outside collector/ that its tests read: the event catalog it embeds a
+      # copy of, the page routes its console links mirror, and the plugin's rules
+      # whose ids get_findings must match.
+      - 'docs/EVENT_REASON_CATALOG.md'
+      - 'src/routes.ts'
+      - 'src/insights/registry.ts'
+      - 'src/insights/rules/**'
 
 jobs:
   build:
