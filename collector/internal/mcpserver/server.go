@@ -17,7 +17,8 @@
 //
 // To add a tool: write its file beside list_nodes.go with a
 // register<Name>(server, deps) function that calls addTool, and add that
-// function to the registrations list below. Resources go in resources.go.
+// function to the registrations list below. Resources go in resources.go,
+// prompts in prompts.go.
 package mcpserver
 
 import (
@@ -126,12 +127,14 @@ func New(source Source, options Options) *sdk.Server {
 		Capabilities: &sdk.ServerCapabilities{
 			Tools:     &sdk.ToolCapabilities{},
 			Resources: &sdk.ResourceCapabilities{},
+			Prompts:   &sdk.PromptCapabilities{},
 		},
 	})
 	for _, register := range registrations {
 		register(server, d)
 	}
 	registerResources(server, d)
+	registerPrompts(server, d)
 	return server
 }
 

@@ -137,6 +137,98 @@ oc logs -n "$APP_NAMESPACE" deployment/"${APP_NAME}-collector" --since=15m
 
 3. If warnings indicate probe/parse issues, temporarily use high-verbosity mode and re-check logs/events.
 
+## Playbook: MCP Server
+
+Start with what the operator resolved and whether the endpoint is being served at all:
+
+```bash
+oc get ovnrecon "$APP_NAME" -o jsonpath='{.status.mcp}' | jq
+oc logs -n "$APP_NAMESPACE" deployment/"${APP_NAME}-collector" | grep -i mcp
+```
+
+`status.mcp` is absent while `spec.mcp.enabled` is off. The collector logs `MCP server enabled`
+with its auth mode at start-up, or `MCP server not served` with the reason. `reason` values are
+explained in [EVENT_REASON_CATALOG.md](EVENT_REASON_CATALOG.md).
+
+To rule the gateway, the Route and the NetworkPolicy in or out, call the endpoint from your
+workstation; `oc port-forward` is not subject to the NetworkPolicy:
+
+```bash
+oc port-forward -n "$APP_NAMESPACE" deployment/"${APP_NAME}-collector" 18090:8090 &
+curl -s http://localhost:18090/mcp -H 'Content-Type: application/json' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' | jq -r '.result.tools[].name'
+```
+
+Nine names means the server is healthy and the problem is in front of it. In direct mode add
+`-H "Authorization: Bearer $(oc whoami -t)"`. The `curl` call is the one used against a local
+fixture collector in [BUILDING.md](BUILDING.md#trying-the-mcp-server-locally); the commands in
+the rest of this playbook were written from the operator's behaviour and Red Hat's
+documentation and have not been run against a cluster.
+
+**The gateway's tool list has no `ovnrecon_` tools.**
+
+1. `status.mcp.registered` is `false`: read `reason`. `MCPGatewayNotFound` means the Kuadrant
+   MCP gateway API is not installed (`gateway.mode: auto` then registers nowhere);
+   `MCPRegistrationFailed` carries the cause in `message`; `MCPDirectAccess` means
+   `auth.mode: direct`, which never registers with a gateway; `MCPCollectorDisabled` means the
+   collector that serves MCP is off.
+2. `registered` is `true`: the operator wrote its objects, and the gateway's verdict is on the
+   registration. `oc get mcpsr -n "$APP_NAMESPACE"` should show `READY` `True` and `TOOLS` `9`;
+   `oc describe mcpsr "${APP_NAME}-mcp" -n "$APP_NAMESPACE"` has the conditions.
+3. Not ready: check that the `HTTPRoute` was accepted by the Gateway
+   (`oc describe httproute "${APP_NAME}-mcp" -n "$APP_NAMESPACE"`). The operator does not check
+   the listener's `allowedRoutes`, and a listener that admits only its own namespace refuses
+   the route. Check too that the `MCPGatewayExtension` for that Gateway is `Ready`.
+4. Ready but zero tools: the broker could not reach the collector. Its namespace must be one
+   the collector NetworkPolicy admits, see below. The Connectivity Link *Troubleshoot* guide
+   also has you read the broker's logs and restart the broker after changing a registration.
+5. Tools are listed under another prefix: `spec.mcp.gateway.prefix` was set; the default is
+   `ovnrecon_`.
+
+**401 in direct mode.** The collector answers 401 with a `WWW-Authenticate: Bearer` challenge
+when the request has no `Authorization: Bearer` header or the API server rejects the token.
+Usual causes: the token expired (`oc whoami -t` again, or `oc create token <sa>`); the client
+sent no token because it expected to discover an OAuth server, which the metadata does not
+name unless `spec.mcp.auth.authorizationServers` is set; `spec.mcp.auth.audiences` is set and
+the token was not issued for one of them (an OAuth access token never is: use
+`oc create token <sa> --audience=<audience>`). A collector that cannot create TokenReviews at
+all does not serve `/mcp`: look for `MCP server not served` in its log and for the
+ClusterRoleBinding `<name>-collector-auth-delegator`.
+
+**403 in direct mode.** The token is good and its user may not `get` `nodes`:
+
+```bash
+oc auth can-i get nodes --as=<user>
+oc adm policy add-cluster-role-to-user cluster-reader <user>   # or a narrower ClusterRole granting get on nodes
+```
+
+A scoped OAuth token is judged by its scopes as well as its user. A verdict is cached for 30
+seconds, so a new role binding can take that long to count.
+
+**The request never arrives (timeout, connection reset, 503 from the router).** The
+[collector NetworkPolicy](../OPERATOR.md#collector-networkpolicy) admits port 8090 only from
+the plugin pods, the MCP gateway's and its broker's namespaces once registered, and in direct
+mode the ingress routers. A pod anywhere else, an assistant running in its own namespace
+included, is dropped without an answer; send it through the gateway or, in direct mode,
+through a Route limited to `/mcp`.
+
+```bash
+oc get networkpolicy "${APP_NAME}-collector" -n "$APP_NAMESPACE" -o yaml
+```
+
+**An answer describes fixture data, or says it is not live.** With a cluster, a zone whose
+live read failed is served from the cache or, failing that, from a placeholder fixture, and
+says so: its `warnings` carry `LIVE_PROBE_FAILED`, `list_nodes` reports the zone's
+`sourceHealth` as `degraded`, and `get_findings` raises `collector-degraded` for it.
+`get_bond_state` sets `live: false` and explains in `provenance`. That is the collector
+failing to read OVN, not an MCP problem: follow the collector playbook above. `COLLECTOR_WARMING`
+on a zone means the start-up sweep has not reached it yet; ask again in a minute. Every answer
+from a collector started without a cluster (`make run` on a workstation) is fixture data.
+
+**A prompt names a tool the client cannot find.** Behind the gateway tools are prefixed
+(`ovnrecon_find`) while the prompt text names them bare (`find`): the collector does not know
+the gateway's prefix. Tell the agent the prefix, or call the tools by their prefixed names.
+
 ## Playbook: Console Plugin (nginx) Problems
 
 1. Verify plugin pod and logging env:

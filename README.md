@@ -151,6 +151,50 @@ spec:
   instead of risking a volume-attach deadlock); a pre-created RWX claim
   keeps zero-gap rolling updates.
 
+### MCP Server (off by default)
+
+The collector can also answer AI agents. With `spec.mcp.enabled: true` it serves a read-only
+[Model Context Protocol](https://modelcontextprotocol.io) endpoint at `/mcp`, so an assistant
+such as OpenShift Lightspeed or Claude can ask what the logical views show: whose address this
+is, what path traffic takes between two pods, which ACLs reach a port, what looks broken. It
+reads the same OVN northbound snapshots as the Logical topology views and changes nothing.
+
+```bash
+oc patch ovnrecon ovn-recon --type=merge -p '{"spec":{"mcp":{"enabled":true}}}'
+```
+
+With the Red Hat Connectivity Link MCP gateway installed, the operator registers the server
+with it (tool names get the prefix `ovnrecon_`); without a gateway, `spec.mcp.auth.mode: direct`
+has the collector check each caller's Kubernetes token itself. See
+[OPERATOR.md](OPERATOR.md#mcp-server) for both, and for using it from OpenShift Lightspeed.
+
+| Tool | Answers |
+|---|---|
+| `list_nodes` | Which nodes the collector serves, and how fresh and healthy each node's snapshot is. Start here |
+| `get_logical_summary` | One node's routers and switches per network, with port, NAT and route counts |
+| `find` | Every OVN row that holds an IP, MAC, CIDR or name, across all nodes, tagged with its network |
+| `trace_path` | The logical hops between two endpoints, and the first point where the path stops |
+| `explain_policy` | The ACLs that reach a pod's port, in evaluation order, with the policy that owns each |
+| `get_service` | A Service's load balancers: VIPs, backends, and where they are applied |
+| `get_construct` | One logical switch or router: ports, NAT, static routes |
+| `get_findings` | What looks broken, under the rule ids the console's Findings tab uses (three logical rules so far) |
+| `get_bond_state` | The runtime state of a node's OVS bonds, read live |
+
+Two prompts package the tools as playbooks a person picks in their client:
+`diagnose_connectivity` (`source`, `destination`) locates both ends, walks the path, reads the
+policy on each end and checks the findings; `explain_node` (`node`) tours one node's logical
+network for someone new to OVN-Kubernetes. Three resources can be attached by URI: the snapshot
+schema (`ovnrecon://schema/logical-topology-snapshot`), one node's raw snapshot
+(`ovnrecon://nodes/{name}/snapshot`) and the operator's event reasons
+(`ovnrecon://docs/event-reasons`).
+
+The server sees OVN's logical configuration and OVS bond state only. Physical interfaces,
+bridges, NodeNetworkState, per-network placement and the Cluster Network Operator's settings
+are not exposed yet; each answer says what it does not cover and links to the console page that
+shows it. To try the server without a cluster, see
+[docs/BUILDING.md](docs/BUILDING.md#trying-the-mcp-server-locally); when something does not
+work, [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md#playbook-mcp-server).
+
 ## Alternative Installation Methods
 
 ### CLI Operator Installation
