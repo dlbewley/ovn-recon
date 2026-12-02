@@ -39,8 +39,10 @@ jest.mock('@openshift-console/dynamic-plugin-sdk', () => ({
         mockWatches[resource.groupVersionKind.kind] ?? [[], true, undefined],
 }));
 
+// Off but for the test that turns the collector on.
+const mockGate = { enabled: false };
 jest.mock('./useOvnCollectorFeatureGate', () => ({
-    useOvnCollectorFeatureGate: () => ({ enabled: false, loaded: true, loadError: null }),
+    useOvnCollectorFeatureGate: () => ({ enabled: mockGate.enabled, loaded: true, loadError: null }),
 }));
 
 const mockBodyStub = (label: string) => {
@@ -108,6 +110,7 @@ describe('OvnReconApp findings (ovn-recon-gbr.7)', () => {
         document.body.appendChild(container);
         root = createRoot(container);
         window.localStorage.clear();
+        mockGate.enabled = false;
         Object.keys(mockWatches).forEach((key) => delete mockWatches[key]);
         mockWatches.NodeNetworkState = [worker2Down, true, undefined];
         mockWatches.Node = [coverage.nns.map((nns) => ({ metadata: { name: nns.metadata?.name, labels: {} } })), true, undefined];
@@ -300,6 +303,53 @@ describe('OvnReconApp findings (ovn-recon-gbr.7)', () => {
             expect(tabCount('node-tab-findings')).toBeNull();
             expect(byTestId('findings-unavailable')?.textContent).toContain('this node\'s findings are unknown');
             expect(byTestId('findings-none')).toBeNull();
+        });
+    });
+
+    describe('workload-on-unmapped-node (ovn-recon-7i6.2)', () => {
+        // vlan-1924 rides physnet-vmdata, mapped on the four workers only.
+        const counts = {
+            metadata: { schemaVersion: '1', generatedAt: '2026-11-10T12:00:00Z', sourceHealth: 'healthy' },
+            zones: coverage.nns.map((nns) => nns.metadata?.name),
+            networks: [{
+                nad: 'demo-mirror/vlan-1924',
+                nodes: [
+                    { nodeName: 'worker-1', pods: 2, virtLaunchers: 0 },
+                    { nodeName: 'control-1', pods: 1, virtLaunchers: 1 },
+                ],
+            }],
+            warnings: [],
+        };
+        const answerAttachments = () => {
+            global.fetch = jest.fn((input: RequestInfo | URL) => (String(input).endsWith('/attachments')
+                ? Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(counts) } as Response)
+                : Promise.reject(new Error('not answered in this test')))) as unknown as typeof fetch;
+        };
+        const asked = (): boolean => (global.fetch as jest.Mock).mock.calls.some(([input]) => String(input).endsWith('/attachments'));
+
+        it('shows on the node that lacks the mapping, from the collector\'s counts', async () => {
+            mockGate.enabled = true;
+            mockWatches.NodeNetworkState = [coverage.nns, true, undefined];
+            answerAttachments();
+            await render(nodeFindingsPath('control-1'));
+            expect(asked()).toBe(true);
+            const entries = Array.from(byTestId('findings-panel')!.querySelectorAll('[data-testid="findings-entry"]'));
+            expect(entries.map((entry) => entry.textContent)).toEqual([
+                '1 pod and 1 VM launcher pod on control-1 are attached to ClusterUserDefinedNetwork vlan-1924, '
+                + 'but control-1 has no bridge mapping for its physical network physnet-vmdata.'
+                // The network's graph node on that node, offered second.
+                + ' · Physical view on control-1',
+            ]);
+            expect(badge(nodeItemId('control-1'))?.getAttribute('title')).toBe('1 warning');
+            // worker-1 maps the physical network: its pods are fine.
+            expect(badge(nodeItemId('worker-1'))).toBeNull();
+        });
+
+        it('asks the collector nothing while it is off', async () => {
+            answerAttachments();
+            await render(nodeFindingsPath('control-1'));
+            expect(asked()).toBe(false);
+            expect(byTestId('findings-panel')!.querySelectorAll('[data-testid="findings-entry"]')).toHaveLength(0);
         });
     });
 });

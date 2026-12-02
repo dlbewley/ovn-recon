@@ -1,9 +1,12 @@
 import { K8sResourceCommon, useK8sWatchResource } from '@openshift-console/dynamic-plugin-sdk';
+import * as React from 'react';
 
+import { getLocalnetNetworks } from '../insights/network';
 import {
     ClusterUserDefinedNetwork,
     MultiNetworkPolicy,
     NetworkAttachmentDefinition,
+    NetworkAttachmentsResponse,
     NodeNetworkConfigurationEnactment,
     NodeNetworkState,
     RouteAdvertisements,
@@ -11,6 +14,7 @@ import {
     Vtep,
 } from '../types';
 import { CollectorState, useCollectorState } from './CollectorStatus';
+import { useCollectorAttachments } from './useCollectorAttachments';
 import { NetworkConfigSources, useNetworkConfigSources } from './useNetworkConfigSources';
 
 /**
@@ -57,6 +61,12 @@ export interface ClusterWatches {
     /** The Cluster Network Operator's configuration and what goes with it, each source on its own. */
     networkConfig: NetworkConfigSources;
     collector: CollectorState;
+    /**
+     * The collector's pod counts per NAD and node, for the workload-on-unmapped-node
+     * finding (ovn-recon-7i6.2). Asked for only with the collector on and a Localnet
+     * network to check; undefined otherwise and until the first answer.
+     */
+    attachments?: NetworkAttachmentsResponse;
 }
 
 const errorText = (error: unknown): string | undefined => {
@@ -113,14 +123,25 @@ export const useClusterWatches = (): ClusterWatches => {
     const networkConfig = useNetworkConfigSources();
     const collector = useCollectorState();
 
+    // Counts, not pods: a few KB from the snapshots the collector already holds. Only a
+    // Localnet network can have a workload where its mapping is missing, so a cluster
+    // with none asks nothing.
+    const cudnList = listOr(cudns, NO_CUDNS);
+    const nadList = listOr(nads, NO_NADS);
+    const hasLocalnet = React.useMemo(() => getLocalnetNetworks(cudnList, nadList).length > 0, [cudnList, nadList]);
+    const counted = useCollectorAttachments(collector.gateLoaded && collector.enabled && hasLocalnet);
+    const attachments = hasLocalnet && collector.gateLoaded && collector.enabled && counted.state === 'ready'
+        ? counted.response
+        : undefined;
+
     return {
         nodeNetworkStates,
         nodeNetworkStatesLoaded: nnsLoaded,
         nodeNetworkStatesError: errorText(nnsError),
         nodes: listOr(nodes, NO_NODES),
-        cudns: listOr(cudns, NO_CUDNS),
+        cudns: cudnList,
         udns: listOr(udns, NO_UDNS),
-        nads: listOr(nads, NO_NADS),
+        nads: nadList,
         routeAdvertisements: listOr(routeAdvertisements, NO_ROUTE_ADVERTISEMENTS),
         enactments: listOr(enactments, NO_ENACTMENTS),
         vteps: vtepsLoaded && !vtepsError && Array.isArray(vteps) ? vteps : undefined,
@@ -132,5 +153,6 @@ export const useClusterWatches = (): ClusterWatches => {
             && (nadsLoaded || Boolean(nadsError)),
         networkConfig,
         collector,
+        ...(attachments ? { attachments } : {}),
     };
 };

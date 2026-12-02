@@ -68,6 +68,11 @@ than reading the spec again (`cno.ts`: `prerequisite`, `unmetPrerequisites`). Th
 `mtu-exceeds-uplink`. A finding whose subject is the operator or cluster `Network` or the network
 ClusterOperator links to the Network config tab.
 
+It also carries, optionally, the collector's attachment counts (`attachments`: pods per NAD and node,
+`GET /api/v1/attachments`), for `workload-on-unmapped-node`. This is the one input the shell requests
+for the findings: `useClusterWatches` asks through `useCollectorAttachments`, only with the collector
+on and a Localnet network to check, and refreshes it each minute. Counts only, a few KB; no pod is read.
+
 Network-scope rules read `ctx.cluster` only; node and node-network rules read
 `ctx.node` only. The evaluator enforces this, which is what lets a node page and the
 overview share the network findings.
@@ -145,6 +150,7 @@ Rules must:
 | id | scope | fires when |
 |---|---|---|
 | `localnet-unmapped` | network | A Localnet CUDN or standalone NAD names a physical network that no node maps to a bridge |
+| `workload-on-unmapped-node` | network | The collector counts a pod or VM launcher pod attached to a Localnet network on a node with no bridge mapping for its physical network, while other nodes map it. One finding per network per node, on the network, scoped to the node. Quiet without the collector's attachment counts, for a node with no NodeNetworkState, and for a network mapped nowhere (`localnet-unmapped`) (`ovn-recon-7i6.2`) |
 | `mapping-bridge-missing` | node | A bridge mapping names an OVS bridge the node does not report |
 | `interface-down` | node | A VRF port, a mapped bridge's uplink, or a NAD's bridge (or its uplink) is down; members of a kernel or OVS bond are left to `bond-degraded` |
 | `bond-degraded` | node | A kernel bond, or an OVS bond in a bridge's `bridge.port` list, has members down or missing among those configured (reported, plus any an enactment declares); `ignore` is not down. An OVS bond's finding is on the bond's own graph node, `ovs-bond:<bridge>/<bond>` (`ovn-recon-1tw.4`, `ovn-recon-1tw.2`) |
@@ -168,10 +174,6 @@ Logical side (`ovn-recon-7i6.3`), evaluated over one zone's collector snapshot:
 | `match-ref-unresolved` | node | An ACL's match names an `@port_group` or `$address_set` the zone does not hold (a group's own `_ip4`/`_ip6` sets count as held); needs all three policy tables |
 | `mac-binding-orphan` | node | A Static_MAC_Binding names a router port the zone does not hold; quiet until the collector sends `staticMacBindings` (`ovn-recon-e2b.7`) |
 | `collector-degraded` | node | The snapshot carries `LIVE_PROBE_FAILED` or `SNAPSHOT_STALE`, and not `COLLECTOR_WARMING` (set by the collector while its start-up cache sweep runs) |
-
-Not built yet: `workload-on-unmapped-node` (a pod or VM on a Localnet network runs on
-a node without its mapping), which needs pod attachment data the plugin does not watch
-yet.
 
 ## Decided not to be findings
 

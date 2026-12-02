@@ -7,6 +7,7 @@ import type {
     LogicalTopologySnapshot,
     MultiNetworkPolicy,
     NetworkAttachmentDefinition,
+    NetworkAttachmentsResponse,
     NodeNetworkConfigurationEnactment,
     NodeNetworkState,
     UserDefinedNetwork
@@ -153,6 +154,8 @@ export interface ClusterFindingsInput {
     multiNetworkPolicies?: MultiNetworkPolicy[];
     /** The cluster network MTU (clusterMtuOf), laid on every node's context for mtu-exceeds-uplink. */
     clusterMtu?: ClusterMtu;
+    /** The collector's pod counts per NAD and node, for workload-on-unmapped-node (ovn-recon-7i6.2). */
+    attachments?: NetworkAttachmentsResponse;
 }
 
 export const NODE_LABEL = 'nmstate.io/node';
@@ -164,7 +167,7 @@ export const NODE_LABEL = 'nmstate.io/node';
  */
 export const useClusterFindings = ({
     nodeNetworkStates, nodeNetworkStatesLoaded, cudns, udns, nads, enactments, nodes, zoneDatabases, networkConfig, clusterMtu,
-    multiNetworkPolicies
+    multiNetworkPolicies, attachments
 }: ClusterFindingsInput): Finding[] => {
     const evaluate = React.useContext(FindingsEvaluatorContext);
     const contexts = React.useMemo(() => {
@@ -186,8 +189,12 @@ export const useClusterFindings = ({
         ...(nodes && nodes.length > 0 ? { nodes } : {}),
         ...(zoneDatabases && zoneDatabases.length > 0 ? { zoneDatabases } : {}),
         ...(networkConfig ? { networkConfig } : {}),
-        ...(multiNetworkPolicies ? { multiNetworkPolicies } : {})
-    }), [cudns, udns, nads, nodeNetworkStates, nodeNetworkStatesLoaded, nodes, zoneDatabases, networkConfig, multiNetworkPolicies]);
+        ...(multiNetworkPolicies ? { multiNetworkPolicies } : {}),
+        ...(attachments ? { attachments } : {})
+    }), [
+        cudns, udns, nads, nodeNetworkStates, nodeNetworkStatesLoaded, nodes, zoneDatabases, networkConfig,
+        multiNetworkPolicies, attachments
+    ]);
     return React.useMemo(
         () => applySurfaceGates(
             evaluate.cluster(cluster, Array.from(contexts.values())),
