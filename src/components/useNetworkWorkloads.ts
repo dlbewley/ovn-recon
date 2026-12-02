@@ -16,8 +16,7 @@ import {
     buildAttachmentIndex,
     VirtualMachineInstance,
 } from '../topology/workloadAttachments';
-import type { NetworkAttachmentsResponse, Pod } from '../types';
-import { fetchNetworkAttachments, rememberedNetworkAttachments } from './collectorApi';
+import type { Pod } from '../types';
 import {
     isOvnNetwork,
     networkAttachmentNames,
@@ -27,6 +26,7 @@ import {
     workloadCountsFromCollector,
     workloadCountsFromIndex,
 } from './networkPageModel';
+import { useCollectorAttachments } from './useCollectorAttachments';
 import { useOvnCollectorFeatureGate } from './useOvnCollectorFeatureGate';
 
 /*
@@ -46,8 +46,6 @@ import { useOvnCollectorFeatureGate } from './useOvnCollectorFeatureGate';
 
 const POD_GVK = { version: 'v1', kind: 'Pod' };
 const VMI_GVK = { group: 'kubevirt.io', version: 'v1', kind: 'VirtualMachineInstance' };
-
-const COLLECTOR_REFRESH_MS = 60000;
 
 const LOADING: NetworkWorkloads = { state: 'loading' };
 const ON_REQUEST: NetworkWorkloads = { state: 'on-request' };
@@ -107,43 +105,6 @@ const readWatches = <T extends K8sResourceCommon>(results: WatchResults, prefix:
         loaded: parts.length > 0 && parts.every((part) => part.loaded),
         error: failed ? errorText(failed.loadError) : undefined,
     };
-};
-
-type CollectorAnswer =
-    | { state: 'loading' }
-    | { state: 'failed' }
-    | { state: 'ready'; response: NetworkAttachmentsResponse };
-
-/**
- * The collector's counts, refreshed while wanted. The last good answer stands through a
- * failed refresh, so a collector restart does not turn the column into a pod watch.
- */
-const useCollectorAttachments = (enabled: boolean): CollectorAnswer => {
-    const [response, setResponse] = React.useState(rememberedNetworkAttachments);
-    const [failed, setFailed] = React.useState(false);
-    React.useEffect(() => {
-        if (!enabled) return undefined;
-        let current = true;
-        const load = () => {
-            fetchNetworkAttachments()
-                .then((next) => {
-                    if (!current) return;
-                    setResponse(next);
-                    setFailed(false);
-                })
-                .catch(() => {
-                    if (current) setFailed(true);
-                });
-        };
-        load();
-        const timer = window.setInterval(load, COLLECTOR_REFRESH_MS);
-        return () => {
-            current = false;
-            window.clearInterval(timer);
-        };
-    }, [enabled]);
-    if (response) return { state: 'ready', response };
-    return failed ? { state: 'failed' } : { state: 'loading' };
 };
 
 type OneTimeCount =

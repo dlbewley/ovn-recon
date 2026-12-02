@@ -8,6 +8,7 @@ import type {
     LogicalTopologySnapshot,
     MultiNetworkPolicy,
     NetworkAttachmentDefinition,
+    NetworkAttachmentsResponse,
     NodeNetworkState,
     Pod,
     SnapshotSection,
@@ -147,6 +148,12 @@ export interface ClusterNetworkInputs {
      * until loaded and where the kind cannot be listed; the rule then reads only the NADs.
      */
     multiNetworkPolicies?: MultiNetworkPolicy[];
+    /**
+     * The collector's pod counts per NAD and node (GET /api/v1/attachments), for
+     * workload-on-unmapped-node (ovn-recon-7i6.2). Absent with the collector off, before
+     * its first answer and where no Localnet network exists; the rule is then quiet.
+     */
+    attachments?: NetworkAttachmentsResponse;
 }
 
 /** The Network config tab's inputs and model, as the findings read them. */

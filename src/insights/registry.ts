@@ -24,6 +24,7 @@ import { nadConfigUnparsed } from './rules/nadConfigUnparsed';
 import { nnceFailing } from './rules/nnceFailing';
 import { ovsBridgeUnbondedUplinks } from './rules/ovsBridgeUnbondedUplinks';
 import { vrfPortUnmatched } from './rules/vrfPortUnmatched';
+import { workloadOnUnmappedNode } from './rules/workloadOnUnmappedNode';
 import type { LogicalRule, PhysicalRule, Rule } from './types';
 
 /**
@@ -33,6 +34,7 @@ import type { LogicalRule, PhysicalRule, Rule } from './types';
  */
 export const PHYSICAL_RULES: readonly PhysicalRule[] = [
     localnetUnmapped,
+    workloadOnUnmappedNode,
     mappingBridgeMissing,
     interfaceDown,
     bondDegraded,

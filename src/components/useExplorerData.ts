@@ -58,6 +58,7 @@ export const useExplorerModel = (data: ClusterWatches): ExplorerData => {
         multiNetworkPolicies,
         networkConfig,
         collector,
+        attachments,
     } = data;
 
     // The zone databases this tab already holds (the cluster ladder's aggregate, a node's
@@ -96,6 +97,7 @@ export const useExplorerModel = (data: ClusterWatches): ExplorerData => {
         networkConfig: networkConfigForFindings,
         clusterMtu,
         multiNetworkPolicies,
+        attachments,
     });
     const [hideInfo, setHideInfo] = useHideInfoFindings();
     const findings = React.useMemo(() => visibleFindings(allFindings, hideInfo), [allFindings, hideInfo]);

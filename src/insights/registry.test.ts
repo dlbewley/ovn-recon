@@ -10,6 +10,7 @@ describe('the rule registry', () => {
     it('ships the confirmed physical rules, warnings but for the masquerade address cross-check and two CNO notes', () => {
         expect(PHYSICAL_RULES.map((rule) => [rule.id, rule.severity])).toEqual([
             ['localnet-unmapped', 'warning'],
+            ['workload-on-unmapped-node', 'warning'],
             ['mapping-bridge-missing', 'warning'],
             ['interface-down', 'warning'],
             ['bond-degraded', 'warning'],

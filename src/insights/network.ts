@@ -185,6 +185,26 @@ export const getLocalnetNetworks = (
     return [...fromCudns, ...fromNads];
 };
 
+/**
+ * The NADs pods attach to a Localnet network through, as `namespace/name`: the NAD
+ * itself, or for a CUDN every NAD it generated (one per selected namespace).
+ */
+export const localnetNadKeys = (
+    network: LocalnetNetwork,
+    cudns: ClusterUserDefinedNetwork[],
+    nads: NetworkAttachmentDefinition[]
+): string[] => {
+    const key = (nad: NetworkAttachmentDefinition): string =>
+        `${nad.metadata?.namespace || 'default'}/${nad.metadata?.name || ''}`;
+    if (network.ref.kind !== 'ClusterUserDefinedNetwork') return [`${network.ref.namespace || 'default'}/${network.ref.name}`];
+    const networkName = `${CUDN_NETWORK_PREFIX}${network.ref.name}`;
+    return nads
+        .filter((nad) => ownedByCudn(nad, network.ref.name)
+            || (parseNadConfig(nad.spec?.config)?.name === networkName && isCudnGeneratedNad(nad, cudns, nads)))
+        .map(key)
+        .sort();
+};
+
 /** A node's bridge mappings, without any nmstate has been asked to remove. */
 export const getActiveBridgeMappings = (nns: NodeNetworkState | undefined): OvnBridgeMapping[] =>
     (nns?.status?.currentState?.ovn?.['bridge-mappings'] ?? [])
