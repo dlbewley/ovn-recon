@@ -44,6 +44,47 @@ type OvnReconSpec struct {
 
 	// Collector configuration.
 	Collector CollectorSpec `json:"collector,omitempty"`
+
+	// MCP configures the read-only Model Context Protocol server the
+	// collector serves at /mcp, and its registration with an MCP gateway.
+	// Off by default.
+	MCP MCPSpec `json:"mcp,omitempty"`
+}
+
+// MCPSpec switches the collector's MCP endpoint on and says how it is
+// registered with an MCP gateway. The collector itself never knows which
+// gateway is in front of it; everything gateway-specific is done by the
+// operator.
+type MCPSpec struct {
+	// Enabled turns on the collector's MCP endpoint and, when a gateway is
+	// resolved, its registration. Defaults to false. It needs the collector
+	// (spec.collector.enabled), which serves the endpoint.
+	Enabled *bool `json:"enabled,omitempty"`
+
+	// Gateway selects the MCP gateway the endpoint is registered with.
+	Gateway MCPGatewaySpec `json:"gateway,omitempty"`
+}
+
+// MCPGatewaySpec selects an MCP gateway and the tool prefix used on it.
+type MCPGatewaySpec struct {
+	// Mode selects the gateway API to register with. auto (the default)
+	// registers with the Kuadrant MCP gateway when its API (mcp.kuadrant.io)
+	// is installed and otherwise registers nowhere. kuadrant requires that
+	// API and reports a failure when it is missing. praxis is reserved for
+	// the Praxis gateway and is not supported yet. none never registers; the
+	// endpoint is then reachable only by what the collector NetworkPolicy
+	// admits.
+	// +kubebuilder:validation:Enum=auto;kuadrant;praxis;none
+	Mode string `json:"mode,omitempty"`
+
+	// Prefix is prepended by the gateway to every tool name this server
+	// offers, so tools from different servers cannot collide. Lowercase
+	// letters, digits and underscores. Defaults to "ovnrecon_". The Kuadrant
+	// gateway treats a registration's prefix as immutable, so changing it
+	// replaces the registration.
+	// +kubebuilder:validation:Pattern=`^[a-z0-9][a-z0-9_]*$`
+	// +kubebuilder:validation:MaxLength=63
+	Prefix string `json:"prefix,omitempty"`
 }
 
 type ImageSpec struct {
@@ -244,6 +285,65 @@ type OvnReconStatus struct {
 	// spec is sparse.
 	// +optional
 	Effective *EffectiveConfig `json:"effective,omitempty"`
+
+	// MCP reports how the collector's MCP endpoint is registered with a
+	// gateway. Absent while spec.mcp.enabled is off.
+	// +optional
+	MCP *MCPStatus `json:"mcp,omitempty"`
+}
+
+// MCPStatus is the observed state of the MCP gateway registration.
+type MCPStatus struct {
+	// ObservedGeneration is the spec generation this was resolved from.
+	ObservedGeneration int64 `json:"observedGeneration"`
+	// Mode is the gateway the operator resolved spec.mcp.gateway.mode to:
+	// kuadrant, praxis or none. auto never appears here.
+	Mode string `json:"mode"`
+	// Registered reports whether the registration objects exist. It does not
+	// say the gateway has accepted them; read the objects named in
+	// registrations for that.
+	Registered bool `json:"registered"`
+	// Reason is the machine-readable outcome, the same value as the MCPReady
+	// condition's reason.
+	Reason string `json:"reason"`
+	// Message explains the outcome.
+	// +optional
+	Message string `json:"message,omitempty"`
+	// Registrations names the objects the operator created to register the
+	// endpoint.
+	// +optional
+	Registrations []MCPRegistrationObject `json:"registrations,omitempty"`
+	// Gateway names the gateway the endpoint is registered with.
+	// +optional
+	Gateway *MCPGatewayRef `json:"gateway,omitempty"`
+	// Endpoint is the URL clients use to reach the gateway's MCP endpoint,
+	// where the operator could derive it from the gateway's configuration.
+	// +optional
+	Endpoint string `json:"endpoint,omitempty"`
+}
+
+// MCPRegistrationObject names one object created to register the endpoint.
+type MCPRegistrationObject struct {
+	// APIVersion of the object.
+	APIVersion string `json:"apiVersion"`
+	// Kind of the object.
+	Kind string `json:"kind"`
+	// Namespace of the object.
+	// +optional
+	Namespace string `json:"namespace,omitempty"`
+	// Name of the object.
+	Name string `json:"name"`
+}
+
+// MCPGatewayRef names the gateway an endpoint is registered with.
+type MCPGatewayRef struct {
+	// Namespace of the Gateway.
+	Namespace string `json:"namespace"`
+	// Name of the Gateway.
+	Name string `json:"name"`
+	// SectionName is the Gateway listener the backend route attaches to.
+	// +optional
+	SectionName string `json:"sectionName,omitempty"`
 }
 
 // EffectiveConfig is the resolved configuration for one generation of the spec.
@@ -259,6 +359,21 @@ type EffectiveConfig struct {
 	ConsolePlugin EffectiveConsolePlugin `json:"consolePlugin"`
 	// Collector is the resolved collector configuration.
 	Collector EffectiveCollector `json:"collector"`
+	// MCP is the resolved MCP configuration. Optional in the schema so a
+	// status written by an older operator still validates during an upgrade.
+	// +optional
+	MCP EffectiveMCP `json:"mcp"`
+}
+
+// EffectiveMCP is the resolved spec.mcp. What the operator did with it is in
+// status.mcp.
+type EffectiveMCP struct {
+	// Enabled reports whether the MCP endpoint is switched on.
+	Enabled bool `json:"enabled"`
+	// GatewayMode is the requested gateway mode: auto, kuadrant, praxis or none.
+	GatewayMode string `json:"gatewayMode"`
+	// Prefix is the tool prefix used at the gateway.
+	Prefix string `json:"prefix"`
 }
 
 type EffectiveOperator struct {

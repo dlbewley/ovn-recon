@@ -111,6 +111,7 @@ func effectiveConfigFor(
 			IncludeProbeOutput: collectorIncludeProbeOutputFor(ovnRecon),
 			Cache:              cache,
 		},
+		MCP: effectiveMCPFor(ovnRecon),
 	}
 }
 

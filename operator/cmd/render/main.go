@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"sigs.k8s.io/yaml"
 
@@ -16,6 +17,9 @@ import (
 func main() {
 	var inputPath string
 	flag.StringVar(&inputPath, "f", "", "Path to OvnRecon YAML ('-' for stdin)")
+	var mcpGateway string
+	flag.StringVar(&mcpGateway, "mcp-gateway", "gateway-system/mcp-gateway/mcps/mcp-system",
+		"Gateway to render MCP registration against: namespace/name/listener/broker-namespace")
 	flag.Parse()
 
 	if inputPath == "" {
@@ -47,6 +51,30 @@ func main() {
 		controller.DesiredConsolePlugin(&ovnRecon),
 	}
 
+	// What spec.mcp adds. The gateway is discovered on the cluster at
+	// reconcile time, which an offline render cannot do, so --mcp-gateway
+	// says which one to render against; it defaults to the names in the
+	// Kuadrant registration guide.
+	var gatewayNamespaces []string
+	mcpEnabled := ovnRecon.Spec.MCP.Enabled != nil && *ovnRecon.Spec.MCP.Enabled
+	mode := ovnRecon.Spec.MCP.Gateway.Mode
+	if mcpEnabled && (mode == "" || mode == "auto" || mode == "kuadrant") {
+		gateway, err := parseGateway(mcpGateway, ovnRecon.Name)
+		if err != nil {
+			exitf("--mcp-gateway: %v", err)
+		}
+		gatewayNamespaces = []string{gateway.Namespace, gateway.ExtensionNamespace}
+		objects = append(objects,
+			controller.DesiredMCPHTTPRoute(&ovnRecon, gateway),
+			controller.DesiredMCPServerRegistration(&ovnRecon),
+		)
+		fmt.Fprintf(os.Stderr, "render: MCP objects assume Gateway %s/%s (listener %s) with the broker in %s; "+
+			"the operator discovers these from the cluster's MCPGatewayExtension\n",
+			gateway.Namespace, gateway.Name, gateway.SectionName, gateway.ExtensionNamespace)
+	}
+	// The collector NetworkPolicy is rendered with or without MCP.
+	objects = append(objects, controller.DesiredCollectorNetworkPolicy(&ovnRecon, gatewayNamespaces))
+
 	for i, obj := range objects {
 		out, err := yaml.Marshal(obj)
 		if err != nil {
@@ -57,6 +85,20 @@ func main() {
 		}
 		fmt.Fprint(os.Stdout, string(out))
 	}
+}
+
+func parseGateway(raw, instance string) (controller.KuadrantGateway, error) {
+	parts := strings.Split(raw, "/")
+	if len(parts) != 4 {
+		return controller.KuadrantGateway{}, fmt.Errorf("want namespace/name/listener/broker-namespace, got %q", raw)
+	}
+	return controller.KuadrantGateway{
+		Namespace:          parts[0],
+		Name:               parts[1],
+		SectionName:        parts[2],
+		Hostname:           instance + ".mcp.local",
+		ExtensionNamespace: parts[3],
+	}, nil
 }
 
 func readInput(path string) ([]byte, error) {

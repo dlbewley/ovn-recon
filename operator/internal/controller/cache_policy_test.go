@@ -5,6 +5,7 @@ import (
 
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
+	networkingv1 "k8s.io/api/networking/v1"
 	rbacv1 "k8s.io/api/rbac/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/labels"
@@ -86,9 +87,11 @@ func TestManagerClientOptionsBypassCacheForUnwatchedTypes(t *testing.T) {
 			disabled["ClusterRole"] = true
 		case *rbacv1.RoleBinding:
 			disabled["RoleBinding"] = true
+		case *networkingv1.NetworkPolicy:
+			disabled["NetworkPolicy"] = true
 		}
 	}
-	for _, kind := range []string{"Namespace", "ServiceAccount", "ClusterRole", "RoleBinding"} {
+	for _, kind := range []string{"Namespace", "ServiceAccount", "ClusterRole", "RoleBinding", "NetworkPolicy"} {
 		if !disabled[kind] {
 			t.Errorf("%s reads still go through the cache, creating a cluster-wide informer", kind)
 		}

@@ -67,6 +67,10 @@ type OvnReconReconciler struct {
 	Scheme   *runtime.Scheme
 	Recorder record.EventRecorder
 
+	// Registrars are the MCP gateway registrars, in the order auto mode tries
+	// them. Nil means the built-in set; tests replace it.
+	Registrars []GatewayRegistrar
+
 	eventDedupeMu sync.Mutex
 	eventDedupe   map[string]time.Time
 }
@@ -270,6 +274,15 @@ func (r *OvnReconReconciler) shouldEmitNormalEvent(ovnRecon *reconv1beta1.OvnRec
 // +kubebuilder:rbac:groups=rbac.authorization.k8s.io,resources=rolebindings,verbs=get;create;update;patch;delete
 // +kubebuilder:rbac:groups=console.openshift.io,resources=consoleplugins,verbs=get;create;update;patch;delete
 // +kubebuilder:rbac:groups=operator.openshift.io,resources=consoles,verbs=get;update;patch
+// The collector NetworkPolicy is read live, like the access controls above.
+// +kubebuilder:rbac:groups=networking.k8s.io,resources=networkpolicies,verbs=get;create;update;patch;delete
+// MCP gateway registration (spec.mcp). These APIs are optional: the operator
+// asks discovery whether they exist and touches them only when MCP is on.
+// Gateways and MCPGatewayExtensions are only read, to find the gateway.
+// +kubebuilder:rbac:groups=gateway.networking.k8s.io,resources=httproutes,verbs=get;create;update;patch;delete
+// +kubebuilder:rbac:groups=gateway.networking.k8s.io,resources=gateways,verbs=get
+// +kubebuilder:rbac:groups=mcp.kuadrant.io,resources=mcpserverregistrations,verbs=get;create;update;patch;delete
+// +kubebuilder:rbac:groups=mcp.kuadrant.io,resources=mcpgatewayextensions,verbs=get;list
 
 // Reconcile is part of the main kubernetes reconciliation loop which aims to
 // move the current state of the cluster closer to the desired state.
@@ -388,6 +401,23 @@ func (r *OvnReconReconciler) Reconcile(ctx context.Context, req ctrl.Request) (c
 			"Failed to reconcile collector Service", "CollectorServiceReconcileFailed", "CollectorReady")
 	}
 
+	// 2.6 MCP gateway registration and the collector NetworkPolicy. The policy
+	// goes in before the collector Deployment so the pods never run without
+	// it, and after the registration because a resolved gateway is one of the
+	// sources it admits. A registration problem is reported, never returned:
+	// an optional gateway must not stop the rest of the reconcile.
+	mcpCtx := withReconcilePhase(ctx, "reconcile-mcp")
+	mcp := r.resolveMCP(mcpCtx, ovnRecon)
+	r.publishMCP(mcpCtx, ovnRecon, eventPolicy, mcp)
+	r.logMessage(mcpCtx, policy, operatorLogLevelDebug, "Resolved MCP registration",
+		"reason", mcp.reason, "registered", mcp.registered)
+
+	networkPolicyCtx := withReconcilePhase(ctx, "reconcile-collector-networkpolicy")
+	if err := r.reconcileCollectorNetworkPolicy(networkPolicyCtx, ovnRecon, mcp.gatewayNamespaces); err != nil {
+		return r.reconcileStepFailed(networkPolicyCtx, ovnRecon, policy, eventPolicy, err,
+			"Failed to reconcile collector NetworkPolicy", reasonCollectorNetworkPolicyFail, "CollectorReady")
+	}
+
 	// cacheStorage is what the collector Deployment mounted this reconcile;
 	// it stays nil while the collector is disabled.
 	var cacheStorage *collectorCacheStorage
@@ -491,7 +521,8 @@ func (r *OvnReconReconciler) Reconcile(ctx context.Context, req ctrl.Request) (c
 	}
 	r.logMessage(withReconcilePhase(ctx, "complete"), policy, operatorLogLevelDebug, "Reconcile completed successfully")
 
-	return reconcile.Result{}, nil
+	// Zero unless MCP is on and still looking for a gateway.
+	return reconcile.Result{RequeueAfter: mcp.requeueAfter}, nil
 }
 
 func (r *OvnReconReconciler) primaryInstance(ctx context.Context) (*reconv1beta1.OvnRecon, error) {
@@ -1253,6 +1284,10 @@ func (r *OvnReconReconciler) handleDeletion(ctx context.Context, ovnRecon *recon
 		// deletes them explicitly: garbage collection is asynchronous and
 		// unordered, and removePluginFromConsole below must run before the
 		// ConsolePlugin is removed. GC is the backstop for when this never runs.
+		if _, err := r.unregisterMCP(ctx, ovnRecon, nil); err != nil {
+			log.Error(err, "Failed to remove MCP gateway registration")
+			return reconcile.Result{}, err
+		}
 		if err := r.deleteNamespacedResources(ctx, ovnRecon); err != nil {
 			log.Error(err, "Failed to delete namespaced resources")
 			return reconcile.Result{}, err
@@ -1374,7 +1409,7 @@ func (r *OvnReconReconciler) deleteCollectorResources(ctx context.Context, ovnRe
 		return err
 	}
 
-	return nil
+	return r.deleteCollectorNetworkPolicy(ctx, ovnRecon)
 }
 
 func (r *OvnReconReconciler) removePluginFromConsole(ctx context.Context, ovnRecon *reconv1beta1.OvnRecon) error {

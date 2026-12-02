@@ -6,6 +6,7 @@ import (
 
 	appsv1 "k8s.io/api/apps/v1"
 	corev1 "k8s.io/api/core/v1"
+	networkingv1 "k8s.io/api/networking/v1"
 	rbacv1 "k8s.io/api/rbac/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -79,6 +80,9 @@ func TestDeleteCollectorResourcesRemovesService(t *testing.T) {
 	if err := appsv1.AddToScheme(scheme); err != nil {
 		t.Fatalf("failed to add apps/v1 scheme: %v", err)
 	}
+	if err := networkingv1.AddToScheme(scheme); err != nil {
+		t.Fatalf("failed to add networking scheme: %v", err)
+	}
 	if err := corev1.AddToScheme(scheme); err != nil {
 		t.Fatalf("failed to add core/v1 scheme: %v", err)
 	}
@@ -106,13 +110,18 @@ func TestDeleteCollectorResourcesRemovesService(t *testing.T) {
 	reconciler := &OvnReconReconciler{
 		Client: fake.NewClientBuilder().
 			WithScheme(scheme).
-			WithObjects(collectorDeployment, collectorService).
+			WithObjects(collectorDeployment, collectorService, DesiredCollectorNetworkPolicy(ovnRecon, nil)).
 			Build(),
 		Scheme: scheme,
 	}
 
 	if err := reconciler.deleteCollectorResources(context.Background(), ovnRecon); err != nil {
 		t.Fatalf("deleteCollectorResources failed: %v", err)
+	}
+
+	policy := &networkingv1.NetworkPolicy{}
+	if err := reconciler.Get(context.Background(), types.NamespacedName{Name: "ovn-recon-collector", Namespace: "ovn-recon"}, policy); !apierrors.IsNotFound(err) {
+		t.Fatalf("expected collector NetworkPolicy to be deleted, got err=%v", err)
 	}
 
 	deployment := &appsv1.Deployment{}

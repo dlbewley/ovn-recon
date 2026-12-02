@@ -409,6 +409,10 @@ func DesiredCollectorDeployment(ovnRecon *reconv1beta1.OvnRecon, cacheStorage *c
 			Name:  "COLLECTOR_INCLUDE_PROBE_OUTPUT",
 			Value: strconv.FormatBool(collectorIncludeProbeOutputFor(ovnRecon)),
 		},
+		{
+			Name:  collectorMCPEnabledEnv,
+			Value: strconv.FormatBool(mcpEnabledFor(ovnRecon)),
+		},
 	}
 	var volumes []corev1.Volume
 	var volumeMounts []corev1.VolumeMount
@@ -469,7 +473,7 @@ func DesiredCollectorDeployment(ovnRecon *reconv1beta1.OvnRecon, cacheStorage *c
 						Env:             env,
 						VolumeMounts:    volumeMounts,
 						Ports: []corev1.ContainerPort{{
-							ContainerPort: 8090,
+							ContainerPort: collectorPort,
 							Name:          "http",
 							Protocol:      corev1.ProtocolTCP,
 						}},

@@ -241,6 +241,49 @@ spec:
                         type: string
                     type: object
                 type: object
+              mcp:
+                description: |-
+                  MCP configures the read-only Model Context Protocol server the
+                  collector serves at /mcp, and its registration with an MCP gateway.
+                  Off by default.
+                properties:
+                  enabled:
+                    description: |-
+                      Enabled turns on the collector's MCP endpoint and, when a gateway is
+                      resolved, its registration. Defaults to false. It needs the collector
+                      (spec.collector.enabled), which serves the endpoint.
+                    type: boolean
+                  gateway:
+                    description: Gateway selects the MCP gateway the endpoint is registered
+                      with.
+                    properties:
+                      mode:
+                        description: |-
+                          Mode selects the gateway API to register with. auto (the default)
+                          registers with the Kuadrant MCP gateway when its API (mcp.kuadrant.io)
+                          is installed and otherwise registers nowhere. kuadrant requires that
+                          API and reports a failure when it is missing. praxis is reserved for
+                          the Praxis gateway and is not supported yet. none never registers; the
+                          endpoint is then reachable only by what the collector NetworkPolicy
+                          admits.
+                        enum:
+                        - auto
+                        - kuadrant
+                        - praxis
+                        - none
+                        type: string
+                      prefix:
+                        description: |-
+                          Prefix is prepended by the gateway to every tool name this server
+                          offers, so tools from different servers cannot collide. Lowercase
+                          letters, digits and underscores. Defaults to "ovnrecon_". The Kuadrant
+                          gateway treats a registration's prefix as immutable, so changing it
+                          replaces the registration.
+                        maxLength: 63
+                        pattern: ^[a-z0-9][a-z0-9_]*$
+                        type: string
+                    type: object
+                type: object
               operator:
                 description: Operator configuration.
                 properties:
@@ -490,6 +533,27 @@ spec:
                     - logLevel
                     - pullPolicy
                     type: object
+                  mcp:
+                    description: |-
+                      MCP is the resolved MCP configuration. Optional in the schema so a
+                      status written by an older operator still validates during an upgrade.
+                    properties:
+                      enabled:
+                        description: Enabled reports whether the MCP endpoint is switched
+                          on.
+                        type: boolean
+                      gatewayMode:
+                        description: 'GatewayMode is the requested gateway mode: auto,
+                          kuadrant, praxis or none.'
+                        type: string
+                      prefix:
+                        description: Prefix is the tool prefix used at the gateway.
+                        type: string
+                    required:
+                    - enabled
+                    - gatewayMode
+                    - prefix
+                    type: object
                   observedGeneration:
                     description: ObservedGeneration is the spec generation these values
                       were resolved from.
@@ -525,6 +589,90 @@ spec:
                 - observedGeneration
                 - operator
                 - targetNamespace
+                type: object
+              mcp:
+                description: |-
+                  MCP reports how the collector's MCP endpoint is registered with a
+                  gateway. Absent while spec.mcp.enabled is off.
+                properties:
+                  endpoint:
+                    description: |-
+                      Endpoint is the URL clients use to reach the gateway's MCP endpoint,
+                      where the operator could derive it from the gateway's configuration.
+                    type: string
+                  gateway:
+                    description: Gateway names the gateway the endpoint is registered
+                      with.
+                    properties:
+                      name:
+                        description: Name of the Gateway.
+                        type: string
+                      namespace:
+                        description: Namespace of the Gateway.
+                        type: string
+                      sectionName:
+                        description: SectionName is the Gateway listener the backend
+                          route attaches to.
+                        type: string
+                    required:
+                    - name
+                    - namespace
+                    type: object
+                  message:
+                    description: Message explains the outcome.
+                    type: string
+                  mode:
+                    description: |-
+                      Mode is the gateway the operator resolved spec.mcp.gateway.mode to:
+                      kuadrant, praxis or none. auto never appears here.
+                    type: string
+                  observedGeneration:
+                    description: ObservedGeneration is the spec generation this was
+                      resolved from.
+                    format: int64
+                    type: integer
+                  reason:
+                    description: |-
+                      Reason is the machine-readable outcome, the same value as the MCPReady
+                      condition's reason.
+                    type: string
+                  registered:
+                    description: |-
+                      Registered reports whether the registration objects exist. It does not
+                      say the gateway has accepted them; read the objects named in
+                      registrations for that.
+                    type: boolean
+                  registrations:
+                    description: |-
+                      Registrations names the objects the operator created to register the
+                      endpoint.
+                    items:
+                      description: MCPRegistrationObject names one object created
+                        to register the endpoint.
+                      properties:
+                        apiVersion:
+                          description: APIVersion of the object.
+                          type: string
+                        kind:
+                          description: Kind of the object.
+                          type: string
+                        name:
+                          description: Name of the object.
+                          type: string
+                        namespace:
+                          description: Namespace of the object.
+                          type: string
+                      required:
+                      - apiVersion
+                      - kind
+                      - name
+                      type: object
+                    type: array
+                required:
+                - mode
+                - observedGeneration
+                - reason
+                - registered
                 type: object
             type: object
         type: object
