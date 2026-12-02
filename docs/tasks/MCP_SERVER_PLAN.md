@@ -194,11 +194,11 @@ exist in TypeScript and waits on a decision
 |---|---|---|---|
 | `list_nodes` | `response_format` | Per zone: collector health, snapshot age, OVN version, warnings, counts of switches, routers and ports, warm-up progress, console link. Wraps `/api/v1/status` | A |
 | `get_logical_summary` | `node`, `response_format` | Routers, switches, port counts, NAT and static route counts for one zone, grouped per network | A |
-| `find` | `value`, optional `kind` (`ip`, `mac`, `cidr`, `name`; detected when omitted) | Every row that holds the value, across zones: port, switch, router, NAT, static route, load balancer VIP, with the match type and a console link. Returns every candidate tagged with its network and never picks one, because user-defined network subnets may overlap. Wraps `/api/v1/lookup/`. Replaces `lookup_address` | C |
-| `explain_policy` | `pod` (`namespace/name`) or `port`, optional `node` | The ACLs that apply to the port through its switch and port groups, in evaluation order (tier, priority, direction, action, match), each with the NetworkPolicy, MultiNetworkPolicy or AdminNetworkPolicy that owns it | C |
-| `get_service` | `service` (`namespace/name`) or a VIP | Load balancer rows and VIPs, backends, the switches and routers that carry them, and which zones do | C |
-| `get_construct` | `node`, `kind` (`switch`, `router`), `name` | One construct: ports with addresses and state, NAT grouped by intent, static routes, router policies, console link to its page | C |
-| `get_bond_state` | `node` | Live OVS bond state: active member, each member's enabled and LACP status. The only runtime, not configured, state the server exposes; marked when the answer is not live | C |
+| `find` | `value`, optional `kind` (`ip`, `mac`, `cidr`, `name`; detected when omitted), optional `network` and `node` filters | Every row that holds the value, across the stored zone snapshots: port, switch, router, NAT, static route, load balancer VIP, with the match type and a console link. Returns every candidate tagged with its network and never picks one, because user-defined network subnets may overlap; says so when one address is held in several networks. Wraps `/api/v1/lookup/`. Replaces `lookup_address` | C |
+| `explain_policy` | `pod` (`namespace/name`) or `port`, optional `node`, optional `direction` (`ingress`, `egress`) | Per port of the pod (one per network it is on), the port groups it is in and the ACLs that reach it through them and through its switch, in evaluation order (direction, tier, priority, action, match), each with its owner: NetworkPolicy, the namespace's default deny, AdminNetworkPolicy, or the ovn-kubernetes built-in rule. MultiNetworkPolicy is inferred: a NetworkPolicy-typed row on a secondary network. `detailed` says what each port group and address set in a match is. Read from the pod's own zone | C |
+| `get_service` | `service` (`namespace/name`) or `vip` (address, optional port), optional `node` | Load balancer rows merged across the zones that hold the same row, each with its VIPs and backends (a VIP with none is flagged), the switches and routers that apply it directly or through a load balancer group, and the zones that carry it or lack it | C |
+| `get_construct` | `node`, `kind` (`switch`, `router`), `name`, optional `section` (`ports`, `nat`, `routes`) | One construct: ports with addresses and state, NAT grouped by intent (per-pod SNAT folded as the construct page folds it), static routes, console link to its page. Router policies are a count only: the collector does not collect `Logical_Router_Policy` rows | C |
+| `get_bond_state` | `node`, optional `bond` | OVS bond runtime state: mode, LACP status, active member, each member's enabled and may-enable state, and a one-line health per bond. The only runtime, not configured, state the server exposes, and the only tool that reads the node at call time; `live` is false and the answer says so when a fixture stands in | C |
 | `trace_path` | `source`, `destination` (ip or pod) | Ordered hops through the logical graph, the ACL or load balancer a hop meets, and the first point where the walk fails | D |
 | `get_findings` (logical) | optional `node`, `severity` | The findings the UI shows for a zone, by the same rule id. See below for which rules | D |
 
@@ -223,6 +223,26 @@ Changes from the first draft:
 - `explain_policy`, `get_service`, `get_construct`, `get_bond_state`,
   `get_network_config` and `match_route` are new.
 
+**As built (`ovn-recon-khy.4`, 2026-12-01).** The five phase C rows above describe the
+tools as built. Where they differ from the proposal:
+
+- `find` and `explain_policy` search the zone snapshots the collector has stored and
+  never collect, as the lookup route does; a zone with no stored snapshot is named in
+  the answer's warnings. The other tools resolve a zone as the REST routes do.
+- `explain_policy` answers per port, because a pod on a primary user-defined network
+  has a port on the default network too, each with its own ACLs. A port that is
+  `remote` in a zone is skipped: its ACLs are in the zone of the node it runs on.
+- `get_construct` cannot list router policies. `Logical_Router.policies` is collected
+  as UUIDs only, so the tool reports the count and says why. Listing them needs the
+  collector to read `Logical_Router_Policy`.
+- `get_bond_state` is the one exception to "tools read what the collector already
+  holds": with a cluster it runs the collector's fixed `ovs-appctl bond/show` on the
+  node. The node name is checked against the collector's node list first, and no
+  argument becomes part of a command.
+- Every tool takes `response_format`, `limit` and `offset` where it returns a list,
+  and ends with a `notCovered` sentence naming the console page that shows what it
+  cannot.
+
 That is fourteen names against the first draft's eight, and the guidance above favours
 fewer. `get_construct` and `get_service` are the first candidates to become resources
 if the evals show agents choosing badly among them.
@@ -235,6 +255,20 @@ two lists cannot drift apart unnoticed. `lsp-down` and `mnp-missing-nad` also ne
 Kubernetes objects the collector does not watch, and wait with the physical rules.
 Each result says which rules ran, so an agent never reads a quiet answer as a clean
 cluster.
+
+**As built (`ovn-recon-khy.5`, 2026-12-01).** `get_findings` also takes `limit` and
+`offset`, and reports per rule the zones it skipped and why: `match-ref-unresolved`
+skips a zone without the policy section, and `mac-binding-orphan` judges no zone
+until the collector sends `Static_MAC_Binding` (`ovn-recon-e2b.7`). `trace_path`
+takes three optional arguments beside its endpoints (`network`, `source_node`,
+`destination_node`) because an ambiguous endpoint is returned, never picked, and the
+caller needs a way to choose. Its model (what a hop is, how another node's zone is
+followed, what it does not model) is recorded on the bead and in the header of
+`collector/internal/mcpserver/trace_walk.go`. Two things it showed about the data:
+`Logical_Router_Policy` rows are not collected, so a reroute policy can override a
+route the walk reports (each such router hop says so), and the route order it
+assumes (longest prefix; then connected, dst-ip static, src-ip static) has been
+checked against the fixtures only, not against a live cluster's logical flows.
 
 All tools set `ReadOnlyHint: true` and `OpenWorldHint: false`. Every result that
 names a node or network carries the matching console URL so the agent can hand
@@ -640,9 +674,23 @@ for end-to-end use from Claude Code.
    by a test over the route patterns.
 6. Fourteen tools or fewer? Settle with the evals whether `get_construct` and
    `get_service` are tools or resources.
-7. `explain_policy` reads the policy section, megabytes on a real cluster. Confirm
-   the collector can answer for one port without assembling the whole section per
-   call.
+7. Resolved 2026-12-01 (`ovn-recon-khy.4`): yes, cheaply enough, and the cost is not
+   where the question put it. The collector never assembles a section per call: a zone
+   is collected in one pass and kept whole, and `explain_policy` reads it as any
+   request does. Measured on the largest fixture (`cnv-1`: 1.6 MB of JSON, of which
+   the policy section is 0.85 MB with 672 ACLs and 903 port groups), on an Apple M3
+   Max: decoding the zone costs 4.8 ms and 4.6 MB of allocation, and indexing the
+   policy section and walking one port costs 0.05 ms (0.28 ms with the section
+   repeated ten times). So the answer for one port is one zone decode, which the
+   fixture store and the disk cache charge every REST request too; with no `node`
+   argument, one more decode per stored zone to find the pod. Through `/mcp` on the
+   three fixtures a call took 6 ms with `node` and 11 ms without. Not measured on a
+   cluster: a zone ten times this size should cost about 50 ms and 46 MB of garbage
+   per call by the same arithmetic. If that shows up, the smallest change is in
+   `snapshot.DiskCache`: keep the last decoded entry per node in memory and reuse it
+   while the file is unchanged, which helps every route. Benchmarks:
+   `BenchmarkSnapshotDecode` (`collector/internal/snapshot`) and
+   `BenchmarkExplainPolicy` (`collector/internal/mcpserver`).
 
 ## References
 

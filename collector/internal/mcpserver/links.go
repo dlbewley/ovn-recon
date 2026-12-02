@@ -15,6 +15,7 @@ const consoleBasePath = "/ovn-recon"
 // keys, relative to consoleBasePath.
 var shellRoutes = map[string]string{
 	"clusterLogical": "ovn",
+	"findings":       "findings",
 	"nodePhysical":   "node-network-state/:name",
 	"nodeLogical":    "ovn/:name",
 	"construct":      "ovn/:node/:kind/:name",
@@ -59,6 +60,12 @@ func (l linker) construct(node, kind, name string) string {
 // across zones.
 func (l linker) clusterLogical() string {
 	return l.link(fillRoute("clusterLogical", nil))
+}
+
+// clusterFindings is routes.ts clusterFindingsPath: every finding the plugin
+// evaluates, the physical and Kubernetes ones included.
+func (l linker) clusterFindings() string {
+	return l.link(fillRoute("findings", nil))
 }
 
 // fillRoute builds a page path from a shellRoutes pattern, encoding each

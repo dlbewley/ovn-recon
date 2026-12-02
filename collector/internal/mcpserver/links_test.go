@@ -94,6 +94,7 @@ func TestConsoleLinks(t *testing.T) {
 		{relative.nodeLogical("cnv-1"), "/ovn-recon/ovn/cnv-1"},
 		{relative.nodePhysical("cnv-1"), "/ovn-recon/node-network-state/cnv-1"},
 		{relative.clusterLogical(), "/ovn-recon/ovn"},
+		{relative.clusterFindings(), "/ovn-recon/findings"},
 		{relative.construct("cnv-1", constructKindSwitch, "cluster_udn_a.b_ovn_layer2_switch"), "/ovn-recon/ovn/cnv-1/switch/cluster_udn_a.b_ovn_layer2_switch"},
 		{absolute.construct("cnv-1", constructKindRouter, "GR_cnv-1"), "https://console.example.com/ovn-recon/ovn/cnv-1/router/GR_cnv-1"},
 		// Encoded as encodeURIComponent does, so a name cannot add a segment

@@ -356,10 +356,35 @@ own and trusts whatever can reach it, which in a cluster is the MCP gateway;
 |---|---|---|
 | `list_nodes` | `response_format`, `limit`, `offset` | Per node zone: source health, snapshot age, OVN version, warnings, counts of switches, routers and ports, a console link; warm-up progress while it runs. The same collection as `GET /api/v1/status` |
 | `get_logical_summary` | `node`, `network`, `response_format`, `limit`, `offset` | One zone's routers and switches grouped per network, with port, NAT and static route counts |
+| `find` | `value`, `kind`, `network`, `node`, `response_format`, `limit`, `offset` | Every row holding an IP, MAC, CIDR or name across the stored zone snapshots, with its match type, network, construct, owner and console link. It never picks one: an address reused by two networks is two hits. The same search as `GET /api/v1/lookup/{kind}/{value}` |
+| `explain_policy` | `pod` or `port`, `node`, `direction`, `response_format`, `limit`, `offset` | Per port of a pod, its port groups and the ACLs that reach it through them and its switch, in evaluation order, each with the policy that owns it. Reads the policy section of the pod's own zone |
+| `get_service` | `service` or `vip`, `node`, `response_format`, `limit`, `offset` | A Service's load balancers merged across zones: VIPs, backends, the switches and routers that apply them, and the zones that carry them. Reads the services section |
+| `get_construct` | `node`, `kind`, `name`, `section`, `response_format`, `limit`, `offset` | One logical switch or router: ports with addresses and state, NAT grouped by intent, static routes, and a count of router policies (their rows are not collected) |
+| `get_bond_state` | `node`, `bond`, `response_format`, `limit`, `offset` | A node's OVS bond runtime state, as `GET /api/v1/ovs/bonds/{node}`. `live` is false, and `provenance` says why, when a fixture answered instead of the node |
+| `trace_path` | `source`, `destination` (each an IP or a pod as `namespace/name`), `network`, `source_node`, `destination_node`, `response_format` | The ordered hops through the logical network (switch port, switch, router port, router with the route chosen), across node zones; the ACLs each end meets, NAT rows and load balancers on the way; and where the walk stops, with the reason. An endpoint with several owners comes back as `ambiguous` with the candidates |
+| `get_findings` | `node`, `severity`, `response_format`, `limit`, `offset` | Findings under the console's rule ids, from the three rules that read a snapshot alone (`match-ref-unresolved`, `mac-binding-orphan`, `collector-degraded`), each with a console link. Every answer names the rules that ran, the zones each skipped, and the rules it does not cover |
 
-Both take `response_format`: `concise` (the default) or `detailed`. Lists are
-capped (50 zones, 20 networks) and a `more` field says how to get the rest. An
-error says what to try next: an unknown node lists the known ones.
+Every tool takes `response_format`: `concise` (the default) or `detailed`. Lists
+are capped (for example 50 zones, 20 networks, 25 hits, 25 findings, 40 ACLs per
+port) and a `more` field says how to get the rest. An error says what to try
+next: an unknown node lists the known ones. Each answer says what the server
+cannot see (`notCovered`; `coverage` on `get_findings`, `notModelled` on
+`trace_path`) and names the console page that shows it.
+
+Tools read stored or cached zone snapshots. The one exception is `get_bond_state`,
+which with a cluster runs the collector's own `ovs-appctl bond/show` on the node,
+after checking the node's name against the collector's node list. No tool argument
+becomes part of a command.
+
+`trace_path` reads northbound rows only. It does not see southbound or datapath
+state, does not evaluate ACL or NAT matches, and does not see logical router
+policies (not collected), so `reached` means a path exists in configuration. It
+says so in every answer (`notModelled`), and stops rather than guess at
+equal-cost routes, a conditional NAT, or a node whose zone the collector does
+not hold. `get_findings` with no findings is not a clean cluster: the physical
+and Kubernetes rules, `lsp-down` and `mnp-missing-nad` are evaluated only by the
+console (`src/insights`). `findings_rules_test.go` reads
+`src/insights/registry.ts` and fails when the two rule lists drift.
 
 | Resource | Content |
 |---|---|
@@ -459,7 +484,8 @@ and output structs (the `jsonschema` struct tag is the description a model
 reads) and a `register<Name>` function that calls `addTool`, which sets the
 read-only annotations and the `response_format` values. Add the function to
 `registrations` in `server.go`. Tools read through the `Source` interface, which
-`internal/server` implements over the same zone resolution as the REST routes.
+`internal/server` implements over the same zone resolution as the REST routes
+(`mcp.go`, `mcp_tools.go`).
 
 `docs/EVENT_REASON_CATALOG.md` is embedded as a copy, because `go:embed` cannot
 reach outside the module. After editing the original run

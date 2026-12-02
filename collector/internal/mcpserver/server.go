@@ -8,8 +8,10 @@
 //     offset) is an argument.
 //   - It never knows which gateway is in front of it: it reads no gateway
 //     header and returns bare tool names (the gateway adds the prefix).
-//   - No command execution. Tools read what the collector already holds; no
-//     tool input ever reaches a pod exec.
+//   - No command execution chosen by a caller. Tools read what the collector
+//     already holds. The one live read, get_bond_state, runs the collector's
+//     own fixed command on a node whose name was first checked against the
+//     collector's node list; no tool input becomes part of a command.
 //   - Bounded output. Lists are capped and say how to get the rest; the raw
 //     snapshot is a resource, not a tool result.
 //
@@ -53,6 +55,13 @@ type Source interface {
 	// Nodes names the nodes the collector serves a zone for, or
 	// ErrNodesUnknown.
 	Nodes(ctx context.Context) ([]string, error)
+	// Lookup is GET /api/v1/lookup/{kind}/{value} cut to limit hits: a search
+	// of the zone snapshots the collector has stored. It never collects.
+	Lookup(ctx context.Context, query snapshot.LookupQuery, limit int) (snapshot.LookupResponse, error)
+	// OVSBonds is GET /api/v1/ovs/bonds/{node}. live is false when a fixture
+	// answered instead of the node. It reports snapshot.ErrNotFound for a
+	// node the collector does not know.
+	OVSBonds(ctx context.Context, nodeName string) (payload snapshot.OVSBondsResponse, live bool, err error)
 }
 
 // Options configures the server.
@@ -76,17 +85,26 @@ type deps struct {
 
 // registrations is every tool the server offers. Add a tool's register
 // function here (khy.4: find, explain_policy, get_service, get_construct,
-// get_bond_state; khy.5: trace_path, get_findings).
+// get_bond_state; khy.5: trace_path and get_findings, registered below).
 var registrations = []func(*sdk.Server, deps){
 	registerListNodes,
 	registerGetLogicalSummary,
+	registerFind,
+	registerExplainPolicy,
+	registerGetService,
+	registerGetConstruct,
+	registerGetBondState,
+	registerTracePath,
+	registerGetFindings,
 }
 
 const instructions = `OVN Recon answers questions about the OVN-Kubernetes logical network of one OpenShift cluster, read from each node's OVN northbound database (one zone per node). Everything here is read-only.
 
-Start with list_nodes: it names the nodes, says how fresh and how healthy each zone's snapshot is, and gives the node names the other tools take. Then get_logical_summary for one node's routers and switches per network.
+Start with list_nodes: it names the nodes, says how fresh and how healthy each zone's snapshot is, and gives the node names the other tools take. Then get_logical_summary for one node's routers and switches per network. To diagnose: get_findings reports what looks broken under the rule ids the console uses, and trace_path walks the logical path between two endpoints and says where it stops.
 
-These tools see OVN's logical (northbound) state only. Physical interfaces, bridges and NodeNetworkState are not here; each answer links to the console page that shows them.`
+To locate something, call find with an IP, MAC, CIDR or name: it searches every zone and returns every row that holds the value. To look closer: get_construct for one switch or router, explain_policy for the ACLs on a pod's port, get_service for a Service's load balancers. get_bond_state reads a node's OVS bonds live.
+
+These tools see OVN's logical (northbound) state only, plus OVS bond runtime state. Physical interfaces, bridges and NodeNetworkState are not here; each answer links to the console page that shows them.`
 
 // New builds the MCP server over a source.
 func New(source Source, options Options) *sdk.Server {
