@@ -55,17 +55,12 @@ func (s *Server) handleLookup(w http.ResponseWriter, r *http.Request) {
 	}
 
 	started := time.Now()
-	nodes, err := s.nodeLister.ListNodes(r.Context())
+	response, err := s.Lookup(r.Context(), query, snapshot.DefaultLookupLimit)
 	if err != nil {
 		s.logger.Error("failed to list nodes for lookup", "error", err)
 		http.Error(w, fmt.Sprintf("failed to list nodes: %v", err), http.StatusInternalServerError)
 		return
 	}
-
-	search := snapshot.NewLookupSearch(query)
-	warnings := s.searchStoredZones(r.Context(), nodes, search)
-	response := search.Response(snapshot.DefaultLookupLimit)
-	response.Warnings = append(response.Warnings, warnings...)
 
 	s.logger.Debug("lookup served",
 		"kind", query.Kind,
