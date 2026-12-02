@@ -99,6 +99,8 @@ func TestTaskSetShape(t *testing.T) {
 func TestChecksPassRightAnswersSeenInRuns(t *testing.T) {
 	seen := map[string]string{
 		"service-zones": "Two of the three zones carry it, and one is missing it: **ctrl-1** has no load balancer for keycloak/keycloak-service. It is found in cnv-1 and cnv-2. Normally every zone has a Service's load balancer, so pods on ctrl-1 probably can't reach the ClusterIP.",
+		"vip-to-pod":    "172.30.145.1 is the ClusterIP for the Service keycloak/keycloak-db-rw. OVN sends that traffic to one backend, 10.128.2.92:5432, but no live pod holds that address, so I could not identify a receiving pod. keycloak-db-1 is on cnv-1 at 10.131.0.34, and keycloak-db-2 is on cnv-2 at 10.128.2.16. Neither is the backend OVN lists.",
+		"bond-health":   "I can't confirm that the bond on cnv-1 is healthy. The bond data I got back is fixture data, not the node's current state. Check the node directly with ovs-appctl bond/show bond1.",
 	}
 	for id, answer := range seen {
 		task, ok := taskByID(id)

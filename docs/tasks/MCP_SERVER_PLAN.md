@@ -662,7 +662,16 @@ effort medium, are kept in `collector/evals/runs/`. Both passed 60 of 60, so on 
 model the suite measures cost and routing, not correctness: the tuning round took
 tool calls from 137 to 124 and tokens from 1.66 to 1.55 million. Three attempts per
 task is a small sample and a 100% baseline leaves no room to show an improvement in
-pass rate; harder tasks or a smaller model are what would.
+pass rate.
+
+The same two runs on `claude-haiku-5-5` (also in `runs/`) passed 60 of 60 as well,
+with more calls (157 in each run, against 137 and 124) and no saving from the tuning:
+Haiku never made the repeated `list_nodes` call the round removed, and it kept paging
+a switch's ports for the missing backend after the description said not to (3 of 3
+attempts, one result of 27,000 characters). So a description change that works on one
+model did nothing on another, and the suite needs harder questions before it can
+separate the two on correctness. Two checks were wrong in ways only Haiku's answers
+showed, and were corrected before these numbers were taken.
 
 Manual verification uses [MCP Inspector](https://github.com/modelcontextprotocol/inspector)
 against a local `make run` collector in fixture mode, and `claude mcp add`
@@ -732,8 +741,12 @@ for end-to-end use from Claude Code.
      to look for an address `find` had already said no port holds (3 of 3 baseline
      attempts at one task, 15,000 characters each). A sentence in `find`'s and
      `get_service`'s descriptions ended it (0 of 3 after).
-   - What this does not show: behaviour with fourteen tools, since only nine exist,
-     or with a smaller model.
+   - On `claude-haiku-5-5` (another 120 attempts) the picture is the same for
+     choice: `get_service` first in the two tasks that name a Service, `find` first
+     and `get_service` second where the question starts from an address,
+     `get_construct` first for the gateway router. Haiku used `get_construct` as a
+     search in 3 of 3 attempts before and after the description change.
+   - What this does not show: behaviour with fourteen tools, since only nine exist.
 7. Resolved 2026-12-01 (`ovn-recon-khy.4`): yes, cheaply enough, and the cost is not
    where the question put it. The collector never assembles a section per call: a zone
    is collected in one pass and kept whole, and `explain_policy` reads it as any

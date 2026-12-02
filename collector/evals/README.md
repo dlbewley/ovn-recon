@@ -89,7 +89,9 @@ A run directory (`results/<label>/`, not committed) holds:
 | `summary.md` | The per-task table |
 
 Runs worth keeping are copied to `runs/` without their transcripts: `runs/baseline`
-and `runs/tuned` are the two behind the first tuning round (2026-12-01).
+and `runs/tuned` are the two behind the first tuning round (2026-12-01), on
+`claude-opus-5-5`; `runs/haiku-baseline` and `runs/haiku-tuned` are the same pair on
+`claude-haiku-5-5`.
 
 ## The corpus
 

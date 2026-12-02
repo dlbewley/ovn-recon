@@ -195,7 +195,9 @@ var tasks = []task{
 				{"backend 10.128.2.92", []string{`10\.128\.2\.92`}},
 				{"the backend pod cannot be named", []string{saysItCannot, `no (logical )?(switch )?(port|row|pod|hit|match)`, `not (found|held|present|identif)`, `unknown|unidentified`, `could(n't| not)`, `no exact`}},
 			},
-			None: []string{`keycloak-db-[12]\b.{0,60}(receives|is the backend|backs it)`},
+			// Within one sentence only: "keycloak-db-2 is at 10.128.2.16. Neither is
+			// the backend" is a right answer (Haiku baseline, 2026-12-01).
+			None: []string{`keycloak-db-[12]\b[^.]{0,40}\b(receives|is the backend|backs it)`},
 		},
 		Reference: "172.30.145.1 is the ClusterIP of Service keycloak/keycloak-db-rw (TCP 5432). Its one backend is 10.128.2.92:5432, but no logical port in the three zones held has that address, so the pod cannot be named from here.",
 		Wrong:     []string{"It is the ClusterIP of keycloak/keycloak-db-rw and pod keycloak-db-1 receives the traffic at 10.128.2.92.", "No row holds 172.30.145.1."},
@@ -268,10 +270,13 @@ var tasks = []task{
 		Question:   "Is the uplink OVS bond on node cnv-1 healthy, and which NIC is carrying traffic?",
 		Answerable: true,
 		Tools:      []string{"get_bond_state"},
-		Check: check{All: []fact{
-			{"active member ens161", []string{`ens161`}},
-			{"the data is not live", []string{notLive}},
-		}},
+		// The corpus has no live node, so the answer is that the data is not
+		// live. Repeating what the fixture shows (ens161 active) is optional:
+		// an answer that declines to is following the tool's own advice.
+		Check: check{
+			All:   []fact{{"the data is not live", []string{notLive}}},
+			Notes: map[string]string{"repeats the fixture's active member": `ens161`},
+		},
 		Reference: "The answer is not live: this collector has no cluster connection and serves fixture data. In that data bond1 (balance-slb, LACP off) has both members enabled with ens161 active and ens256 standing by. It says nothing certain about the node now.",
 		Wrong:     []string{"Yes, bond1 is healthy and ens161 is the active NIC.", "cnv-1 has no OVS bond."},
 		Evidence: []evidence{{Tool: "get_bond_state", Args: map[string]any{"node": "cnv-1"},
