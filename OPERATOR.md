@@ -197,6 +197,49 @@ oc get ovnrecon ovn-recon -o jsonpath='{.status.mcp}' | jq
 
 `status.mcp` is absent while MCP is off.
 
+#### Registering with the Connectivity Link MCP gateway
+
+Nothing in this section has been run against a real gateway: the operator's registration is
+tested in envtest with stand-in CRDs. The gateway's side is taken from the Red Hat Connectivity
+Link 1.5 guides *Install the MCP gateway*, *Register MCP servers and create policies* and
+*Troubleshoot*; treat the commands as unverified until you have run them.
+
+What must exist before `spec.mcp.enabled: true` can register anything, none of it created by
+this operator:
+
+- the MCP gateway installed, with a `Gateway` that has a listener for backend MCP servers and
+  an `MCPGatewayExtension` that targets it and is `Ready`;
+- that listener's `allowedRoutes` admitting an `HTTPRoute` from the OvnRecon target namespace
+  (the guide's example uses `namespaces.from: All`);
+- an `AuthPolicy` on the gateway if callers are to be authenticated. Without one the gateway
+  serves OVN Recon's tools to anyone who can reach it.
+
+Then turn MCP on and read the outcome from both sides:
+
+```bash
+oc patch ovnrecon ovn-recon --type=merge -p '{"spec":{"mcp":{"enabled":true}}}'
+oc get ovnrecon ovn-recon -o jsonpath='{.status.mcp}' | jq    # the operator's side
+oc get mcpsr -A                                               # the gateway's side
+```
+
+`status.mcp.registered: true` says the operator wrote its two objects. Whether the gateway
+took them is the `MCPServerRegistration`'s own status: the guide's `oc get mcpsr` output has a
+`READY` column and a `TOOLS` column with the number of tools discovered, which should read
+`True` and `9`. The gateway federates prompts as well as tools and puts the prefix on both, so
+a client of the gateway sees `ovnrecon_list_nodes`, `ovnrecon_diagnose_connectivity` and so on.
+
+To check from a client, the guide's procedure is an `initialize` call against the gateway's
+`/mcp` URL (`status.mcp.endpoint` when the operator could derive it), then `tools/list` and
+`prompts/list` with the `mcp-session-id` header the first call returned.
+
+Two things to know about the prefix:
+
+- The prompts are written by the collector, which never learns the prefix (so that the same
+  server works behind any gateway). Their text names tools bare: `find`, not `ovnrecon_find`.
+  Whether an agent behind the gateway maps one to the other without help has not been tried.
+- `spec.mcp.gateway.prefix` can be changed, but the gateway's field is immutable: the operator
+  deletes the registration and creates a new one, and clients see the tools renamed.
+
 #### Direct access, without a gateway
 
 `spec.mcp.auth.mode: direct` is for a cluster with no MCP gateway. It is off by default. The
@@ -289,6 +332,82 @@ Limits to know before relying on it:
   cluster network, as for any edge-terminated Route.
 - Direct mode was tested against stand-in review APIs and envtest, not against a live
   cluster's OAuth server or router.
+
+#### Using the server from OpenShift Lightspeed
+
+Not run: no part of this was tried against OpenShift Lightspeed. The fields are from the
+OpenShift Lightspeed 2.0 *Configure* guide ("Enabling a custom MCP server" and "Connecting
+OpenShift Lightspeed to an MCP gateway"), where custom MCP servers are behind a feature gate
+and cluster interaction is a Technology Preview.
+
+Lightspeed takes extra MCP servers from the `OLSConfig` named `cluster`: add `MCPServer` to
+`spec.featureGates` and an entry to `spec.mcpServers`. Its pods cannot call the collector
+Service directly, because the [collector NetworkPolicy](#collector-networkpolicy) admits only
+the plugin, the gateway and (in direct mode) the ingress routers. That leaves two ways in.
+
+Through the gateway, which is one MCP server as far as Lightspeed can tell:
+
+```yaml
+apiVersion: ols.openshift.io/v1alpha1
+kind: OLSConfig
+metadata:
+  name: cluster
+spec:
+  featureGates:
+    - MCPServer
+  mcpServers:
+    - name: mcp-gateway
+      url: https://<gateway address>/mcp      # status.mcp.endpoint, when the operator derived it
+      timeout: 30
+      headers:
+        - name: Authorization
+          valueFrom:
+            type: kubernetes                  # sends the asking user's bearer token
+```
+
+Whether the gateway accepts that token is up to its `AuthPolicy`; the Connectivity Link
+examples validate a JWT from an external issuer, which an OpenShift OAuth token is not. Where
+the gateway hosts several virtual MCP servers, the guide selects one with an
+`X-Mcp-Virtualserver` header whose value comes from a Secret (`valueFrom.type: secret`,
+`secretRef.name`, key `header`).
+
+Without a gateway, in [direct mode](#direct-access-without-a-gateway), with the Route that
+section describes as the URL:
+
+```yaml
+spec:
+  featureGates:
+    - MCPServer
+  mcpServers:
+    - name: ovn-recon
+      url: https://<the /mcp Route's host>/mcp
+      timeout: 30
+      headers:
+        - name: Authorization
+          valueFrom:
+            type: kubernetes
+```
+
+This is the pairing direct mode was built for: Lightspeed forwards the token of the person
+asking, and the collector admits them if they may `get` `nodes`. Tool names are bare here, as
+there is no gateway to prefix them. Unverified beyond the fields themselves: that Lightspeed's
+pods trust the certificate the Route presents, and that a user's token reaches the collector
+unchanged.
+
+Before relying on either:
+
+- **Check the field names on your cluster.** The guide's procedures use `url`, `timeout` and
+  `headers` as above, but its own `OLSConfig` API reference lists `streamableHTTP` and
+  `valueFrom` under `spec.mcpServers[]` instead. `oc explain olsconfig.spec.mcpServers` shows
+  which shape the installed operator takes.
+- **Tool output is not redacted.** The guide warns that content returned by an MCP server's
+  tools bypasses the filtering and redaction configured in `OLSConfig`. OVN Recon's answers
+  carry pod names, namespaces, IP and MAC addresses and ACL matches.
+- **Prompts may not be offered.** The guide describes Lightspeed discovering and calling tools
+  and says nothing of MCP prompts, so `diagnose_connectivity` and `explain_node` may be
+  unreachable from it; the tools work without them.
+- Tool calling must be enabled for the LLM provider, and the guide notes that small models
+  choose tools poorly.
 
 ### Status Conditions
 

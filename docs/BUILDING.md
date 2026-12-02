@@ -69,6 +69,50 @@ Or via Makefile:
 make test
 ```
 
+## Trying the MCP Server Locally
+
+The collector's MCP server (see the [README](../README.md#mcp-server-off-by-default)) runs
+without a cluster, over the snapshot fixtures in `collector/fixtures/`. `make run` turns it on:
+
+```bash
+cd collector
+KUBECONFIG=/dev/null PORT=18090 make run
+```
+
+`KUBECONFIG=/dev/null` matters. Without it the collector loads your kubeconfig and probes
+whatever cluster it points at; with it the log says `live OVN probing disabled; serving file
+snapshots only` and every answer comes from the fixtures (nodes `cnv-1`, `cnv-2`, `ctrl-1`).
+`PORT` defaults to 8090.
+
+The endpoint is stateless and answers plain JSON, so `curl` is enough to see it work:
+
+```bash
+mcp() { curl -s http://localhost:18090/mcp -H 'Content-Type: application/json' -d "$1"; }
+
+mcp '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' | jq -r '.result.tools[].name'
+mcp '{"jsonrpc":"2.0","id":2,"method":"prompts/list"}' | jq -c '.result.prompts[] | {name, arguments: [.arguments[].name]}'
+mcp '{"jsonrpc":"2.0","id":3,"method":"prompts/get","params":{"name":"explain_node","arguments":{"node":"cnv-1"}}}' \
+  | jq -r '.result.messages[0].content.text'
+mcp '{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"trace_path","arguments":{"source":"10.131.1.172","destination":"10.128.2.11"}}}' \
+  | jq -r '.result.structuredContent | .outcome, .summary'
+```
+
+The first prints the nine tool names, the second the two prompts with their arguments, the
+third the playbook text for node `cnv-1`, and the last `reached` and a sentence describing 14
+hops from `cnv-1` to `cnv-2`. The endpoint takes `POST` only; a `GET` answers 405.
+
+For an interactive client, point one that speaks Streamable HTTP at `http://localhost:18090/mcp`.
+These two were not run while writing this section:
+
+```bash
+npx @modelcontextprotocol/inspector --cli http://localhost:18090/mcp --transport http --method prompts/list
+claude mcp add --transport http ovn-recon http://localhost:18090/mcp
+```
+
+Fixture answers do not look like fixtures everywhere. `get_bond_state` says `live: false` and
+`NOT LIVE` in `provenance`. The snapshot tools report the fixtures as healthy zones; the tell is
+`snapshotAgeSeconds`, which is months.
+
 ## Container Image
 
 To build the container image:
