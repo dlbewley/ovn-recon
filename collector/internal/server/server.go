@@ -12,6 +12,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/dlbewley/ovn-recon/collector/internal/mcpserver"
 	"github.com/dlbewley/ovn-recon/collector/internal/snapshot"
 )
 
@@ -99,6 +100,9 @@ type Server struct {
 	ovsBondCollector OVSBondCollector
 	ovsBondFixtures  OVSBondFixtures
 	ovsBonds         ovsBondsMemo
+
+	// mcp, when set, mounts the MCP server at /mcp (ovn-recon-khy.1).
+	mcp *mcpserver.Options
 }
 
 // warningCollectorWarming marks a zone snapshot served while the start-up
@@ -147,6 +151,9 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle(sectionsPrefix, withGzip(http.HandlerFunc(s.handleSectionsPath)))
 	mux.Handle(lookupPrefix, withGzip(http.HandlerFunc(s.handleLookup)))
 	mux.Handle(ovsPrefix, withGzip(http.HandlerFunc(s.handleOVSBonds)))
+	if s.mcp != nil {
+		mux.Handle(mcpserver.Path, mcpserver.NewHandler(s, *s.mcp))
+	}
 	return mux
 }
 
@@ -528,27 +535,11 @@ func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	collected, err := s.collectZones(r.Context())
+	status, _, err := s.Status(r.Context())
 	if err != nil {
 		s.logger.Error("failed to list nodes for collector status", "error", err)
 		http.Error(w, fmt.Sprintf("failed to list nodes: %v", err), http.StatusInternalServerError)
 		return
-	}
-
-	status := snapshot.CollectorStatus{
-		Metadata: snapshot.ClusterMetadata{
-			SchemaVersion: snapshot.StatusSchemaVersion,
-			GeneratedAt:   time.Now().UTC(),
-			SourceHealth:  collected.sourceHealth,
-		},
-		Zones:    make([]snapshot.ZoneStatus, 0, len(collected.zones)),
-		Warnings: collected.warnings,
-	}
-	for _, zone := range collected.zones {
-		status.Zones = append(status.Zones, snapshot.ZoneStatusOf(zone))
-	}
-	if s.warming.Load() {
-		status.WarmUp = &snapshot.WarmUp{Nodes: int(s.warmNodes.Load()), Done: int(s.warmDone.Load())}
 	}
 
 	w.Header().Set("Content-Type", "application/json")

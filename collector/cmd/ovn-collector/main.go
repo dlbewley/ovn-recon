@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/dlbewley/ovn-recon/collector/internal/mcpserver"
 	"github.com/dlbewley/ovn-recon/collector/internal/probe"
 	"github.com/dlbewley/ovn-recon/collector/internal/server"
 	"github.com/dlbewley/ovn-recon/collector/internal/snapshot"
@@ -28,6 +29,10 @@ func main() {
 	includeProbeOutput := parseBool(envOrDefault("COLLECTOR_INCLUDE_PROBE_OUTPUT", "false"))
 	cacheDir := strings.TrimSpace(envOrDefault("COLLECTOR_CACHE_DIR", ""))
 	cacheTTL := parseCacheTTLSeconds(envOrDefault("COLLECTOR_CACHE_TTL_SECONDS", "120"))
+	// The MCP server (ovn-recon-khy) is off unless asked for: the operator
+	// turns it on with spec.mcp.enabled, `make run` turns it on locally.
+	mcpEnabled := parseBool(envOrDefault("COLLECTOR_MCP_ENABLED", "false"))
+	consoleURL := strings.TrimSpace(envOrDefault("COLLECTOR_CONSOLE_URL", ""))
 
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, &slog.HandlerOptions{Level: logLevel}))
 	slog.SetDefault(logger)
@@ -80,6 +85,10 @@ func main() {
 				go srv.WarmCache(context.Background())
 			}
 		}
+	}
+	if mcpEnabled {
+		srv = srv.WithMCP(mcpserver.Options{ConsoleURL: consoleURL, Logger: logger.With("component", "mcp")})
+		logger.Info("MCP server enabled", "path", mcpserver.Path, "consoleURL", consoleURL)
 	}
 	addr := ":" + port
 

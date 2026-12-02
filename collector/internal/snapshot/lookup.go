@@ -289,6 +289,16 @@ func networkOfExternalIDs(externalIDs map[string]string) string {
 	return networkOfController(externalIDs[externalIDOwnerController])
 }
 
+// NetworkOf is the network a switch or router belongs to by its external_ids:
+// the one it announces, else DefaultNetwork. It is the rule the lookup tags
+// its hits with, exported for the MCP summaries (ovn-recon-khy.1).
+func NetworkOf(externalIDs map[string]string) string {
+	if network := networkOfExternalIDs(externalIDs); network != "" {
+		return network
+	}
+	return DefaultNetwork
+}
+
 // owning is the switch or router a row belongs to, with the external_ids a
 // row without a network of its own inherits from.
 type owning struct {

@@ -39,6 +39,8 @@ This scaffold includes:
   is, across every stored zone snapshot (see [Lookup](#lookup))
 - `GET /api/v1/ovs/bonds/:nodeName`: runtime state of the bonds inside one
   node's OVS bridges, read live (see [OVS bonds](#ovs-bonds))
+- `POST /mcp`: a read-only Model Context Protocol server over the same data,
+  only with `COLLECTOR_MCP_ENABLED=true` (see [MCP server](#mcp-server))
 
 Example:
 
@@ -335,6 +337,86 @@ besides the headers below.
 
 The lookup endpoint sends the first three; its snapshot times are in the
 body.
+
+## MCP server
+
+With `COLLECTOR_MCP_ENABLED=true` the collector also serves a read-only
+[Model Context Protocol](https://modelcontextprotocol.io) server at `POST /mcp`
+(epic `ovn-recon-khy`, plan: `../docs/tasks/MCP_SERVER_PLAN.md`). It is off by
+default; `make run` turns it on. The REST routes above are the same either way.
+
+It is stateless Streamable HTTP: no session is issued, `GET /mcp` answers 405,
+and every answer is plain JSON. It reads no gateway header and returns bare tool
+names, so the same endpoint works behind an MCP gateway (which adds its prefix)
+and straight from a desktop client. It has no authentication of its own yet
+(`ovn-recon-khy.6`): expose it only where the REST API may be exposed.
+
+| Tool | Arguments | Returns |
+|---|---|---|
+| `list_nodes` | `response_format`, `limit`, `offset` | Per node zone: source health, snapshot age, OVN version, warnings, counts of switches, routers and ports, a console link; warm-up progress while it runs. The same collection as `GET /api/v1/status` |
+| `get_logical_summary` | `node`, `network`, `response_format`, `limit`, `offset` | One zone's routers and switches grouped per network, with port, NAT and static route counts |
+
+Both take `response_format`: `concise` (the default) or `detailed`. Lists are
+capped (50 zones, 20 networks) and a `more` field says how to get the rest. An
+error says what to try next: an unknown node lists the known ones.
+
+| Resource | Content |
+|---|---|
+| `ovnrecon://schema/logical-topology-snapshot` | `api/logical-topology-snapshot.schema.json` |
+| `ovnrecon://nodes/{name}/snapshot` | One node's raw snapshot, as `GET /api/v1/snapshots/{name}` serves it |
+| `ovnrecon://docs/event-reasons` | `../docs/EVENT_REASON_CATALOG.md` |
+
+Console links in the answers are paths (`/ovn-recon/ovn/<node>`) unless
+`COLLECTOR_CONSOLE_URL` names the console, which makes them absolute. The paths
+are Go copies of the plugin's `src/routes.ts`; `internal/mcpserver/links_test.go`
+reads that file and fails when a pattern differs.
+
+### Try it
+
+Start the collector on the fixtures. A kubeconfig that reaches a cluster makes
+`make run` probe that cluster instead, so point `KUBECONFIG` at nothing to stay
+on the fixtures:
+
+```bash
+cd collector
+KUBECONFIG=/dev/null make run
+```
+
+Then, with any MCP client. [MCP Inspector](https://github.com/modelcontextprotocol/inspector)
+from the command line:
+
+```bash
+npx @modelcontextprotocol/inspector --cli http://localhost:8090/mcp --transport http --method tools/list
+npx @modelcontextprotocol/inspector --cli http://localhost:8090/mcp --transport http \
+  --method tools/call --tool-name get_logical_summary --tool-arg node=cnv-1
+```
+
+Claude Code:
+
+```bash
+claude mcp add --transport http ovn-recon http://localhost:8090/mcp
+```
+
+Or one request with `curl`, since nothing needs a handshake:
+
+```bash
+curl -s http://localhost:8090/mcp \
+  -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"list_nodes","arguments":{}}}'
+```
+
+### Adding a tool
+
+The server is `internal/mcpserver`. A tool is one file there with typed input
+and output structs (the `jsonschema` struct tag is the description a model
+reads) and a `register<Name>` function that calls `addTool`, which sets the
+read-only annotations and the `response_format` values. Add the function to
+`registrations` in `server.go`. Tools read through the `Source` interface, which
+`internal/server` implements over the same zone resolution as the REST routes.
+
+`docs/EVENT_REASON_CATALOG.md` is embedded as a copy, because `go:embed` cannot
+reach outside the module. After editing the original run
+`go generate ./internal/mcpserver`; a test fails while the two differ.
 
 ## Snapshot Source
 
