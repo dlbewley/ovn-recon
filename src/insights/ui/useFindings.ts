@@ -13,7 +13,6 @@ import type {
     UserDefinedNetwork
 } from '../../types';
 import { evaluatePhysical, PhysicalEvaluator } from '../evaluate';
-import { applySurfaceGates } from '../gates';
 import type { ClusterNetworkConfig, ClusterNetworkInputs, Finding, ZoneDatabase } from '../types';
 
 /**
@@ -83,7 +82,7 @@ export const clusterNodeNetworkStates = (
 
 /**
  * Findings for one node's physical page: its node rules plus the cluster's network
- * rules, less what the surface gates hold back.
+ * rules.
  */
 export const useNodeFindings = (
     ctx: GraphContext,
@@ -96,13 +95,10 @@ export const useNodeFindings = (
         () => ({ cudns: ctx.cudns, udns: ctx.udns, nads: ctx.nads, nodeNetworkStates }),
         [ctx.cudns, ctx.udns, ctx.nads, nodeNetworkStates]
     );
-    return React.useMemo(() => {
-        const nodeName = ctx.nns?.metadata?.name;
-        return applySurfaceGates(
-            evaluate({ domain: 'physical', node: ctx, cluster }),
-            (node) => (node === nodeName ? ctx : undefined)
-        );
-    }, [evaluate, ctx, cluster]);
+    return React.useMemo(
+        () => evaluate({ domain: 'physical', node: ctx, cluster }),
+        [evaluate, ctx, cluster]
+    );
 };
 
 /**
@@ -161,8 +157,7 @@ export interface ClusterFindingsInput {
 export const NODE_LABEL = 'nmstate.io/node';
 
 /**
- * Findings for the overview: network rules once, node rules on every node, less what
- * the surface gates hold back. Each node gets the same context its own page builds
+ * Findings for the overview: network rules once, node rules on every node. Each node gets the same context its own page builds
  * (the inputs rules read), so the two surfaces agree.
  */
 export const useClusterFindings = ({
@@ -196,10 +191,7 @@ export const useClusterFindings = ({
         multiNetworkPolicies, attachments
     ]);
     return React.useMemo(
-        () => applySurfaceGates(
-            evaluate.cluster(cluster, Array.from(contexts.values())),
-            (node) => contexts.get(node)
-        ),
+        () => evaluate.cluster(cluster, Array.from(contexts.values())),
         [evaluate, cluster, contexts]
     );
 };

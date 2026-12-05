@@ -29,7 +29,7 @@ describe('the physical evaluator', () => {
         ]);
     });
 
-    it('on the real EVPN worker, reports the down SVI and nothing else', () => {
+    it('on the real EVPN worker, reports nothing: its SVI is down, as an EVPN SVI is (ovn-recon-7i6.2)', () => {
         const nns = loadFixture<NodeNetworkState>('nns', 'evpn-vxlan.json');
         const cudns = loadItems<ClusterUserDefinedNetwork>('cudn', 'evpn-vxlan.json');
         const nads = loadItems<NetworkAttachmentDefinition>('nad', 'evpn-vxlan.json');
@@ -38,7 +38,7 @@ describe('the physical evaluator', () => {
             node: buildGraphContext({ nns, cudns, nads }),
             cluster: { cudns, udns: [], nads, nodeNetworkStates: [nns] }
         });
-        expect(findings.map((f) => f.summary)).toEqual(['Interface svl2.9 on worker-evpn is down.']);
+        expect(findings).toEqual([]);
     });
 
     it('on the real CNV worker with its enactments, reports nothing', () => {

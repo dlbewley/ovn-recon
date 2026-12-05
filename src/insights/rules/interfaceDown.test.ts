@@ -2,7 +2,8 @@ import type {
     ClusterUserDefinedNetwork, NetworkAttachmentDefinition, NodeNetworkConfigurationEnactment, NodeNetworkState
 } from '../../types';
 import { clone, loadFixture, loadItems, physicalContext } from '../testing';
-import { interfaceDown } from './interfaceDown';
+import type { Finding } from '../types';
+import { evpnNetworkOfInterface, interfaceDown } from './interfaceDown';
 
 const evpn = {
     nns: loadFixture<NodeNetworkState>('nns', 'evpn-vxlan.json'),
@@ -21,21 +22,62 @@ const setState = (nns: NodeNetworkState, name: string, state: string): NodeNetwo
     return copy;
 };
 
-describe('interface-down', () => {
-    it('fires on a VRF port that is down (the real EVPN capture: svl2.9 in mp9-udn-vrf)', () => {
-        const findings = interfaceDown.evaluate(physicalContext(evpn));
+const subjects = (findings: Finding[]) =>
+    findings.map((finding) => finding.subject.kind === 'graph-node' && finding.subject.graphNodeId);
 
-        // ovl2.9 is down too, but it is an OVS port on br-int, neither a VRF port nor an uplink.
-        expect(findings.map((f) => f.subject)).toEqual([
-            { kind: 'graph-node', node: 'worker-evpn', graphNodeId: 'iface:svl2.9' }
-        ]);
-        expect(findings[0].summary).toBe('Interface svl2.9 on worker-evpn is down.');
-        expect(findings[0].evidence.map((e) => e.fact)).toEqual([
-            'svl2.9 (vlan) is in state down.',
-            'svl2.9 is a port of VRF mp9-udn-vrf.',
-            'svl2.9 is enslaved to VRF mp9-udn-vrf.'
-        ]);
-        expect(findings[0].remedy.target).toEqual(expect.objectContaining({ kind: 'Node', name: 'worker-evpn' }));
+describe('interface-down', () => {
+    describe('the EVPN devices of a network (ovn-recon-7i6.2)', () => {
+        // The real EVPN capture: svl2.9 (vlan, a port of VRF mp9-udn-vrf) and ovl2.9 (the
+        // OVS-side port) are down, as on every node of a healthy EVPN cluster.
+        it('is quiet on the EVPN SVI that is down', () => {
+            expect(interfaceDown.evaluate(physicalContext(evpn))).toEqual([]);
+        });
+
+        it('recognises both of the network\'s EVPN devices from the network data', () => {
+            const ctx = physicalContext(evpn).node!;
+            expect(evpnNetworkOfInterface({ name: 'svl2.9' }, ctx)).toBe('ClusterUserDefinedNetwork demo-evpn-vni10010');
+            expect(evpnNetworkOfInterface({ name: 'ovl2.9' }, ctx)).toBe('ClusterUserDefinedNetwork demo-evpn-vni10010');
+            expect(evpnNetworkOfInterface({ name: 'ovn-k8s-mp9' }, ctx)).toBeUndefined();
+        });
+
+        it('still fires on an ordinary port of the same EVPN network\'s VRF', () => {
+            const findings = interfaceDown.evaluate(physicalContext({ ...evpn, nns: setState(evpn.nns, 'ovn-k8s-mp9', 'down') }));
+            expect(subjects(findings)).toEqual(['iface:ovn-k8s-mp9']);
+        });
+
+        it('does not go by the device name alone: fires when the network declares no EVPN', () => {
+            const cudns = clone(evpn.cudns);
+            cudns.forEach((cudn) => { delete cudn.spec!.network!.evpn; });
+            const nads = clone(evpn.nads);
+            nads.forEach((nad) => {
+                const config = JSON.parse(String(nad.spec?.config ?? '{}'));
+                delete config.evpn;
+                nad.spec = { ...nad.spec, config: JSON.stringify(config) };
+            });
+            const findings = interfaceDown.evaluate(physicalContext({ ...evpn, cudns, nads }));
+
+            expect(findings.map((f) => f.subject)).toEqual([
+                { kind: 'graph-node', node: 'worker-evpn', graphNodeId: 'iface:svl2.9' }
+            ]);
+            expect(findings[0].summary).toBe('Interface svl2.9 on worker-evpn is down.');
+            expect(findings[0].evidence.map((e) => e.fact)).toEqual([
+                'svl2.9 (vlan) is in state down.',
+                'svl2.9 is a port of VRF mp9-udn-vrf.',
+                'svl2.9 is enslaved to VRF mp9-udn-vrf.'
+            ]);
+            expect(findings[0].remedy.target).toEqual(expect.objectContaining({ kind: 'Node', name: 'worker-evpn' }));
+        });
+
+        it('fires when the device resolves to no network (no NADs to read its ID from)', () => {
+            expect(subjects(interfaceDown.evaluate(physicalContext({ ...evpn, nads: [] })))).toEqual(['iface:svl2.9']);
+        });
+    });
+
+    it('fires on an ordinary VRF port that is down, as a warning', () => {
+        const findings = interfaceDown.evaluate(physicalContext({ ...worker, nns: setState(worker.nns, 'ovn-k8s-mp3', 'down') }));
+        expect(findings).toHaveLength(1);
+        expect(findings[0].severity).toBe('warning');
+        expect(findings[0].summary).toBe('Interface ovn-k8s-mp3 on worker-1 is down.');
     });
 
     it('fires on the uplink of a mapped bridge, naming the policy that configures it', () => {

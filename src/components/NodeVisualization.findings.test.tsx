@@ -18,7 +18,7 @@ import { hasViewOption, toggleViewOption, viewOptionInput } from './viewToolbarT
 
 /**
  * Findings on the physical page (ovn-recon-7i6.1): the graph decorator, the drawer's
- * Findings section, the EVPN gate, the hide-info toggle, and a missing source.
+ * Findings section, the EVPN exception, the hide-info toggle, and a missing source.
  */
 
 // What the NodeNetworkState list watch returns: [data, loaded, error].
@@ -156,7 +156,7 @@ describe('NodeVisualization findings', () => {
         });
     });
 
-    describe('the EVPN gate (ovn-recon-7i6.2)', () => {
+    describe('the EVPN exception of interface-down (ovn-recon-7i6.2)', () => {
         it('shows nothing for the EVPN SVI that is down', () => {
             render(evpn, { entry: '/ovn-recon/node-network-state/worker-evpn?select=iface:svl2.9' });
             expect(badges()).toHaveLength(0);

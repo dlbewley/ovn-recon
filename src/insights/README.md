@@ -117,12 +117,6 @@ The logical surfaces (`ovn-recon-7i6.3`):
   not carry, so it shows in the drawer (which loads the section for a switch) and on
   the detail page once a tab has loaded it, never as a ladder badge.
 
-**Surface gates** (`gates.ts`) hold back findings the engine reports correctly while a
-question about them is open. The rules and their tests are untouched; each gate is one
-line in `SURFACE_GATES`. Today there is one: `interface-down` on the EVPN interfaces of
-a network (its SVI, a port of the network's VRF, and its OVS-side port, recognised by
-resolving the device to a network that declares EVPN), pending `ovn-recon-7i6.2`.
-
 ## Adding a rule
 
 One file, two fixtures.
@@ -149,15 +143,17 @@ Rules must:
 
 | id | scope | fires when |
 |---|---|---|
+| `network-not-created` | network | A CUDN or UDN reports its `NetworkCreated` condition False; the evidence is the condition's own reason and message. Quiet while it is True, Unknown or absent (`ovn-recon-7i6.2`) |
 | `localnet-unmapped` | network | A Localnet CUDN or standalone NAD names a physical network that no node maps to a bridge |
 | `workload-on-unmapped-node` | network | The collector counts a pod or VM launcher pod attached to a Localnet network on a node with no bridge mapping for its physical network, while other nodes map it. One finding per network per node, on the network, scoped to the node. Quiet without the collector's attachment counts, for a node with no NodeNetworkState, and for a network mapped nowhere (`localnet-unmapped`) (`ovn-recon-7i6.2`) |
 | `mapping-bridge-missing` | node | A bridge mapping names an OVS bridge the node does not report |
-| `interface-down` | node | A VRF port, a mapped bridge's uplink, or a NAD's bridge (or its uplink) is down; members of a kernel or OVS bond are left to `bond-degraded` |
+| `interface-down` | node | A VRF port, a mapped bridge's uplink, or a NAD's bridge (or its uplink) is down; members of a kernel or OVS bond are left to `bond-degraded`. Quiet on the EVPN devices of a network that declares EVPN (its SVI is down on a healthy node, `ovn-recon-7i6.2`) |
 | `bond-degraded` | node | A kernel bond, or an OVS bond in a bridge's `bridge.port` list, has members down or missing among those configured (reported, plus any an enactment declares); `ignore` is not down. An OVS bond's finding is on the bond's own graph node, `ovs-bond:<bridge>/<bond>` (`ovn-recon-1tw.4`, `ovn-recon-1tw.2`) |
 | `nnce-failing` | node | An enactment on the node is Failing or Degraded |
 | `mtu-exceeds-uplink` | node-network | A Localnet network's declared MTU exceeds the smallest MTU of its bridge's uplinks on that node; or the cluster network MTU the CNO reports, plus Geneve's 100 bytes (and IPsec Full's 46), exceeds the smallest uplink of the gateway bridge (`physnet`, else br-ex). Quiet without the CNO and during an MTU migration (`ovn-recon-n7r.3`) |
 | `nad-config-unparsed` | network | A NAD's `spec.config` is not a JSON object, so the view fell back to pattern matching |
 | `nad-borrows-cudn-name` | network | A NAD with no CUDN owner reference names a CUDN's `cluster_udn_<name>` network and its topology, role, physical network, VLAN, MTU or subnets differ from a NAD that CUDN generated. The NAD is then a network of its own, on the Networks tab and to the other rules (`ovn-recon-e8y`). Quiet when the CUDN generated no NAD, and on a copy that agrees |
+| `nad-bridge-missing` | network | A `bridge` or `cnv-bridge` NAD names a bridge that no node's NodeNetworkState reports. Once per NAD; a bridge on only some nodes is not a finding. Quiet without the NodeNetworkState list and on a config that did not parse (`ovn-recon-7i6.2`) |
 | `vrf-port-unmatched` | node | A VRF declares a port no interface carries |
 | `ovs-bridge-unbonded-uplinks` | node | An OVS bridge (not br-int) has two or more uplinks, an OVS bond counting as one, with STP stated off and RSTP not on (`ovn-recon-1tw.5`); uplinks are counted by the link they leave on, so VLANs of one NIC or bond are one uplink (`ovn-recon-vb1`); an uplink that is down still counts, a bridge reporting no STP setting is quiet, Linux bridges are out of scope |
 | `masquerade-subnet-too-small` | network | The masquerade subnet the Nodes' `k8s.ovn.org/node-masquerade-subnet` reports cannot hold offset 10 + 2 x the highest network ID in use (the legacy /29 and /125 hold none). Warning with a primary network, info without; on the network configuration (`ovn-recon-2n6.5`) |
