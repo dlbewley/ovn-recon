@@ -9,6 +9,7 @@ import { ALL_RULES, getRule, LOGICAL_RULES, PHYSICAL_RULES } from './registry';
 describe('the rule registry', () => {
     it('ships the confirmed physical rules, warnings but for the masquerade address cross-check and two CNO notes', () => {
         expect(PHYSICAL_RULES.map((rule) => [rule.id, rule.severity])).toEqual([
+            ['network-not-created', 'warning'],
             ['localnet-unmapped', 'warning'],
             ['workload-on-unmapped-node', 'warning'],
             ['mapping-bridge-missing', 'warning'],
@@ -18,6 +19,7 @@ describe('the rule registry', () => {
             ['mtu-exceeds-uplink', 'warning'],
             ['nad-config-unparsed', 'warning'],
             ['nad-borrows-cudn-name', 'warning'],
+            ['nad-bridge-missing', 'warning'],
             ['vrf-port-unmatched', 'warning'],
             ['ovs-bridge-unbonded-uplinks', 'warning'],
             // ovn-recon-2n6.5. Too-small is info when no primary network needs a pair yet.
