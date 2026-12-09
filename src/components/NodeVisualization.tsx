@@ -20,6 +20,7 @@ import { useK8sWatchResource } from '@openshift-console/dynamic-plugin-sdk';
 import { useNavigate } from 'react-router';
 
 
+import type { BgpSources } from './bgpModel';
 import { NodeNetworkState, ClusterUserDefinedNetwork, UserDefinedNetwork, NetworkAttachmentDefinition, NodeNetworkConfigurationEnactment, RouteAdvertisements, SriovNetworkNodeState, Vtep } from '../types';
 import { hasLldpNeighbors } from './nodeVisualizationSelectors';
 import { buildTopologyEdges, TopologyEdge } from './nodeVisualizationModel';
@@ -38,7 +39,7 @@ import {
 import { buildNodeViewModel } from '../topology/viewModel';
 import { computeEdgeBow, computeNodeOrder, sortByRank } from './nodeVisualizationLayout';
 import { laneOrderingInput, laneViewRevealing, layoutLanes, LaneViewState, PlacedNode } from '../topology/lanes';
-import { descriptorFor, iconFor, NodeTypeId, NODE_TYPES, opaqueNodeIds } from '../topology/descriptors';
+import { descriptorFor, iconFor, NodeBadgeTone, NodeTypeId, NODE_TYPES, opaqueNodeIds } from '../topology/descriptors';
 import { edgeAppearance } from '../topology/edgeStyles';
 import { STATUS_STYLE, SURFACE } from '../topology/palette';
 import { NodeStatusIcon } from '../topology/statusIcon';
@@ -82,6 +83,8 @@ interface NodeVisualizationProps {
     nodeMasqueradeSubnetAnnotation?: string;
     /** This node's SriovNetworkNodeState, when the SR-IOV Network Operator is present. */
     sriovNodeState?: SriovNetworkNodeState;
+    /** The FRR-K8s sources (useBgpSources), for the VRFs' BGP badge and drawer section (ovn-recon-az0.2). */
+    bgp?: BgpSources;
     /** Leave the host select out of the toolbar, for a host that has its own way to change node. */
     hideHostSelect?: boolean;
     /**
@@ -129,6 +132,13 @@ const CARD_RADIUS = 6;
 /** Width of the accent stripe down a card's left edge. */
 const ACCENT_WIDTH = 4;
 
+/** A node badge's tone as PatternFly status tokens; neutral is the subtle icon colour. */
+const BADGE_TONE_COLOR: Record<NodeBadgeTone, string> = {
+    success: 'var(--pf-t--global--icon--color--status--success--default)',
+    warning: 'var(--pf-t--global--icon--color--status--warning--default)',
+    neutral: 'var(--pf-t--global--icon--color--subtle)',
+};
+
 /**
  * The accent stripe: the card's left edge, ACCENT_WIDTH wide, following its rounded
  * corners so nothing pokes past them.
@@ -149,7 +159,7 @@ const accentStripePath = (height: number): string => {
 const NodeVisualization: React.FC<NodeVisualizationProps> = ({
     nns, cudns = [], udns = [], nads = [], routeAdvertisements = [], enactments = [], vteps = NO_VTEPS, nodeVtepsAnnotation,
     nodeMasqueradeSubnetAnnotation,
-    sriovNodeState, hideHostSelect = false, plain = false, collectorEnabled = false
+    sriovNodeState, bgp, hideHostSelect = false, plain = false, collectorEnabled = false
 }) => {
 
 
@@ -175,10 +185,10 @@ const NodeVisualization: React.FC<NodeVisualizationProps> = ({
     const watchedCtx: GraphContext = React.useMemo(
         () => buildGraphContext({
             nns, cudns, udns, nads, routeAdvertisements, enactments, vteps, nodeVtepsAnnotation,
-            nodeMasqueradeSubnetAnnotation, sriovNodeState
+            nodeMasqueradeSubnetAnnotation, sriovNodeState, bgp
         }),
         [nns, cudns, udns, nads, routeAdvertisements, enactments, vteps, nodeVtepsAnnotation,
-            nodeMasqueradeSubnetAnnotation, sriovNodeState]
+            nodeMasqueradeSubnetAnnotation, sriovNodeState, bgp]
     );
     // OVS bond runtime state (ovn-recon-1tw.7): asked of the collector only with its
     // gate on and an OVS bond on this node, then laid over the context the watches
@@ -913,6 +923,7 @@ const NodeVisualization: React.FC<NodeVisualizationProps> = ({
         const presentation = descriptor.present(item, ctx);
         const displayType = presentation.graphLabel || presentation.subtitle;
         const status = descriptor.status?.(item, ctx);
+        const badge = descriptor.badge?.(item, ctx);
         const isFocused = focusedNodeId === node.id;
         // Selection draws the same ring as focus, so a node selected from the drawer,
         // a search result or a deep link is marked even while focus is elsewhere.
@@ -942,7 +953,7 @@ const NodeVisualization: React.FC<NodeVisualizationProps> = ({
                 }}
                 role="button"
                 tabIndex={0}
-                aria-label={`${presentation.label} (${displayType})${findingsText}`}
+                aria-label={`${presentation.label} (${displayType})${badge ? `, ${badge.title}` : ''}${findingsText}`}
                 onClick={(e) => handleNodeClick(e, node.id)}
                 onKeyDown={(e) => {
                     if (e.key === 'Enter' || e.key === ' ') {
@@ -991,6 +1002,16 @@ const NodeVisualization: React.FC<NodeVisualizationProps> = ({
                     <foreignObject x={itemWidth - 22} y={10} width={14} height={14} data-testid="node-status">
                         <NodeStatusIcon status={status} />
                     </foreignObject>
+                )}
+                {badge && (
+                    // Beside the kind line, under the status icon: a pill whose border and dot
+                    // carry the tone and whose title says it in words (ovn-recon-az0.2).
+                    <g transform={`translate(${itemWidth - 50}, 34)`} data-testid="node-badge" data-tone={badge.tone}>
+                        <title>{badge.title}</title>
+                        <rect width={42} height={16} rx={8} fill={SURFACE.card} stroke={BADGE_TONE_COLOR[badge.tone]} />
+                        <circle cx={9} cy={8} r={3} fill={BADGE_TONE_COLOR[badge.tone]} />
+                        <text x={16} y={11.5} fontSize="9" fontWeight="bold" fill={SURFACE.text}>{badge.text}</text>
+                    </g>
                 )}
                 {/* Decorator only: straddles the top edge, right-aligned, and moves nothing. */}
                 <FindingsBadge findings={nodeFindings} x={itemWidth - 6 - findingsBadgeWidth(nodeFindings)} y={-9} />

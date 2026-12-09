@@ -1,3 +1,4 @@
+import { bgpSessionNotEstablished } from './rules/bgpSessionNotEstablished';
 import { bondDegraded } from './rules/bondDegraded';
 import { cnoEvpnGatewayPrereq } from './rules/cnoEvpnGatewayPrereq';
 import { cnoEvpnWithIpsec } from './rules/cnoEvpnWithIpsec';
@@ -47,6 +48,7 @@ export const PHYSICAL_RULES: readonly PhysicalRule[] = [
     nadBorrowsCudnName,
     nadBridgeMissing,
     vrfPortUnmatched,
+    bgpSessionNotEstablished,
     ovsBridgeUnbondedUplinks,
     // Masquerade subnet and addresses (ovn-recon-2n6.5): network-scope rules over the
     // Nodes and the zone databases the shell holds.

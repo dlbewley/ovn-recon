@@ -162,11 +162,14 @@ const isRenderable = (fact: Fact): boolean => {
 /**
  * One line per fact (ovn-recon-dp7.1): a horizontal description list with a
  * fixed term width, the hint behind an info button. A table-valued fact
- * takes the full width under its term.
+ * takes the full width under its term. Facts that name a `section` are drawn
+ * as a titled list of their own after the main one (the VRF's BGP, ovn-recon-az0.2).
  */
-export const FactList: React.FC<{ facts: Fact[]; termWidth?: string } & FactRenderHooks> = ({ facts, termWidth, ...hooks }) => (
-    <FactRows ariaLabel="Facts" termWidth={termWidth}>
-        {facts.filter(isRenderable).map((fact) => {
+const FactRowsOf: React.FC<{ facts: Fact[]; ariaLabel: string; termWidth?: string; hooks: FactRenderHooks }> = ({
+    facts, ariaLabel, termWidth, hooks
+}) => (
+    <FactRows ariaLabel={ariaLabel} termWidth={termWidth}>
+        {facts.map((fact) => {
             const Row = isFactTable(fact.value) && fact.value.routes.length > 0 ? WideFactRow : FactRow;
             return (
                 <Row
@@ -181,3 +184,41 @@ export const FactList: React.FC<{ facts: Fact[]; termWidth?: string } & FactRend
         })}
     </FactRows>
 );
+
+/** Consecutive facts of one section, in order; the unnamed run is the main list. */
+const sectionsOf = (facts: Fact[]): { section?: string; facts: Fact[] }[] => {
+    const runs: { section?: string; facts: Fact[] }[] = [];
+    facts.forEach((fact) => {
+        const last = runs[runs.length - 1];
+        if (last && last.section === fact.section) last.facts.push(fact);
+        else runs.push({ section: fact.section, facts: [fact] });
+    });
+    return runs;
+};
+
+const SECTION_TITLE_STYLE: React.CSSProperties = {
+    fontSize: 'var(--pf-t--global--font--size--body--default)',
+    fontWeight: 'var(--pf-t--global--font--weight--body--bold)' as React.CSSProperties['fontWeight'],
+    margin: 'var(--pf-t--global--spacer--md) 0 var(--pf-t--global--spacer--sm)',
+};
+
+export const FactList: React.FC<{ facts: Fact[]; termWidth?: string } & FactRenderHooks> = ({ facts, termWidth, ...hooks }) => {
+    const runs = sectionsOf(facts.filter(isRenderable));
+    // No section anywhere: the one list, as every kind drew before sections existed.
+    if (runs.every((run) => !run.section)) {
+        return <FactRowsOf facts={runs.flatMap((run) => run.facts)} ariaLabel="Facts" termWidth={termWidth} hooks={hooks} />;
+    }
+    return (
+        <>
+            {runs.map((run, index) => (run.section
+                ? (
+                    <section key={`${run.section}-${index}`} aria-label={run.section} data-testid="fact-section">
+                        <h4 style={SECTION_TITLE_STYLE}>{run.section}</h4>
+                        <FactRowsOf facts={run.facts} ariaLabel={run.section} termWidth={termWidth} hooks={hooks} />
+                    </section>
+                )
+                : <FactRowsOf key={`facts-${index}`} facts={run.facts} ariaLabel="Facts" termWidth={termWidth} hooks={hooks} />
+            ))}
+        </>
+    );
+};

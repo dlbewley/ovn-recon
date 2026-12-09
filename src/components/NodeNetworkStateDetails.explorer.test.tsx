@@ -96,6 +96,13 @@ describe('node physical views in the explorer', () => {
             expect(container.querySelector('[data-testid="node-visualization-plain"]')).toBeNull();
         });
 
+        it('says which routes NodeNetworkState cannot list (ovn-recon-az0.2)', () => {
+            render(nodeRoutesPath('worker-1'), <NodeRoutesBody name="worker-1" />);
+            expect(container.querySelector('[data-testid="routes-not-listed-note"]')?.textContent).toBe(
+                'Routes installed by a routing daemon (BGP, for one) and the connected routes the kernel adds for each '
+                + 'interface address are not listed: nmstate does not report them.');
+        });
+
         it('opens the Physical tab with a drawn interface selected', () => {
             render(nodeRoutesPath('worker-1'), <NodeRoutesBody name="worker-1" />);
             const brEx = interfaceButtons().find((button) => button.textContent === 'br-ex');

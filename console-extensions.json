@@ -275,5 +275,27 @@
                 "kind": "VirtualMachineInstance"
             }
         }
+    },
+    {
+        "type": "console.flag/model",
+        "properties": {
+            "flag": "OVN_RECON_CRD_FRR_CONFIGURATION",
+            "model": {
+                "group": "frrk8s.metallb.io",
+                "version": "v1beta1",
+                "kind": "FRRConfiguration"
+            }
+        }
+    },
+    {
+        "type": "console.flag/model",
+        "properties": {
+            "flag": "OVN_RECON_CRD_BGP_SESSION_STATE",
+            "model": {
+                "group": "frrk8s.metallb.io",
+                "version": "v1beta1",
+                "kind": "BGPSessionState"
+            }
+        }
     }
 ]

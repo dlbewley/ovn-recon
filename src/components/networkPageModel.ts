@@ -6,7 +6,6 @@ import {
     getBondMembers,
     getCudnAssociatedNamespaces,
     getNadUpstreamNodeIds,
-    getRouteAdvertisementsMatchingCudn,
     getVrfConnectionInfo,
     NETWORK_ID_ANNOTATION,
     parseNadConfig,
@@ -24,6 +23,7 @@ import {
     masqueradeSubnets,
     ovnNetworkNameOf
 } from './masqueradeIps';
+import { BgpSources, networkBgpSummary, NetworkIdentity, routeAdvertisementsForNetwork } from './bgpModel';
 import { parsePrefix } from './ipPrefix';
 import { borrowedCudnName, getActiveBridgeMappings, getBridgeUplinks, getLocalnetNetworks } from '../insights/network';
 import { cudnRef, nadRef, udnRef } from '../insights/refs';
@@ -77,6 +77,8 @@ export interface NetworkInputs {
     udns: UserDefinedNetwork[];
     nads: NetworkAttachmentDefinition[];
     routeAdvertisements: RouteAdvertisements[];
+    /** FRR-K8s as the shell watches it (ovn-recon-az0.2); absent where a host does not. */
+    bgp?: BgpSources;
 }
 
 /**
@@ -520,18 +522,44 @@ const namespaceFacts = (record: NetworkRecord): Fact[] => {
 
 const raRef = (name: string): ResourceRef => ({ apiVersion: OVN_API, kind: 'RouteAdvertisements', name });
 
+/**
+ * What advertises the network over BGP (ovn-recon-az0.2). The RouteAdvertisements come
+ * from the annotation OVN-Kubernetes writes on the network's NADs, else from the
+ * networkSelectors (CUDNs only); then one line from FRR-K8s as the shell watches it:
+ * to which peers, and on how many of the nodes configured for it every session is
+ * Established. The per-node detail is each node's VRF drawer on its Physical tab.
+ */
 const routeAdvertisementFacts = (record: NetworkRecord, inputs: NetworkInputs): Fact[] => {
-    // RouteAdvertisements select CUDNs by label, and only Layer2 or Layer3 ones
-    // (routeAdvertisementSelectsCudn); the other kinds have nothing to show here.
-    if (record.kind !== 'cudn' || (record.topology !== 'Layer2' && record.topology !== 'Layer3')) return [];
-    const matching = getRouteAdvertisementsMatchingCudn(inputs.routeAdvertisements, record.resource as ClusterUserDefinedNetwork);
-    return [{
-        label: 'Route advertisements',
-        value: matching.map((ra): FactItem => ({ text: ra.metadata?.name || 'Unknown', ref: raRef(ra.metadata?.name || '') })),
-        provenance: 'declared',
-        hint: 'RouteAdvertisements whose networkSelector matches this CUDN\'s labels.',
-        emptyText: 'None select this network.'
-    }];
+    if (record.kind === 'nad' || (record.topology !== 'Layer2' && record.topology !== 'Layer3')) return [];
+    const network: NetworkIdentity = { kind: record.kind, name: record.name, namespace: record.namespace };
+    const advertisements = routeAdvertisementsForNetwork(network, inputs);
+    // A UDN nothing advertises says nothing, as before; a CUDN keeps its row.
+    if (advertisements.length === 0 && record.kind !== 'cudn') return [];
+    const selectorOnly = advertisements.some((entry) => entry.basis === 'network-selector');
+    const summary = networkBgpSummary(network, inputs, inputs.bgp);
+    return [
+        {
+            label: 'Route advertisements',
+            value: advertisements.map((entry): FactItem => ({ text: entry.name, ref: raRef(entry.name) })),
+            provenance: selectorOnly ? 'inferred' : 'declared',
+            hint: selectorOnly
+                ? 'RouteAdvertisements whose networkSelector matches this network\'s labels, evaluated here: '
+                    + 'none of its NetworkAttachmentDefinitions carries the k8s.ovn.org/route-advertisements annotation yet.'
+                : 'The k8s.ovn.org/route-advertisements annotation OVN-Kubernetes writes on this network\'s '
+                    + 'NetworkAttachmentDefinitions.',
+            emptyText: 'None select this network.'
+        },
+        ...(summary
+            ? [{
+                label: 'BGP',
+                value: summary.text,
+                provenance: summary.sessions === 'ok' ? 'observed' : 'declared',
+                hint: 'From the FRRConfigurations OVN-Kubernetes generated per node and their BGPSessionStates in '
+                    + 'openshift-frr-k8s. A node counts as established when every session to its peers is Established. '
+                    + 'Each node\'s VRF drawer on its Physical tab has the detail.'
+            } as Fact]
+            : [])
+    ];
 };
 
 // --- Network ID and masquerade IPs (ovn-recon-2n6.3) ------------------------

@@ -1,5 +1,6 @@
 import { evaluatePhysical, findingsForNetwork } from '../insights';
 import { clone, loadFixture, loadItems } from '../insights/testing';
+import { bgpNodeInput, BgpNodeOptions } from './bgpTesting';
 import type {
     ClusterUserDefinedNetwork,
     Interface,
@@ -414,5 +415,40 @@ describe('an unknown network', () => {
     it('is not found', () => {
         expect(findNetwork({ kind: 'cudn', name: 'nope' }, coverageInputs)).toBeUndefined();
         expect(findNetwork({ kind: 'nad', namespace: 'default', name: 'nope' }, coverageInputs)).toBeUndefined();
+    });
+});
+
+describe('a Primary CUDN advertised over BGP (ovn-recon-az0.2)', () => {
+    const inputs = (options: BgpNodeOptions = {}): NetworkInputs => {
+        const { cudns, udns, nads, routeAdvertisements, bgp } = bgpNodeInput(options);
+        return { cudns, udns, nads, routeAdvertisements, bgp };
+    };
+    const record = (networkInputs: NetworkInputs) =>
+        findNetwork({ kind: 'cudn', name: 'cudn-10-65-0-0-24' }, networkInputs)!;
+
+    it('names its RouteAdvertisements from the NAD annotation and says where the sessions stand', () => {
+        const networkInputs = inputs();
+        const facts = networkSummaryFacts(record(networkInputs), networkInputs);
+        expect(factValue(facts, 'Route advertisements')).toEqual(expect.objectContaining({
+            provenance: 'declared', value: [expect.objectContaining({ text: 'default' })]
+        }));
+        expect(factValue(facts, 'BGP')).toEqual(expect.objectContaining({
+            provenance: 'observed',
+            value: 'Advertised by RouteAdvertisements default to peer 192.0.2.1 (AS 65001): 3 of 3 nodes established.'
+        }));
+    });
+
+    it('counts a node whose session is in Connect out', () => {
+        const networkInputs = inputs({ bgpStatus: 'Connect' });
+        expect(factValue(networkSummaryFacts(record(networkInputs), networkInputs), 'BGP')?.value)
+            .toMatch(/2 of 3 nodes established\.$/);
+    });
+
+    it('says the session state is not visible when FRR-K8s cannot be read, and has no BGP line for another network', () => {
+        const networkInputs = inputs({ frrConfigurations: 'forbidden', bgpSessionStates: 'forbidden' });
+        expect(factValue(networkSummaryFacts(record(networkInputs), networkInputs), 'BGP')?.value).toBe(
+            'Advertised by RouteAdvertisements default; BGP configuration and session state are not visible.');
+        const other = findNetwork({ kind: 'cudn', name: 'example-p-cudn' }, networkInputs)!;
+        expect(factValue(networkSummaryFacts(other, networkInputs), 'BGP')).toBeUndefined();
     });
 });

@@ -69,6 +69,7 @@ describe('graph legends', () => {
                 ...Object.keys(PROVENANCE_STYLES).map((provenance) => `provenance:${provenance}`),
                 ...Object.keys(STATUS_STYLE).map((status) => `status:${status}`),
                 'findings-badge',
+                'bgp-badge',
             ];
             expect(entries()).toEqual(expect.arrayContaining(expected));
         });

@@ -16,6 +16,7 @@ import { Table, Tbody, Td, Th, Thead, Tr } from '@patternfly/react-table';
 import { DocumentTitle, K8sResourceCommon, useK8sModel, useK8sWatchResource } from '@openshift-console/dynamic-plugin-sdk';
 
 import { evaluatePhysical, findingsForNetwork } from '../insights';
+import { useBgpSources } from './useBgpSources';
 import type { ClusterNetworkInputs, Finding } from '../insights';
 
 
@@ -577,13 +578,16 @@ export const useNetworkData = (): NetworkData => {
     const udns = useGatedList<UserDefinedNetwork>(GVK.udn);
     const nads = useGatedList<NetworkAttachmentDefinition>(GVK.nad);
     const ras = useGatedList<RouteAdvertisements>(GVK.ra);
+    // FRR-K8s, for the summary's BGP line (ovn-recon-az0.2); each source degrades alone.
+    const bgp = useBgpSources();
 
     const inputs = React.useMemo<NetworkInputs>(() => ({
         cudns: cudns.data,
         udns: udns.data,
         nads: nads.data,
         routeAdvertisements: ras.data,
-    }), [cudns.data, udns.data, nads.data, ras.data]);
+        bgp,
+    }), [cudns.data, udns.data, nads.data, ras.data, bgp]);
     const loaded = cudns.loaded && udns.loaded && nads.loaded && ras.loaded;
     const showLogical = gateLoaded && collectorEnabled;
     return { inputs, loaded, nns, showLogical };

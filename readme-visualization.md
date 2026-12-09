@@ -30,7 +30,8 @@ the node.
 | `NodeNetworkState` of every node | The explorer's node list and node switcher, and findings that need the whole cluster |
 | `ClusterUserDefinedNetwork`, `UserDefinedNetwork` | The Networks lane and the namespaces attached to each network |
 | `NetworkAttachmentDefinition` | The NADs lane, the network a NAD belongs to, SR-IOV resource names |
-| `RouteAdvertisements` | Which networks a VRF advertises |
+| `RouteAdvertisements` | Which networks are advertised: tied to a network by the `k8s.ovn.org/route-advertisements` annotation on its NADs, else by its `networkSelectors` |
+| `FRRConfiguration`, `BGPSessionState` (`openshift-frr-k8s`) | Whether a VRF is advertised from this node, to which BGP peers, and whether each session is Established. Optional; without them the VRF's BGP badge only says its network is selected |
 | `NodeNetworkConfigurationEnactment` | Which NNCP configured an interface, and failing policies |
 | `SriovNetworkNodeState` | Virtual function pools and drivers. Optional |
 | `VTEP`, and the viewed `Node`'s `k8s.ovn.org/vteps` annotation | EVPN tunnel endpoints. Optional |

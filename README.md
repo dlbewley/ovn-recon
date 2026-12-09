@@ -28,6 +28,7 @@ Blog post: [OVN Recon: Making OpenShift Networking Connections](https://guifreel
 - **One explorer**: a tree of the cluster, its nodes and its networks beside the selected object's views, as tabs.
 - **Network views**: every CUDN, UDN and NAD in one list, and a view per network that says on which nodes it is wired.
 - **Find in cluster**: search an IP address, CIDR, MAC or name across every node and open the result in the right view.
+- **BGP at a glance**: a VRF whose network is advertised by a RouteAdvertisements wears a badge coloured by its BGP sessions, and its drawer says what is advertised, to which peers, and whether each session is Established.
 - **Findings**: flags what looks broken, such as a Localnet network whose physical network no node maps to a bridge, with the evidence and a suggested remedy.
 - **Shareable views**: the selected object is kept in the page URL, so any view can be linked to.
 - **Optional console integration**: an OVN Recon tab and action on the console's own Node and network pages, off by default.
@@ -252,7 +253,8 @@ OVN Recon visualizes the following Kubernetes Custom Resources:
 - **ClusterUserDefinedNetwork (CUDN)** - Defines overlay networks that can be attached to pods. Part of OpenShift's [OVN-Kubernetes secondary networks](https://docs.openshift.com/container-platform/latest/networking/ovn_kubernetes_network_provider/about-ovn-kubernetes.html).
 - **UserDefinedNetwork (UDN)** - Namespace-scoped network definitions used by secondary network workflows.
 - **NetworkAttachmentDefinition (NAD)** - Multus CNI resource that references a CUDN and allows pods to attach to secondary networks.
-- **RouteAdvertisements** - Cluster-scoped route advertisement policy objects used for VRF-to-network relationships.
+- **RouteAdvertisements** - Cluster-scoped route advertisement policy objects. A network is tied to the ones that advertise it by the `k8s.ovn.org/route-advertisements` annotation OVN-Kubernetes writes on its NADs.
+- **FRRConfiguration and BGPSessionState** (`frrk8s.metallb.io/v1beta1`, in `openshift-frr-k8s`) - What each node's FRR is asked to advertise and whether its BGP sessions are up. Optional: absent where FRR is not a routing provider (BGPSessionState needs 4.19 or later), and a user needs `cluster-reader`, or `view` in `openshift-frr-k8s`, to read them. Without them a VRF only says its network is selected by a RouteAdvertisements.
 - **VTEP** - Cluster-scoped EVPN tunnel endpoint pool. Used to say which VTEP a node's VXLAN device and EVPN bridge belong to, and which EVPN networks ride on it. Optional: absent on clusters without EVPN.
 - **Node** - Only the node being viewed, and only its `k8s.ovn.org/vteps` annotation, which records the address OVN-Kubernetes discovered for each VTEP on that node. Optional.
 - **NodeNetworkConfigurationEnactment** - Shows which NodeNetworkConfigurationPolicy configured an interface and whether a policy is failing on the node. Optional.
@@ -316,6 +318,17 @@ An old `/ovn-recon?q=` link opens the search results.
 - **Switch or router detail**: a drawer's **Open full page** link opens the construct's own view.
 - **Linking to a selection**: selecting an object adds `?select=` to the URL (for example `?select=iface:br-ex` on the physical view or
   `?select=switch:join` on a logical view). Opening that URL selects the object again.
+
+- **BGP**: on a node's Physical tab, a VRF whose network a RouteAdvertisements advertises carries a **BGP**
+  badge: green while every session to its peers is Established, amber when one is not, grey when the
+  session state cannot be read. Its drawer has a BGP section with the local ASN, the prefixes advertised,
+  each peer with its ASN, session state and BFD, the RouteAdvertisements and FRRConfigurations it was read
+  from, and a link that opens a terminal on the node's `frr-k8s` pod. A network's page says in one line who
+  advertises it, to which peers, and on how many nodes the sessions are established. An advertised network
+  with no Established session is a finding. Prefix counts and learned routes are not shown yet.
+- **Routes**: the Routes tab and a VRF's route table list what NodeNetworkState reports. Routes installed by
+  a routing daemon (BGP) and connected routes are not among them, because nmstate does not report them;
+  both tables say so.
 
 In the physical node graph:
 - LLDP neighbors are rendered in a dedicated optional column left of physical interfaces.

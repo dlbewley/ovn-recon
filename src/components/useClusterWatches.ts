@@ -14,6 +14,8 @@ import {
     Vtep,
 } from '../types';
 import { CollectorState, useCollectorState } from './CollectorStatus';
+import type { BgpSources } from './bgpModel';
+import { useBgpSources } from './useBgpSources';
 import { useCollectorAttachments } from './useCollectorAttachments';
 import { NetworkConfigSources, useNetworkConfigSources } from './useNetworkConfigSources';
 
@@ -22,7 +24,8 @@ import { NetworkConfigSources, useNetworkConfigSources } from './useNetworkConfi
  * `useOverviewData`): every NodeNetworkState, Node, CUDN, UDN, NAD,
  * RouteAdvertisements, NodeNetworkConfigurationEnactment, VTEP and
  * MultiNetworkPolicy, the cluster network
- * configuration's sources (`useNetworkConfigSources`, ovn-recon-n7r.1), and the
+ * configuration's sources (`useNetworkConfigSources`, ovn-recon-n7r.1), FRR-K8s'
+ * FRRConfigurations and BGPSessionStates (`useBgpSources`, ovn-recon-az0.2), and the
  * collector's state. `useExplorerData` builds the tree, the tables and the findings from them,
  * once, for the whole shell.
  */
@@ -60,6 +63,8 @@ export interface ClusterWatches {
     networksLoaded: boolean;
     /** The Cluster Network Operator's configuration and what goes with it, each source on its own. */
     networkConfig: NetworkConfigSources;
+    /** FRR-K8s (ovn-recon-az0.2): FRRConfigurations and BGPSessionStates, each a source on its own. */
+    bgp: BgpSources;
     collector: CollectorState;
     /**
      * The collector's pod counts per NAD and node, for the workload-on-unmapped-node
@@ -121,6 +126,7 @@ export const useClusterWatches = (): ClusterWatches => {
         isList: true,
     });
     const networkConfig = useNetworkConfigSources();
+    const bgp = useBgpSources();
     const collector = useCollectorState();
 
     // Counts, not pods: a few KB from the snapshots the collector already holds. Only a
@@ -152,6 +158,7 @@ export const useClusterWatches = (): ClusterWatches => {
             && (udnsLoaded || Boolean(udnsError))
             && (nadsLoaded || Boolean(nadsError)),
         networkConfig,
+        bgp,
         collector,
         ...(attachments ? { attachments } : {}),
     };

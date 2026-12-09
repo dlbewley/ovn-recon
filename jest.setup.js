@@ -47,6 +47,13 @@ jest.mock('./src/components/useNetworkWorkloads', () => ({
     useNetworkWorkloads: () => ({ workloads: { state: 'loading' } }),
 }));
 
+// The FRR-K8s watches behind BGP in the physical view (ovn-recon-az0.2) read a console
+// flag and two lists through SDK hooks that most suites' mocks do not list. Suites get
+// "FRR-K8s is not served"; one that wants BGP passes sources as a prop or mocks this module.
+jest.mock('./src/components/useBgpSources', () => ({
+    useBgpSources: () => jest.requireActual('./src/components/bgpModel').NO_BGP_SOURCES,
+}));
+
 // Which tree groups are open is kept in sessionStorage per browser tab; start every
 // test from an empty store so one test's open groups never reach the next.
 beforeEach(() => {

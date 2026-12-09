@@ -2,6 +2,7 @@ import {
     extractLldpNeighbors, getCudnAssociatedNamespaces, getKnownVtepNames, getOvsBonds, parseNodeVteps,
     LldpNeighborNode, OvsBond
 } from '../components/nodeVisualizationSelectors';
+import type { BgpSources } from '../components/bgpModel';
 import { masqueradeSubnets, MasqueradeSubnet, NODE_MASQUERADE_SUBNET_ANNOTATION } from '../components/masqueradeIps';
 import { AttachmentNode, IntegrationBridgeNode } from './types';
 import {
@@ -78,6 +79,13 @@ export interface GraphContext {
      * Undefined where the caller does not read the network configuration.
      */
     clusterMtu?: ClusterMtu;
+    /**
+     * FRR-K8s as the caller watches it (ovn-recon-az0.2): FRRConfigurations and
+     * BGPSessionStates, each a source that may be forbidden or absent on its own.
+     * Undefined where the caller does not watch them (an imported NNS); a VRF's BGP
+     * then rests on the RouteAdvertisements alone.
+     */
+    bgp?: BgpSources;
     /**
      * Names of interfaces that are declared bridges. Needed to resolve the case where
      * an ovs-interface shares its name with the bridge it belongs to; without it the
@@ -193,6 +201,8 @@ export interface GraphContextInput {
     sriovNodeState?: SriovNetworkNodeState;
     /** The cluster network MTU, for mtu-exceeds-uplink (ovn-recon-n7r.3). */
     clusterMtu?: ClusterMtu;
+    /** The FRR-K8s sources (useBgpSources), for a VRF's BGP badge, drawer section and finding. */
+    bgp?: BgpSources;
 }
 
 const BRIDGE_TYPES = ['linux-bridge', 'ovs-bridge', 'openvswitch'];
@@ -217,7 +227,8 @@ export const buildGraphContext = ({
     nodeVtepsAnnotation,
     nodeMasqueradeSubnetAnnotation,
     sriovNodeState,
-    clusterMtu
+    clusterMtu,
+    bgp
 }: GraphContextInput): GraphContext => {
     const interfaces: Interface[] = nns?.status?.currentState?.interfaces ?? [];
     const nodeVteps = parseNodeVteps(nodeVtepsAnnotation);
@@ -241,6 +252,7 @@ export const buildGraphContext = ({
         }),
         sriovNodeState,
         ...(clusterMtu ? { clusterMtu } : {}),
+        ...(bgp ? { bgp } : {}),
         explicitBridgeNames: new Set(
             interfaces.filter((i) => BRIDGE_TYPES.includes(i.type)).map((i) => i.name)
         ),
