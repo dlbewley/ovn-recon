@@ -383,6 +383,54 @@ export interface RouteAdvertisements extends K8sResourceCommon {
             };
         }[];
     };
+    status?: {
+        /** `Accepted`, or why the RouteAdvertisements was not. */
+        status?: string;
+        conditions?: { type?: string; status?: string; reason?: string; message?: string }[];
+    };
+}
+
+/**
+ * FRR-K8s (frrk8s.metallb.io/v1beta1), as read for BGP in the physical view
+ * (ovn-recon-az0.2). The field tables are in docs/tasks/FRR_K8S_READ_MODEL.md.
+ */
+export interface FrrNeighbor {
+    address?: string;
+    asn?: number;
+    toAdvertise?: { allowed?: { mode?: string; prefixes?: string[] } };
+    toReceive?: { allowed?: { mode?: string; prefixes?: { prefix?: string }[] } };
+}
+
+export interface FrrRouter {
+    asn?: number;
+    /** The VRF the router runs in; absent for the default VRF. */
+    vrf?: string;
+    /** Prefixes the router originates. */
+    prefixes?: string[];
+    /** VRFs whose routes are leaked into this router. */
+    imports?: { vrf?: string }[];
+    neighbors?: FrrNeighbor[];
+}
+
+export interface FRRConfiguration extends K8sResourceCommon {
+    spec?: {
+        nodeSelector?: { matchLabels?: { [key: string]: string } };
+        bgp?: { routers?: FrrRouter[] };
+    };
+}
+
+/** One per node, peer and VRF, written by the node's frr-k8s pod (its owner reference). */
+export interface BGPSessionState extends K8sResourceCommon {
+    status?: {
+        node?: string;
+        peer?: string;
+        /** Absent for the default VRF. */
+        vrf?: string;
+        /** FRR's state: Idle, Connect, Active, OpenSent, OpenConfirm, Established. */
+        bgpStatus?: string;
+        /** up, down, or N/A when the neighbour has no BFD profile. */
+        bfdStatus?: string;
+    };
 }
 
 export interface LogicalTopologyMetadata {

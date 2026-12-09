@@ -10,6 +10,10 @@ written up in `docs/tasks/FRR_K8S_READ_MODEL.md`.
 | `advertised-primary-cudn.json` | One Primary Layer2 CUDN (`cudn-10-65-0-0-24`, network ID 5, VRF `mp5-udn-vrf`) advertised by RouteAdvertisements `default` to one eBGP peer. Keys: `routeAdvertisements`, `clusterUserDefinedNetworks`, `networkAttachmentDefinitions`, `frrConfigurations` (the user's `edge-router` plus the `ovnk-generated-*` object of three nodes), `bgpSessionStates` (the same three nodes, all `Established`, in the default VRF) and `frrNodeStates` (`worker-1` only, with its `status.runningConfig`). |
 | `advertised-primary-cudn.vtysh.json` | What `vtysh` on `worker-1` answered at the same time, keyed by the command: `show bgp vrf all summary json`, `show bgp vrf all ipv4 unicast json` and `show bgp ipv4 unicast neighbors <peer> advertised-routes json`. One prefix sent (10.65.0.0/24), one received (10.254.254.0/24). Nothing in the plugin reads these yet; they are the shapes a collector route would parse. |
 
+`advertised-primary-cudn.json` is rendered with `test/fixtures/nns/bgp-two-primary-vrfs.json`, the
+NodeNetworkState of its `worker-1` (`src/components/bgpTesting.ts` loads them together and varies
+the session state for the tests).
+
 Both were taken read-only (`oc get ... -o json`, `oc exec ... vtysh -c 'show ...'`) from an
 OpenShift 5.0 cluster running FRR 10.4.3.
 

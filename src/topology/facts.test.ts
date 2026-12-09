@@ -25,8 +25,8 @@ const fixture = <T,>(...segments: string[]): T =>
 const nns = fixture<NodeNetworkState>('nns', 'primary-cudn-vrf.json');
 const cudns = fixture<ClusterUserDefinedNetwork[]>('cudn', 'primary-cudn-vrf.json');
 
-// The fixture set carries no RouteAdvertisements, so the VRF matching heuristic
-// is exercised with a hand-built one whose name equals the VRF interface name.
+// A RouteAdvertisements whose name equals the VRF's. That used to tie the two
+// together; nothing in OVN-Kubernetes does, so it must say nothing about the VRF.
 const routeAdvertisements: RouteAdvertisements[] = [
     { apiVersion: 'k8s.ovn.org/v1', kind: 'RouteAdvertisements', metadata: { name: 'example-p-cudn' }, spec: {} } as RouteAdvertisements
 ];
@@ -58,16 +58,15 @@ describe('facts builders', () => {
             expect(fact.value).toEqual([{ text: 'ovn-k8s-mp3 10.1.2.2/24' }]);
         });
 
-        it('VRF: the RouteAdvertisements association is a name-truncation guess', () => {
+        it('VRF: a RouteAdvertisements that merely shares its name is not tied to it (ovn-recon-az0.2)', () => {
             const facts = factsFor('vrf', vrf);
-            const ra = byLabel(facts, 'Route Advertisement');
-            expect(ra.provenance).toBe('inferred');
-            expect(ra.hint).toContain('15 characters');
-            expect(ra.value).toEqual([{
-                text: 'example-p-cudn',
-                ref: { apiVersion: 'k8s.ovn.org/v1', kind: 'RouteAdvertisements', name: 'example-p-cudn' }
-            }]);
-            expect(byLabel(facts, 'Matched CUDNs').provenance).toBe('inferred');
+            expect(facts.some((f) => f.label === 'Route Advertisement' || f.label === 'Route Advertisements')).toBe(false);
+            expect(facts.some((f) => f.label === 'Matched CUDNs')).toBe(false);
+            expect(facts.some((f) => f.section === 'BGP')).toBe(false);
+        });
+
+        it('VRF: says which routes its table cannot list', () => {
+            expect(byLabel(factsFor('vrf', vrf), 'Not Listed').value).toContain('nmstate does not report them');
         });
 
         it('CUDN: the namespaceSelector is the declared rule beside the inferred outcome', () => {
@@ -266,14 +265,14 @@ describe('facts builders', () => {
             }]);
         });
 
-        it('shows no State row and no Matched CUDNs row without a RouteAdvertisement', () => {
+        it('shows no State row and no BGP section without a RouteAdvertisement', () => {
             const bare = buildGraphContext({ nns, cudns });
             const bareVrf = bare.interfaces.find((i) => i.type === 'vrf')!;
             const node = buildNodeViewModel(bareVrf, descriptorFor('vrf')!, bare);
             const facts = nodeKindRegistry.vrf.facts!(node, bare);
 
             expect(facts.some((f) => f.label === 'State')).toBe(false);
-            expect(facts.some((f) => f.label === 'Matched CUDNs')).toBe(false);
+            expect(facts.some((f) => f.section === 'BGP')).toBe(false);
             expect(facts.some((f) => f.label === 'Serves Primary Network')).toBe(true);
         });
     });

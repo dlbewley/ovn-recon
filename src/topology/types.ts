@@ -136,6 +136,11 @@ export interface Fact {
     hint?: string;
     /** Rendered when a list or table value is empty; an empty one without it is omitted. */
     emptyText?: string;
+    /**
+     * A titled group of rows the fact belongs to ("BGP"), drawn under that heading.
+     * Facts of one section must be consecutive; a fact without one is in the main list.
+     */
+    section?: string;
 }
 
 export type DrawerTabId = 'overview' | 'relationships' | 'config';

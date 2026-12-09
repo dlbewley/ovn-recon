@@ -203,6 +203,19 @@ For `az0.2`:
    RouteAdvertisements" from watches the plugin already has, and the drawer says the
    session state is not visible.
 
+As built (`az0.2`), beyond the four points:
+
+- A router shared by several advertised networks originates all their subnets, so a VRF's
+  prefixes are narrowed to those inside its own network's subnets; when none is, every
+  prefix the router is configured with is shown rather than nothing.
+- BFD `down` on an Established session tones the badge as a session that is not up.
+- The finding `bgp-session-not-established` needs an Accepted RouteAdvertisements and at
+  least one BGPSessionState for the VRF's peers; a peer with no BGPSessionState at all is
+  shown as "no session reported" and is not a finding.
+- The network scope's line counts a node as established when every session to its peers is.
+- The Routes tab and the VRF drawer's route table always say that daemon-installed and
+  connected routes are not listed.
+
 Later, not in `az0.2`:
 
 - **Peers as nodes.** A `bgp-peer` node (address, ASN) beside the LLDP neighbours, the

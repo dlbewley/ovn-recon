@@ -10,8 +10,10 @@ import type {
     NetworkAttachmentsResponse,
     NodeNetworkConfigurationEnactment,
     NodeNetworkState,
+    RouteAdvertisements,
     UserDefinedNetwork
 } from '../../types';
+import type { BgpSources } from '../../components/bgpModel';
 import { evaluatePhysical, PhysicalEvaluator } from '../evaluate';
 import type { ClusterNetworkConfig, ClusterNetworkInputs, Finding, ZoneDatabase } from '../types';
 
@@ -138,6 +140,9 @@ export interface ClusterFindingsInput {
     cudns: ClusterUserDefinedNetwork[];
     udns: UserDefinedNetwork[];
     nads: NetworkAttachmentDefinition[];
+    /** The RouteAdvertisements and FRR-K8s sources, for bgp-session-not-established (ovn-recon-az0.2). */
+    routeAdvertisements?: RouteAdvertisements[];
+    bgp?: BgpSources;
     /** Every enactment in the cluster; each node's context takes its own. */
     enactments: NodeNetworkConfigurationEnactment[];
     /** The cluster's Nodes, for the masquerade rules' annotation reads. */
@@ -162,7 +167,7 @@ export const NODE_LABEL = 'nmstate.io/node';
  */
 export const useClusterFindings = ({
     nodeNetworkStates, nodeNetworkStatesLoaded, cudns, udns, nads, enactments, nodes, zoneDatabases, networkConfig, clusterMtu,
-    multiNetworkPolicies, attachments
+    multiNetworkPolicies, attachments, routeAdvertisements, bgp
 }: ClusterFindingsInput): Finding[] => {
     const evaluate = React.useContext(FindingsEvaluatorContext);
     const contexts = React.useMemo(() => {
@@ -172,12 +177,12 @@ export const useClusterFindings = ({
             const name = nns?.metadata?.name;
             if (!name) return;
             byName.set(name, buildGraphContext({
-                nns, cudns, udns, nads, clusterMtu,
+                nns, cudns, udns, nads, clusterMtu, routeAdvertisements, bgp,
                 enactments: enactments.filter((enactment) => enactment.metadata?.labels?.[NODE_LABEL] === name)
             }));
         });
         return byName;
-    }, [nodeNetworkStates, nodeNetworkStatesLoaded, cudns, udns, nads, enactments, clusterMtu]);
+    }, [nodeNetworkStates, nodeNetworkStatesLoaded, cudns, udns, nads, enactments, clusterMtu, routeAdvertisements, bgp]);
     const cluster = React.useMemo<ClusterNetworkInputs>(() => ({
         cudns, udns, nads,
         nodeNetworkStates: clusterNodeNetworkStates(nodeNetworkStates, nodeNetworkStatesLoaded),

@@ -498,32 +498,6 @@ export const getRouteAdvertisementsMatchingCudn = (
     return routeAdvertisements.filter((ra) => routeAdvertisementSelectsCudn(ra, cudn));
 };
 
-export const findRouteAdvertisementForVrf = (
-    routeAdvertisements: RouteAdvertisements[] | undefined,
-    vrfName: string
-): RouteAdvertisements | undefined => {
-    if (!routeAdvertisements) {
-        return undefined;
-    }
-
-    return routeAdvertisements.find((routeAdvertisement) => {
-        const raName = routeAdvertisement.metadata?.name || '';
-        const truncatedRaName = raName.substring(0, 15);
-        return raName === vrfName || truncatedRaName === vrfName;
-    });
-};
-
-export const getCudnsSelectedByRouteAdvertisement = (
-    routeAdvertisement: RouteAdvertisements | undefined,
-    cudns: ClusterUserDefinedNetwork[]
-): ClusterUserDefinedNetwork[] => {
-    if (!routeAdvertisement) {
-        return [];
-    }
-
-    return cudns.filter((cudn) => routeAdvertisementSelectsCudn(routeAdvertisement, cudn));
-};
-
 /**
  * IPv4 addresses as display strings. nmstate emits `prefix-length`, but some
  * captures carry `prefix_length`; reading only one spelling renders "10.0.0.1/undefined".

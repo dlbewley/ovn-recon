@@ -57,6 +57,7 @@ export const useExplorerModel = (data: ClusterWatches): ExplorerData => {
         vteps,
         multiNetworkPolicies,
         networkConfig,
+        bgp,
         collector,
         attachments,
     } = data;
@@ -98,6 +99,8 @@ export const useExplorerModel = (data: ClusterWatches): ExplorerData => {
         clusterMtu,
         multiNetworkPolicies,
         attachments,
+        routeAdvertisements,
+        bgp,
     });
     const [hideInfo, setHideInfo] = useHideInfoFindings();
     const findings = React.useMemo(() => visibleFindings(allFindings, hideInfo), [allFindings, hideInfo]);
@@ -117,8 +120,8 @@ export const useExplorerModel = (data: ClusterWatches): ExplorerData => {
     }, [nodes]);
 
     const networkInputs = React.useMemo<NetworkInputs>(
-        () => ({ cudns, udns, nads, routeAdvertisements }),
-        [cudns, udns, nads, routeAdvertisements],
+        () => ({ cudns, udns, nads, routeAdvertisements, bgp }),
+        [cudns, udns, nads, routeAdvertisements, bgp],
     );
     const networkRows = React.useMemo(
         () => overviewNetworkRows(

@@ -10,11 +10,9 @@ import {
     findInterfaceHoldingAddress,
     findPatchPortsForCudn,
     findPrimaryNetworkForVrf,
-    findRouteAdvertisementForVrf,
     findSriovParent,
     findVtepForDevice,
     getSriovNadResourceName,
-    getCudnsSelectedByRouteAdvertisement,
     getCudnsUsingVtep,
     getNadUpstreamNodeIdsForEdges,
     getVrfEgressInterfaces,
@@ -37,6 +35,8 @@ import { getVrfConnectionInfo } from '../components/nodeVisualizationSelectors';
 import { formatSubnets } from './subnets';
 import { InterfaceRole, interfacesWithRole } from './classify';
 import { EdgeMeaning } from '../components/nodeVisualizationModel';
+import { BgpHealth, bgpHealthText } from '../components/bgpModel';
+import { vrfBgpInContext } from './bgp';
 import { GraphContext } from './context';
 import {
     attachmentNodeId, attachmentSourceNodeId, bridgeMappingNodeId, cudnNodeId,
@@ -119,6 +119,24 @@ export interface EdgeSink {
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type AnyNodeTypeDescriptor = NodeTypeDescriptor<any>;
 
+export type NodeBadgeTone = 'success' | 'warning' | 'neutral';
+
+export interface NodeBadge {
+    text: string;
+    tone: NodeBadgeTone;
+    /** What the badge says in words: the tooltip and the node's accessible name. */
+    title: string;
+}
+
+/** Health to tone: only a session known to be down warns; what cannot be seen stays neutral. */
+const BGP_BADGE_TONE: Record<BgpHealth, NodeBadgeTone> = {
+    established: 'success',
+    down: 'warning',
+    unknown: 'neutral',
+    'not-configured': 'neutral',
+    'not-visible': 'neutral',
+};
+
 export interface NodeTypeDescriptor<T = never> {
     type: NodeTypeId;
     /** Which drawer panel set this node uses. */
@@ -156,6 +174,12 @@ export interface NodeTypeDescriptor<T = never> {
      * context is there for a kind whose state is its members' (an OVS bond).
      */
     status?: (item: T, ctx: GraphContext) => NodeStatus;
+    /**
+     * A small labelled mark on the card for something the kind takes part in (BGP on a
+     * VRF, ovn-recon-az0.2), toned by how that is going. Not the node's own state,
+     * which `status` shows, and never louder than the findings badge.
+     */
+    badge?: (item: T, ctx: GraphContext) => NodeBadge | undefined;
     /** Extra content drawn inside the node box, e.g. the attachment namespace list. */
     detail?: (item: T, box: { width: number; height: number }) => React.ReactNode;
     edges?: (item: T, ctx: GraphContext, out: EdgeSink) => void;
@@ -555,19 +579,14 @@ export const NODE_TYPES: AnyNodeTypeDescriptor[] = [
             };
         },
         status: (vrf) => interfaceStatus(vrf.state),
+        // BGP (ovn-recon-az0.2): a VRF a RouteAdvertisements advertises wears a badge,
+        // coloured by the worst session among its peers; one nothing advertises stays
+        // plain. Where FRR-K8s is not visible the badge only says the network is selected.
+        badge: (vrf, ctx) => {
+            const bgp = vrfBgpInContext(vrf, ctx);
+            return bgp ? { text: 'BGP', tone: BGP_BADGE_TONE[bgp.health], title: bgpHealthText(bgp) } : undefined;
+        },
         edges: (vrf, ctx, out) => {
-            const ra = findRouteAdvertisementForVrf(ctx.routeAdvertisements, vrf.name);
-            getCudnsSelectedByRouteAdvertisement(ra, ctx.cudns).forEach((cudn) => {
-                // The RA selects the CUDN by label -- declared. The RA is tied to THIS
-                // VRF only by sharing its (possibly truncated) name, which is convention,
-                // so the edge as a whole is inferred.
-                out.edge(interfaceNodeId(vrf, ctx), cudnNodeId(cudn.metadata?.name), 'route-advertisement', {
-                    kind: 'reference',
-                    provenance: 'inferred',
-                    rationale: `RouteAdvertisements ${ra?.metadata?.name} selects CUDN ${cudn.metadata?.name} `
-                        + `(networkSelectors) and shares its name with this VRF; the name is the only link to ${vrf.name}.`
-                });
-            });
             // Egress: the VRF's own route table names the interface its traffic leaves
             // by. Read, not assumed -- br-ex on a stock cluster, but the table decides
             // (ovn-recon-2h2). One edge per egress interface; the VRF's own ports are

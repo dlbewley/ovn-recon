@@ -115,6 +115,8 @@ export type LinkTarget =
     | { type: 'physical-network'; name: string }
     /** A KubeVirt VirtualMachine, with the virt-launcher pod it was reached through. */
     | { type: 'virtual-machine'; namespace: string; name: string; launcherPod?: string }
+    /** A shell in one of a Pod's containers: the console pod page's Terminal tab. */
+    | { type: 'pod-terminal'; namespace: string; name: string }
     /** A console path built elsewhere (a label query); passed through unchanged. */
     | { type: 'path'; path: string };
 
@@ -189,6 +191,8 @@ const NNCP: KindRef = { apiVersion: 'nmstate.io/v1', kind: 'NodeNetworkConfigura
 const NNS: KindRef = { apiVersion: 'nmstate.io/v1beta1', kind: 'NodeNetworkState' };
 const NODE: KindRef = { apiVersion: 'v1', kind: 'Node' };
 const SERVICE: KindRef = { apiVersion: 'v1', kind: 'Service' };
+export const FRR_CONFIGURATION: KindRef = { apiVersion: 'frrk8s.metallb.io/v1beta1', kind: 'FRRConfiguration' };
+export const BGP_SESSION_STATE: KindRef = { apiVersion: 'frrk8s.metallb.io/v1beta1', kind: 'BGPSessionState' };
 export const VIRTUAL_MACHINE: KindRef = { apiVersion: 'kubevirt.io/v1', kind: 'VirtualMachine' };
 export const VIRTUAL_MACHINE_INSTANCE: KindRef = { apiVersion: 'kubevirt.io/v1', kind: 'VirtualMachineInstance' };
 
@@ -207,6 +211,8 @@ export const CRD_FLAGS: ReadonlyArray<{ flag: string; kind: KindRef }> = [
     { flag: 'OVN_RECON_CRD_NNS', kind: NNS },
     { flag: 'OVN_RECON_CRD_VM', kind: VIRTUAL_MACHINE },
     { flag: 'OVN_RECON_CRD_VMI', kind: VIRTUAL_MACHINE_INSTANCE },
+    { flag: 'OVN_RECON_CRD_FRR_CONFIGURATION', kind: FRR_CONFIGURATION },
+    { flag: 'OVN_RECON_CRD_BGP_SESSION_STATE', kind: BGP_SESSION_STATE },
 ];
 
 const CRD_BACKED = new Set(CRD_FLAGS.map(({ kind }) => kindReference(kind)));
@@ -367,6 +373,27 @@ const kubevirtProvider: LinkOutProvider = (target, capabilities) => {
     };
 };
 
+/**
+ * A Pod's Terminal tab (ovn-recon-az0.2): the console draws it at `<pod page>/terminal`
+ * on every release read (release-4.19 to release-5.1 of the console, `pods/terminal`
+ * in its pod details navigation). The node's frr-k8s pod opens here, where `vtysh`
+ * answers what the Kubernetes objects do not. The console asks for `pods/exec` itself
+ * and says so when the user lacks it.
+ */
+const podTerminalProvider: LinkOutProvider = (target) => {
+    if (target.type !== 'pod-terminal' || !target.namespace || !target.name) return {};
+    const { namespace, name } = target;
+    return {
+        primary: {
+            id: 'pod-terminal',
+            path: `${getResourcePath({ apiVersion: 'v1', kind: 'Pod', namespace, name })}/terminal`,
+            owner: CONSOLE_OWNER,
+            label: `Terminal on Pod ${name}`,
+            hint: 'The console pod page, on its Terminal tab',
+        },
+    };
+};
+
 const isKind = (ref: ResourceRef, kind: KindRef): boolean =>
     ref.apiVersion === kind.apiVersion && ref.kind === kind.kind;
 
@@ -422,6 +449,7 @@ const PROVIDERS: LinkOutProvider[] = [
     physicalNetworksProvider,
     nmstateProvider,
     kubevirtProvider,
+    podTerminalProvider,
     consoleProvider,
     netobservProvider,
 ];

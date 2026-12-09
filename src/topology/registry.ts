@@ -17,13 +17,11 @@ import {
     findEvpnNetworkForDevice,
     findPatchPortsForCudn,
     findPrimaryNetworkForVrf,
-    findRouteAdvertisementForVrf,
     findUnresolvedVrfNetworkId,
     findVtepForDevice,
     formatLabelSelector,
     formatOvsBondMembers,
     getCudnAssociatedNamespaces,
-    getCudnsSelectedByRouteAdvertisement,
     getCudnsUsingVtep,
     getIpv4Addresses,
     getNadUpstreamNodeIds,
@@ -63,6 +61,9 @@ import {
     MASQUERADE_SUBNET_HELP,
     vrfManagementPortRoutes,
 } from '../components/masqueradeHost';
+import { ROUTES_NOT_LISTED_NOTE } from '../components/kernelRoutes';
+import { vrfBgpInContext } from './bgp';
+import { vrfBgpFacts } from './bgpFacts';
 import { GraphContext } from './context';
 import { formatSubnets } from './subnets';
 import { baseFacts } from './facts';
@@ -651,15 +652,6 @@ const configuredByHint = (claims: NncpClaim[]): string => {
     return `${where}, in this node's applied desiredState: the policy enslaves it without listing it as an `
         + `interface of its own.${viaBond.length < claims.length ? ` ${direct}` : ''}`;
 };
-
-/**
- * The name-truncation heuristic behind VRF-to-RouteAdvertisements matching.
- * Named in the hint of every fact it produces, per the acceptance on s3t.12.
- */
-const VRF_RA_HINT =
-    'Matched by name: the RouteAdvertisements name equals this VRF name, possibly '
-    + 'after truncation to 15 characters (the kernel interface-name limit). '
-    + 'Nothing in the API records this link.';
 
 /**
  * The patch-port naming heuristic (ovn-recon-s3t.29). OVN-Kubernetes builds a patch
@@ -1545,8 +1537,6 @@ export const nodeKindRegistry: Record<NodeKind, NodeKindDefinition> = {
         label: 'VRF',
         facts: (node, ctx) => {
             const raw = node.raw as Interface;
-            const ra = findRouteAdvertisementForVrf(ctx.routeAdvertisements, raw?.name || '');
-            const matchedCudns = getCudnsSelectedByRouteAdvertisement(ra, ctx.cudns);
             const { brIntPorts } = getVrfConnectionInfo(raw, ctx.interfaces);
             const macAddress = getMacAddress(raw);
             // Route association is priced for one node: it walks the whole NNS route
@@ -1618,6 +1608,7 @@ export const nodeKindRegistry: Record<NodeKind, NodeKindDefinition> = {
                         + MASQUERADE_SUBNET_HELP,
                     emptyText: 'No associated routes found in NNS.'
                 },
+                { label: 'Not Listed', value: ROUTES_NOT_LISTED_NOTE, provenance: 'observed' },
                 {
                     label: 'br-int Ports',
                     value: brIntPorts.map((iface) => {
@@ -1628,30 +1619,9 @@ export const nodeKindRegistry: Record<NodeKind, NodeKindDefinition> = {
                     hint: 'Set intersection: interfaces that are ports of this VRF and also ports of br-int in NNS.',
                     emptyText: 'No matching br-int ports inferred from NNS.'
                 },
-                // The RA block renders only when an advertisement matched: an
-                // always-on 'Matched CUDNs: N/A' row said nothing.
-                ...(ra
-                    ? [{
-                        label: 'Route Advertisement',
-                        value: [{
-                            text: ra.metadata?.name || 'Unknown',
-                            ref: raRef(ra.metadata?.name || '')
-                        }],
-                        provenance: 'inferred',
-                        hint: VRF_RA_HINT
-                    } as Fact,
-                    {
-                        label: 'Matched CUDNs',
-                        value: matchedCudns.length > 0
-                            ? matchedCudns.map((cudn): FactItem => ({
-                                text: cudn.metadata?.name || 'Unknown',
-                                ref: cudnRef(cudn.metadata?.name || '')
-                            }))
-                            : 'N/A',
-                        provenance: 'inferred',
-                        hint: `${VRF_RA_HINT} CUDNs are then selected by that RouteAdvertisements' networkSelector.`
-                    } as Fact]
-                    : [])
+                // BGP (ovn-recon-az0.2), as a section of its own after the VRF's facts, and
+                // only for a VRF something advertises.
+                ...vrfBgpFacts(vrfBgpInContext(raw, ctx))
             ];
         }
     },

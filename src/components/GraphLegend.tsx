@@ -118,6 +118,15 @@ const BadgeSwatch: React.FC = () => (
     </svg>
 );
 
+/** The VRF's BGP badge (ovn-recon-az0.2), as the canvas draws it while its sessions are Established. */
+const BGP_BADGE_SWATCH = (
+    <svg width={42} height={16} aria-hidden="true">
+        <rect x={0.5} y={0.5} width={41} height={15} rx={7.5} fill={SURFACE.card} stroke={STATUS_STYLE.up.icon} />
+        <circle cx={9} cy={8} r={3} fill={STATUS_STYLE.up.icon} />
+        <text x={16} y={11.5} fontSize="9" fontWeight="bold" fill={SURFACE.text}>BGP</text>
+    </svg>
+);
+
 const SELECTION_SWATCH = (
     <span
         style={{
@@ -207,6 +216,13 @@ export const PhysicalLegend: React.FC = () => (
                 swatch={<BadgeSwatch />}
                 label="Findings"
                 description="Warnings and info findings on the node, counted. Select the node to read them."
+            />
+            <Entry
+                entry="bgp-badge"
+                swatch={BGP_BADGE_SWATCH}
+                label="Advertised over BGP"
+                description={'On a VRF whose network a RouteAdvertisements advertises. Green while every session to its '
+                    + 'peers is Established, amber when one is not, grey when the session state cannot be seen.'}
             />
             <Entry entry="selected" swatch={SELECTION_SWATCH} label="Selected or focused" />
             <Entry

@@ -389,3 +389,21 @@ describe('Network Observability traffic links (ovn-recon-vqd.1)', () => {
         });
     });
 });
+
+describe('a pod terminal (ovn-recon-az0.2)', () => {
+    const terminal: LinkTarget = { type: 'pod-terminal', namespace: 'openshift-frr-k8s', name: 'frr-k8s-aaaaa' };
+
+    it('opens the console pod page on its Terminal tab', () => {
+        expect(resolveLinkOut(terminal)).toEqual(expect.objectContaining({
+            id: 'pod-terminal',
+            path: '/k8s/ns/openshift-frr-k8s/core~v1~Pod/frr-k8s-aaaaa/terminal',
+            owner: CONSOLE_OWNER,
+            label: 'Terminal on Pod frr-k8s-aaaaa',
+        }));
+    });
+
+    it('resolves to nothing without a pod to name', () => {
+        expect(resolveLinkOut({ type: 'pod-terminal', namespace: 'openshift-frr-k8s', name: '' })).toBeUndefined();
+        expect(resolveLinkOut({ type: 'pod-terminal', namespace: '', name: 'frr-k8s-aaaaa' })).toBeUndefined();
+    });
+});

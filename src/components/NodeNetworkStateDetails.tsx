@@ -5,10 +5,12 @@ import { LinkOutProvider, SecondaryLinks } from '../linkOut/LinkOut';
 import { resourceTarget } from '../linkOut/registry';
 import { DocumentTitle, K8sResourceCommon, useK8sWatchResource } from '@openshift-console/dynamic-plugin-sdk';
 import NodeVisualization from './NodeVisualization';
+import type { BgpSources } from './bgpModel';
+import { useBgpSources } from './useBgpSources';
 import { useOvnCollectorFeatureGate } from './useOvnCollectorFeatureGate';
 import { NodeNetworkState, ClusterUserDefinedNetwork, UserDefinedNetwork, NetworkAttachmentDefinition, NodeNetworkConfigurationEnactment, RouteAdvertisements, SriovNetworkNodeState, Vtep } from '../types';
 import { getRunningRoutes, NODE_VTEPS_ANNOTATION } from './nodeVisualizationSelectors';
-import { MAIN_TABLE_ID } from './kernelRoutes';
+import { MAIN_TABLE_ID, ROUTES_NOT_LISTED_NOTE } from './kernelRoutes';
 import { MASQUERADE_SUBNET_HELP } from './masqueradeHost';
 import { NODE_MASQUERADE_SUBNET_ANNOTATION } from './masqueradeIps';
 import { useNodeAddressOwners } from './useNodeAddressOwners';
@@ -64,6 +66,8 @@ export interface NodePhysicalData {
     nodeVtepsAnnotation: string | undefined;
     nodeMasqueradeSubnetAnnotation: string | undefined;
     sriovNodeState: SriovNetworkNodeState | undefined;
+    /** FRR-K8s' FRRConfigurations and BGPSessionStates, each a source on its own (ovn-recon-az0.2). */
+    bgp: BgpSources;
     /** The node's main routing table; other tables belong to their VRF's drawer. */
     mainRoutes: ReturnType<typeof getRunningRoutes>;
     graphContext: ReturnType<typeof buildGraphContext> | null;
@@ -203,6 +207,10 @@ export const useNodePhysicalData = (name: string): NodePhysicalData => {
     } : null, [name]);
     const [sriovNodeState] = useK8sWatchResource<SriovNetworkNodeState>(sriovNodeStateWatchResource);
 
+    // FRR-K8s (ovn-recon-az0.2): what BGP is configured to advertise and whether its
+    // sessions are up, for the VRFs' badge and drawer section. Each source degrades alone.
+    const bgp = useBgpSources();
+
     // The node's main routing table (ovn-recon-dp7.2): every table is in
     // routes.running, but VRF tables belong to their VRF's drawer.
     const mainRoutes = React.useMemo(
@@ -214,10 +222,10 @@ export const useNodePhysicalData = (name: string): NodePhysicalData => {
     const graphContext = React.useMemo(
         () => (nns ? buildGraphContext({
             nns, cudns, udns, nads, routeAdvertisements, enactments, vteps: vteps || undefined,
-            nodeVtepsAnnotation, nodeMasqueradeSubnetAnnotation, sriovNodeState: sriovNodeState || undefined,
+            nodeVtepsAnnotation, nodeMasqueradeSubnetAnnotation, sriovNodeState: sriovNodeState || undefined, bgp,
         }) : null),
         [nns, cudns, udns, nads, routeAdvertisements, enactments, vteps, nodeVtepsAnnotation,
-            nodeMasqueradeSubnetAnnotation, sriovNodeState]
+            nodeMasqueradeSubnetAnnotation, sriovNodeState, bgp]
     );
     return {
         nns: nns ?? undefined,
@@ -232,6 +240,7 @@ export const useNodePhysicalData = (name: string): NodePhysicalData => {
         nodeVtepsAnnotation,
         nodeMasqueradeSubnetAnnotation,
         sriovNodeState: sriovNodeState || undefined,
+        bgp,
         mainRoutes,
         graphContext,
     };
@@ -248,7 +257,7 @@ export const NodeNetworkStateBody: React.FC<NodeNetworkStateBodyProps> = ({
     const { enabled: ovnCollectorEnabled } = useOvnCollectorFeatureGate();
     const {
         nns, loaded, loadError, cudns, udns, nads, routeAdvertisements, enactments, vteps,
-        nodeVtepsAnnotation, nodeMasqueradeSubnetAnnotation, sriovNodeState, mainRoutes, graphContext,
+        nodeVtepsAnnotation, nodeMasqueradeSubnetAnnotation, sriovNodeState, bgp, mainRoutes, graphContext,
     } = useNodePhysicalData(name);
 
     // An interface in the main routing table selects it in the graph below
@@ -312,6 +321,7 @@ export const NodeNetworkStateBody: React.FC<NodeNetworkStateBodyProps> = ({
                         vteps={vteps} nodeVtepsAnnotation={nodeVtepsAnnotation}
                         nodeMasqueradeSubnetAnnotation={nodeMasqueradeSubnetAnnotation}
                         sriovNodeState={sriovNodeState}
+                        bgp={bgp}
                         hideHostSelect
                         plain
                         collectorEnabled={ovnCollectorEnabled}
@@ -452,6 +462,13 @@ export const NodeRoutesBody: React.FC<{ name: string }> = ({ name }) => {
                 <p style={{ color: 'var(--pf-t--global--text--color--subtle)' }} className="pf-u-mb-md">
                     The main routing table. A VRF&apos;s table is in that VRF&apos;s drawer on the Physical tab.
                     {' '}{MASQUERADE_SUBNET_HELP}
+                </p>
+                <p
+                    style={{ color: 'var(--pf-t--global--text--color--subtle)' }}
+                    className="pf-u-mb-md"
+                    data-testid="routes-not-listed-note"
+                >
+                    {ROUTES_NOT_LISTED_NOTE}
                 </p>
                 <KernelRouteTable
                     routes={mainRoutes}

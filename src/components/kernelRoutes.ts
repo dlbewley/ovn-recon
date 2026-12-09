@@ -9,6 +9,19 @@ import type { NnsRoute } from './nodeVisualizationSelectors';
  * without rendering anything.
  */
 
+/**
+ * What a route table read from NodeNetworkState leaves out (ovn-recon-az0.2). nmstate
+ * asks the kernel for routes one protocol at a time from a fixed list (boot, static,
+ * ra, dhcp, mrouted, keepalived, babel), so neither a routing daemon's routes (bgp,
+ * zebra, ospf) nor the connected routes the kernel adds per interface address
+ * (proto kernel) are in it; see docs/tasks/FRR_K8S_READ_MODEL.md. The Routes tab and
+ * the VRF drawer say so always. ovn-recon-az0.3 fills the gap from the collector's
+ * read of the kernel table (ovn-recon-az0.4).
+ */
+export const ROUTES_NOT_LISTED_NOTE =
+    'Routes installed by a routing daemon (BGP, for one) and the connected routes the kernel adds for each '
+    + 'interface address are not listed: nmstate does not report them.';
+
 /** The kernel's main table. */
 export const MAIN_TABLE_ID = 254;
 
