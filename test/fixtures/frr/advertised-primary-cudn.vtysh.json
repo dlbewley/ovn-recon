@@ -1,0 +1,203 @@
+{
+  "show bgp vrf all summary json": {
+    "default": {
+      "ipv4Unicast": {
+        "routerId": "192.0.2.72",
+        "as": 65002,
+        "vrfId": 0,
+        "vrfName": "default",
+        "tableVersion": 2,
+        "ribCount": 3,
+        "ribMemory": 384,
+        "peerCount": 1,
+        "peerMemory": 24072,
+        "peers": {
+          "192.0.2.1": {
+            "hostname": "edge-router",
+            "softwareVersion": "n/a",
+            "remoteAs": 65001,
+            "localAs": 65002,
+            "version": 4,
+            "msgRcvd": 61,
+            "msgSent": 77,
+            "tableVersion": 2,
+            "outq": 0,
+            "inq": 0,
+            "peerUptime": "00:57:04",
+            "peerUptimeMsec": 3424000,
+            "peerUptimeEstablishedEpoch": 1796854258,
+            "pfxRcd": 1,
+            "pfxSnt": 1,
+            "state": "Established",
+            "peerState": "OK",
+            "connectionsEstablished": 1,
+            "connectionsDropped": 0,
+            "idType": "ipv4"
+          }
+        },
+        "failedPeers": 0,
+        "displayedPeers": 1,
+        "totalPeers": 1,
+        "dynamicPeers": 0,
+        "bestPath": {
+          "multiPathRelax": "false"
+        }
+      }
+    },
+    "mp5-udn-vrf": {}
+  },
+  "show bgp vrf all ipv4 unicast json": {
+    "default": {
+      "vrfId": 0,
+      "vrfName": "default",
+      "tableVersion": 2,
+      "routerId": "192.0.2.72",
+      "defaultLocPrf": 100,
+      "localAS": 65002,
+      "routes": {
+        "10.65.0.0/24": [
+          {
+            "valid": true,
+            "bestpath": true,
+            "selectionReason": "First path received",
+            "pathFrom": "external",
+            "prefix": "10.65.0.0",
+            "prefixLen": 24,
+            "network": "10.65.0.0/24",
+            "version": 1,
+            "metric": 0,
+            "weight": 32768,
+            "peerId": "(unspec)",
+            "path": "",
+            "origin": "IGP",
+            "nexthops": [
+              {
+                "ip": "0.0.0.0",
+                "hostname": "worker-1",
+                "afi": "ipv4",
+                "used": true
+              }
+            ]
+          }
+        ],
+        "10.254.254.0/24": [
+          {
+            "valid": true,
+            "bestpath": true,
+            "selectionReason": "First path received",
+            "pathFrom": "external",
+            "prefix": "10.254.254.0",
+            "prefixLen": 24,
+            "network": "10.254.254.0/24",
+            "version": 2,
+            "metric": 0,
+            "weight": 0,
+            "peerId": "192.0.2.1",
+            "path": "65001",
+            "origin": "IGP",
+            "nexthops": [
+              {
+                "ip": "192.0.2.1",
+                "hostname": "edge-router",
+                "afi": "ipv4",
+                "used": true
+              }
+            ]
+          }
+        ]
+      },
+      "totalRoutes": 2,
+      "totalPaths": 2
+    },
+    "mp5-udn-vrf": {
+      "vrfId": 1110,
+      "vrfName": "mp5-udn-vrf",
+      "tableVersion": 3,
+      "routerId": "10.65.0.2",
+      "defaultLocPrf": 100,
+      "localAS": 65002,
+      "routes": {
+        "10.65.0.0/24": [
+          {
+            "valid": true,
+            "bestpath": true,
+            "selectionReason": "First path received",
+            "pathFrom": "external",
+            "prefix": "10.65.0.0",
+            "prefixLen": 24,
+            "network": "10.65.0.0/24",
+            "version": 2,
+            "metric": 0,
+            "weight": 32768,
+            "peerId": "(unspec)",
+            "path": "",
+            "origin": "IGP",
+            "announceNexthopSelf": true,
+            "nhVrfName": "default",
+            "nhVrfId": 0,
+            "nexthops": [
+              {
+                "ip": "0.0.0.0",
+                "hostname": "worker-1",
+                "afi": "ipv4",
+                "used": true
+              }
+            ]
+          }
+        ],
+        "10.254.254.0/24": [
+          {
+            "valid": true,
+            "bestpath": true,
+            "selectionReason": "First path received",
+            "pathFrom": "external",
+            "prefix": "10.254.254.0",
+            "prefixLen": 24,
+            "network": "10.254.254.0/24",
+            "version": 3,
+            "metric": 0,
+            "weight": 0,
+            "peerId": "(unspec)",
+            "path": "65001",
+            "origin": "IGP",
+            "announceNexthopSelf": true,
+            "nhVrfName": "default",
+            "nhVrfId": 0,
+            "nexthops": [
+              {
+                "ip": "192.0.2.1",
+                "hostname": "worker-1",
+                "afi": "ipv4",
+                "used": true
+              }
+            ]
+          }
+        ]
+      },
+      "totalRoutes": 2,
+      "totalPaths": 2
+    }
+  },
+  "show bgp ipv4 unicast neighbors <peer> advertised-routes json": {
+    "bgpTableVersion": 2,
+    "bgpLocalRouterId": "192.0.2.72",
+    "defaultLocPrf": 100,
+    "localAS": 65002,
+    "advertisedRoutes": {
+      "10.65.0.0/24": {
+        "addrPrefix": "10.65.0.0",
+        "prefixLen": 24,
+        "network": "10.65.0.0/24",
+        "nextHop": "0.0.0.0",
+        "metric": 0,
+        "weight": 32768,
+        "path": "",
+        "origin": "IGP",
+        "valid": true,
+        "best": true
+      }
+    },
+    "totalPrefixCounter": 1,
+    "filteredPrefixCounter": 0
+  }
+}
