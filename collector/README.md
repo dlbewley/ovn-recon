@@ -39,6 +39,10 @@ This scaffold includes:
   is, across every stored zone snapshot (see [Lookup](#lookup))
 - `GET /api/v1/ovs/bonds/:nodeName`: runtime state of the bonds inside one
   node's OVS bridges, read live (see [OVS bonds](#ovs-bonds))
+- `GET /api/v1/frr/bgp/:nodeName`: what the node's FRR is doing with BGP,
+  read live with `vtysh` (see [BGP runtime](#bgp-runtime))
+- `GET /api/v1/host/routes/:nodeName`: the node's kernel routing tables with
+  each route's protocol, read live (see [Host routes](#host-routes))
 - `POST /mcp`: a read-only Model Context Protocol server over the same data,
   only with `COLLECTOR_MCP_ENABLED=true` (see [MCP server](#mcp-server))
 
@@ -323,6 +327,145 @@ decides); `405` for anything but `GET`. Responses carry
 `X-OVN-Recon-Snapshot-Source-Health` and `X-OVN-Recon-Snapshot-Node-Name`
 besides the headers below.
 
+### BGP runtime
+
+`GET /api/v1/frr/bgp/<node>` answers what the node's FRR is doing
+(`ovn-recon-az0.4`). The FRR-K8s objects (`FRRConfiguration`,
+`BGPSessionState`, `FRRNodeState`) say what is configured and whether a
+session is up; they carry no ASN of the peer as negotiated, no uptime, no
+prefix counts and no routes. This does. See
+`../docs/tasks/FRR_K8S_READ_MODEL.md`.
+
+```bash
+curl -s --compressed http://localhost:8090/api/v1/frr/bgp/cnv-1
+```
+
+```json
+{
+  "metadata": { "schemaVersion": "v1alpha1", "generatedAt": "2026-12-09T20:15:00Z",
+                "sourceHealth": "healthy", "nodeName": "cnv-1" },
+  "warnings": [],
+  "available": true,
+  "vrfs": [
+    {
+      "name": "default", "routerId": "192.0.2.72", "localAs": 65002,
+      "peers": [
+        { "address": "192.0.2.1", "addressFamily": "ipv4Unicast", "hostname": "edge-router",
+          "remoteAs": 65001, "localAs": 65002, "state": "Established", "peerState": "OK",
+          "uptimeMs": 3424000, "prefixesReceived": 1, "prefixesSent": 1,
+          "connectionsEstablished": 1, "connectionsDropped": 0,
+          "advertised": [ { "prefix": "10.65.0.0/24", "nextHop": "0.0.0.0", "asPath": "", "origin": "IGP", "metric": 0 } ] }
+      ],
+      "routes": [
+        { "prefix": "10.254.254.0/24", "addressFamily": "ipv4Unicast",
+          "paths": [ { "valid": true, "best": true, "peer": "192.0.2.1", "asPath": "65001",
+                       "origin": "IGP", "nextHops": ["192.0.2.1"], "metric": 0 } ] }
+      ],
+      "totalRoutes": 2
+    },
+    { "name": "mp5-udn-vrf", "routerId": "10.65.0.2", "localAs": 65002, "peers": [], "routes": [], "totalRoutes": 2 }
+  ]
+}
+```
+
+(The example is cut short; the full one is `fixtures/frr-bgp/cnv-1.json`.)
+
+**What it runs.** Two execs per request, both in the `frr` container of the
+node's own `frr-k8s` pod and nowhere else:
+
+1. `vtysh -c 'show bgp vrf all summary json' -c 'show bgp vrf all ipv4 unicast json' -c 'show bgp vrf all ipv6 unicast json'`.
+   vtysh prints one JSON document per `-c`, which `probe.ParseBGPState` reads
+   as a stream.
+2. One `vtysh` with a
+   `-c 'show bgp vrf <vrf> <ipv4|ipv6> unicast neighbors <peer> advertised-routes json'`
+   for each Established IPv4 or IPv6 unicast session the summary named (64 at
+   most). FRR answers a neighbour it does not know with `{"warning": ...}`,
+   which reads as an empty list. When this exec fails the peers and tables
+   are still served, with a `BGP_ADVERTISED_UNAVAILABLE` warning.
+
+Nothing is cached beyond a 3-second memo of a live answer, and the probe is
+capped at 20 seconds, as for the OVS bonds.
+
+**Fields.** `vrfs` has every VRF FRR runs BGP in, `default` first; the name
+is the kernel VRF name, the one `BGPSessionState.status.vrf` and the host
+routes' `vrf` use. A peer appears once per address family; a family other
+than IPv4 or IPv6 unicast (`l2VpnEvpn`) is listed with its counts and an
+empty `advertised`. A VRF that only imports routes (OVN-Kubernetes' default
+shape for an advertised network) has no peers, and its paths carry
+`sourceVrf`. `best` marks the path FRR selected, the one the kernel got. A
+table is cut at 2000 prefixes and an advertised list at 2000, with a
+`BGP_ROUTES_TRUNCATED` warning; `totalRoutes` and `prefixesSent` keep the
+counts.
+
+**A node without FRR.** Where the node has no `frr-k8s` pod (FRR is not an
+additional routing capability, or the DaemonSet does not run there) the
+answer is `200`, `sourceHealth: "healthy"`, `available: false` and
+`vrfs: []`: there is no FRR to ask, which is not a failed probe. The
+collector says so only when it could list every probe namespace; a
+namespace it could not read is a failed probe instead.
+
+**Fallback.** As for the bonds: the node's fixture
+`${FRR_BGP_DIR}/<node>.json` (default `./fixtures/frr-bgp`,
+`/app/fixtures/frr-bgp` in the image) or an empty answer, with
+`LIVE_PROBE_FAILED` and `sourceHealth: "degraded"`. Errors are the bonds
+route's: `404` with the usage line `expected /api/v1/frr/bgp/<node>` for
+another path or an unknown node, `405` for anything but `GET`.
+
+### Host routes
+
+`GET /api/v1/host/routes/<node>` answers the node's kernel routing tables
+with the protocol that installed each route (`ovn-recon-az0.4`).
+NodeNetworkState cannot: nmstate reports only `boot`, `static`, `ra`, `dhcp`,
+`mrouted`, `keepalived` and `babel` routes, so what a routing daemon installs
+(`bgp`) and connected routes (`kernel`) never reach it.
+
+```bash
+curl -s --compressed http://localhost:8090/api/v1/host/routes/cnv-1
+```
+
+```json
+{
+  "metadata": { "schemaVersion": "v1alpha1", "generatedAt": "2026-12-09T20:15:00Z",
+                "sourceHealth": "healthy", "nodeName": "cnv-1" },
+  "warnings": [],
+  "routes": [
+    { "destination": "0.0.0.0/0", "family": "ipv4", "gateway": "192.0.2.1", "device": "br-ex",
+      "tableId": 254, "protocol": "dhcp", "type": "unicast", "metric": 48, "source": "192.0.2.72" },
+    { "destination": "10.254.254.0/24", "family": "ipv4", "gateway": "192.0.2.1", "device": "br-ex",
+      "tableId": 2109, "vrf": "mp5-udn-vrf", "protocol": "bgp", "type": "unicast", "metric": 20 }
+  ]
+}
+```
+
+**What it runs.** One exec per request:
+`sh -c 'ip -j -4 route show table all && echo && ip -j -6 route show table all && echo && { ip -j -d link show type vrf || true; }'`.
+The families are read apart because `default` does not say which it is; the
+VRF devices give each table its VRF name, and failing to read them costs
+only the names (`VRF_TABLES_UNAVAILABLE`).
+
+**Where it runs.** Only in a host-networked pod on the node itself, so the
+answer is the node's table and never a pod's: the `frr` container of its
+`frr-k8s` pod first, then `ovn-controller` and the other containers of its
+`ovnkube-node` pod, which shares the same kernel. So a node without an
+`frr-k8s` pod still answers, from `ovnkube-node`. A container without `ip`
+fails the exec and the next is tried. A node with no host-networked pod in
+the probe namespaces is a failed probe.
+
+**Fields.** What `ip` leaves out because it is the default is filled in:
+`protocol` `boot`, `type` `unicast`, `tableId` 254 (main), `metric` 0.
+`destination` is always a prefix (`default` reads `0.0.0.0/0` or `::/0`, a
+bare address gets `/32` or `/128`) and `tableId` is NodeNetworkState's
+`table-id`, so a route can be matched to the one nmstate reports. The
+kernel's own `local` table (255) is left out, as `ip route` leaves it out
+unless asked: it holds four entries per interface address and would be most
+of the answer. A VRF's table keeps the local and broadcast entries it holds.
+A multipath route has `nextHops` and no `gateway` or `device` of its own.
+
+**Fallback.** `${HOST_ROUTES_DIR}/<node>.json` (default
+`./fixtures/host-routes`, `/app/fixtures/host-routes` in the image) or an
+empty `routes` list, with `LIVE_PROBE_FAILED` and `sourceHealth: "degraded"`.
+Errors as above, with the usage line `expected /api/v1/host/routes/<node>`.
+
 ### Response headers
 
 - `Cache-Control: no-store`
@@ -508,15 +651,20 @@ Lookup order:
 ## Contract Artifacts
 
 - Go types: `internal/snapshot/types.go`, `internal/snapshot/lookup_types.go`,
-  `internal/snapshot/ovs_bonds_types.go`
+  `internal/snapshot/ovs_bonds_types.go`, `internal/snapshot/frr_bgp_types.go`,
+  `internal/snapshot/host_routes_types.go`
 - JSON schemas: `api/logical-topology-snapshot.schema.json`,
   `api/cluster-logical-topology.schema.json`,
-  `api/lookup-response.schema.json`, `api/ovs-bonds.schema.json`
+  `api/lookup-response.schema.json`, `api/ovs-bonds.schema.json`,
+  `api/frr-bgp.schema.json`, `api/host-routes.schema.json`
 - UI TypeScript types: `../src/types.ts`
-- Fixture corpus: `fixtures/snapshots/*.json`, `fixtures/ovs-bonds/*.json`
+- Fixture corpus: `fixtures/snapshots/*.json`, `fixtures/ovs-bonds/*.json`,
+  `fixtures/frr-bgp/*.json`, `fixtures/host-routes/*.json`
 
 `ovs_bonds_contract_test.go` keeps `ovs-bonds.schema.json` and the Go types
-in step the same way, and validates the fixtures against the schema.
+in step the same way, and validates the fixtures against the schema;
+`node_reads_contract_test.go` does it for `frr-bgp.schema.json` and
+`host-routes.schema.json`.
 
 The lookup contract is checked on both sides: the collector's tests compare
 the Go types and enums with `lookup-response.schema.json` and validate real
@@ -562,7 +710,11 @@ database in one `ovsdb-client transact` exec against the `nbdb` container
 warning) plus one `ovn-sbctl` exec for chassis bridge mappings, and can remain
 healthy when `openshift-ovn-kubernetes` is available. The OVS bonds endpoint
 adds one `ovs-appctl` exec into the node's `ovnkube-node` pod
-(`ovn-controller` container); the same `pods/exec` grant covers it.
+(`ovn-controller` container); the same `pods/exec` grant covers it. The BGP
+runtime endpoint execs `vtysh` in the `frr` container of the node's
+`frr-k8s` pod, and the host routes endpoint execs `ip` there or in the
+node's `ovnkube-node` pod; the operator's Role in each probe namespace
+already grants `pods/exec`, so neither needs new RBAC.
 
 Namespace targets should remain configurable.
 

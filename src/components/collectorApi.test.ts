@@ -8,6 +8,8 @@ import {
     fetchCollectorLookup,
     fetchCollectorSnapshot,
     fetchCollectorStatus,
+    fetchFrrBgpState,
+    fetchHostRoutes,
     fetchNetworkAttachments,
     fetchOvsBondState,
     rememberedClusterTopology,
@@ -440,6 +442,89 @@ describe('fetchOvsBondState', () => {
             await fetchOvsBondState('worker-1').catch(() => undefined);
             expect(requestedUrls().some((url) => url.endsWith('/lookup/'))).toBe(false);
         });
+    });
+});
+
+// ovn-recon-az0.4: BGP runtime and kernel routes per node, fetched as the bond state is.
+describe.each([
+    {
+        name: 'fetchFrrBgpState',
+        fetchIt: fetchFrrBgpState as (nodeName: string) => Promise<unknown>,
+        route: '/frr/bgp/',
+        usage: 'expected /api/v1/frr/bgp/<node>',
+        missing: 'Collector does not report BGP runtime state: it is older than this plugin',
+        payload: { metadata: { nodeName: 'worker-1' }, warnings: [], available: true, vrfs: [] },
+    },
+    {
+        name: 'fetchHostRoutes',
+        fetchIt: fetchHostRoutes as (nodeName: string) => Promise<unknown>,
+        route: '/host/routes/',
+        usage: 'expected /api/v1/host/routes/<node>',
+        missing: 'Collector does not report kernel routes: it is older than this plugin',
+        payload: { metadata: { nodeName: 'worker-1' }, warnings: [], routes: [] },
+    },
+])('$name (ovn-recon-az0.4)', ({ fetchIt, route, usage, missing, payload }) => {
+    const text = (body: string) => async () => body;
+    const LOOKUP_USAGE = 'expected /api/v1/lookup/<ip|mac|cidr|name>/<value>';
+
+    it('asks its route with the node encoded in the path, and no query string', async () => {
+        await fetchIt('worker-1');
+        await fetchIt('node/with space');
+        expect(requestedUrls()).toEqual([
+            `${API}${route}worker-1`,
+            `${API}${route}node%2Fwith%20space`,
+        ]);
+    });
+
+    it('returns the payload, asks again each time and remembers nothing', async () => {
+        fetchMock.mockResolvedValue({ ok: true, status: 200, json: async () => payload });
+        expect(await fetchIt('worker-1')).toBe(payload);
+        await fetchIt('worker-1');
+        expect(fetchMock).toHaveBeenCalledTimes(2);
+        expect(rememberedCollectorSnapshot('worker-1')).toBeNull();
+        expect(rememberedClusterTopology()).toBeNull();
+    });
+
+    it('shares a request for the same node already in flight', async () => {
+        let resolve: (value: unknown) => void = () => undefined;
+        fetchMock.mockReset();
+        fetchMock.mockReturnValue(new Promise((done) => { resolve = done; }));
+        const first = fetchIt('worker-1');
+        const second = fetchIt('worker-1');
+        expect(fetchMock).toHaveBeenCalledTimes(1);
+        resolve({ ok: true, status: 200, json: async () => payload });
+        expect(await second).toBe(await first);
+    });
+
+    it('says a collector without the route is older than the plugin', async () => {
+        fetchMock.mockReset();
+        fetchMock.mockImplementation(async (url: string) => (url === `${API}/lookup/`
+            ? { ok: false, status: 400, text: text(LOOKUP_USAGE) }
+            : { ok: false, status: 404, text: text('404 page not found') }));
+        const failure = await fetchIt('worker-1').catch((error: unknown) => error);
+        expect(failure).toBeInstanceOf(CollectorEndpointMissingError);
+        expect(describeCollectorFailure(failure).summary).toBe(missing);
+    });
+
+    it('passes on the collector\'s own 404 for an unknown node, and stops there', async () => {
+        fetchMock.mockReset();
+        fetchMock.mockImplementation(async (url: string) => (url.startsWith(API)
+            ? { ok: false, status: 404, text: text(`node "nope" not found; ${usage}\n`) }
+            : { ok: false, status: 404, text: text('404 page not found') }));
+        const failure = await fetchIt('nope').catch((error: unknown) => error);
+        expect(failure).toBeInstanceOf(CollectorRequestError);
+        expect(describeCollectorFailure(failure).summary)
+            .toBe(`Collector answered HTTP 404: node "nope" not found; ${usage}`);
+        expect(requestedUrls()).toEqual([`${API}${route}nope`]);
+    });
+
+    it('says not answering when no collector answers at all', async () => {
+        fetchMock.mockReset();
+        fetchMock.mockImplementation(async () => ({ ok: false, status: 502, text: text('Bad Gateway') }));
+        const failure = await fetchIt('worker-1').catch((error: unknown) => error);
+        expect(failure).toBeInstanceOf(CollectorUnreachableError);
+        expect(describeCollectorFailure(failure).summary).toBe('Collector is not answering (HTTP 502)');
+        expect(requestedUrls().some((url) => url.endsWith('/lookup/'))).toBe(false);
     });
 });
 

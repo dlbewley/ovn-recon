@@ -1,0 +1,155 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/dlbewley/ovn-recon/collector/api/host-routes.schema.json",
+  "title": "HostRoutesResponse",
+  "description": "Payload from GET /api/v1/host/routes/{node} (ovn-recon-az0.4): the node's kernel routing tables with the protocol that installed each route, parsed from `ip -j -4 route show table all`, `ip -j -6 route show table all` and `ip -j -d link show type vrf`, run in one exec in a host-networked pod on the node: the `frr` container of its frr-k8s pod, and where the node has none, its ovnkube-node pod. Never a pod with its own network namespace, and never another node's. A superset of NodeNetworkState's routes, which leave out what a routing daemon installs (bgp) and connected routes (kernel). Read live on every request (a memo of a few seconds aside), never cached.",
+  "type": "object",
+  "required": [
+    "metadata",
+    "warnings",
+    "routes"
+  ],
+  "properties": {
+    "metadata": {
+      "type": "object",
+      "required": [
+        "schemaVersion",
+        "generatedAt",
+        "sourceHealth",
+        "nodeName"
+      ],
+      "properties": {
+        "schemaVersion": {
+          "type": "string",
+          "enum": [
+            "v1alpha1"
+          ]
+        },
+        "generatedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "sourceHealth": {
+          "description": "`healthy` when read live; `degraded` when the live probe failed and the node's fixture, or an empty answer, is served instead (with a `LIVE_PROBE_FAILED` warning).",
+          "type": "string",
+          "enum": [
+            "healthy",
+            "degraded"
+          ]
+        },
+        "nodeName": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
+    "warnings": {
+      "description": "`LIVE_PROBE_FAILED`: the routes could not be read on the node; `routes` is the node's fixture or empty, not live state. `VRF_TABLES_UNAVAILABLE`: the VRF devices could not be read, so no route names its VRF.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "code",
+          "message"
+        ],
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "routes": {
+      "description": "Every table but the kernel's own `local` table (255), which `ip route` also leaves out unless asked: IPv4 then IPv6, each in the kernel's order. A VRF's table keeps the local and broadcast entries it holds.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "destination",
+          "family",
+          "tableId",
+          "protocol",
+          "type",
+          "metric"
+        ],
+        "properties": {
+          "destination": {
+            "description": "Always a prefix: `default` reads 0.0.0.0/0 or ::/0 and a host route carries /32 or /128, as NodeNetworkState spells them.",
+            "type": "string"
+          },
+          "family": {
+            "type": "string",
+            "enum": [
+              "ipv4",
+              "ipv6"
+            ]
+          },
+          "gateway": {
+            "description": "The next hop; absent for an on-link route. May be of the other family (an IPv4 route through an IPv6 next hop).",
+            "type": "string"
+          },
+          "device": {
+            "type": "string"
+          },
+          "tableId": {
+            "description": "The routing table: 254 is main, as NodeNetworkState's table-id. 0 for a table the pod names but does not number.",
+            "type": "integer",
+            "minimum": 0
+          },
+          "vrf": {
+            "description": "The VRF device whose table this is; absent for a table no VRF owns.",
+            "type": "string"
+          },
+          "protocol": {
+            "description": "Who installed the route, as iproute2 names it: kernel (connected), boot (ip prints none), static, dhcp, ra, bgp, zebra and so on; a number where it has no name. NodeNetworkState lists only boot, static, ra, dhcp, mrouted, keepalived and babel.",
+            "type": "string"
+          },
+          "type": {
+            "description": "unicast (ip prints none), local, broadcast, anycast, multicast, unreachable, blackhole, prohibit or throw.",
+            "type": "string"
+          },
+          "metric": {
+            "description": "0 when ip prints none.",
+            "type": "integer",
+            "minimum": 0
+          },
+          "source": {
+            "description": "prefsrc: the preferred source address.",
+            "type": "string"
+          },
+          "scope": {
+            "description": "link, host or global, when ip prints it.",
+            "type": "string"
+          },
+          "nextHops": {
+            "description": "Set for a multipath route only, which then has no gateway or device of its own.",
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [],
+              "properties": {
+                "gateway": {
+                  "type": "string"
+                },
+                "device": {
+                  "type": "string"
+                },
+                "weight": {
+                  "type": "integer",
+                  "minimum": 0
+                }
+              },
+              "additionalProperties": false
+            }
+          }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false
+}

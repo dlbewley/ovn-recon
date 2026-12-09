@@ -1,6 +1,8 @@
 import {
     ClusterLogicalTopology,
     CollectorStatusResponse,
+    FrrBgpResponse,
+    HostRoutesResponse,
     LogicalTopologySnapshot,
     LookupKind,
     LookupResponse,
@@ -429,25 +431,53 @@ export const fetchCollectorLookup = (kind: LookupKind, value: string): Promise<L
  * for the same node already in flight (the cold double mount of the shell). The
  * node travels in the path, encoded, as everything does (see COLLECTOR_PROXY_PREFIXES).
  */
-export const fetchOvsBondState = async (nodeName: string): Promise<OvsBondsResponse> => {
+export const fetchOvsBondState = (nodeName: string): Promise<OvsBondsResponse> =>
+    fetchNodeRuntime<OvsBondsResponse>(OVS_BONDS_ROUTE, nodeName, 'OVS bond state');
+
+/**
+ * One node's runtime state from `GET <route><node>`: read live by the collector and
+ * never remembered here. `route` is how the collector's usage line names the route
+ * (collector/internal/server/ovs_bonds.go and node_reads.go), which its own 404 for an
+ * unknown node carries and a proxy route that does not exist never does. A collector
+ * older than the route 404s on every prefix; if it then answers `/lookup/`, the
+ * rejection is a CollectorEndpointMissingError naming `what` (ovn-recon-2am).
+ */
+const fetchNodeRuntime = async <T>(route: string, nodeName: string, what: string): Promise<T> => {
     try {
-        return await fetchShared<OvsBondsResponse>(`/ovs/bonds/${encodeURIComponent(nodeName)}`, false, {
-            // The collector words its own 404 (an unknown node) with this route's
-            // usage line; a proxy route that does not exist says nothing of the kind.
-            refuses: (status, body) => status === 404 && body.includes(OVS_BONDS_ROUTE),
+        return await fetchShared<T>(`${route}${encodeURIComponent(nodeName)}`, false, {
+            refuses: (status, body) => status === 404 && body.includes(route),
         });
     } catch (error) {
         if (error instanceof CollectorUnreachableError
             && error.attempts.some((attempt) => attempt.status === 404)
             && await collectorAnswers()) {
-            throw new CollectorEndpointMissingError('OVS bond state', error.attempts);
+            throw new CollectorEndpointMissingError(what, error.attempts);
         }
         throw error;
     }
 };
 
-/** The collector's usage line for the bond route names it so (collector/internal/server/ovs_bonds.go). */
 const OVS_BONDS_ROUTE = '/ovs/bonds/';
+const FRR_BGP_ROUTE = '/frr/bgp/';
+const HOST_ROUTES_ROUTE = '/host/routes/';
+
+/**
+ * What one node's FRR is doing: `GET /frr/bgp/<node>` (ovn-recon-az0.4), per VRF its
+ * peers (state, uptime, prefixes sent and received, what was advertised) and its BGP
+ * table. A node without an frr-k8s pod answers `available: false`. Sessions flap and
+ * counts move, so it is fetched fresh like the bond state and never remembered.
+ */
+export const fetchFrrBgpState = (nodeName: string): Promise<FrrBgpResponse> =>
+    fetchNodeRuntime<FrrBgpResponse>(FRR_BGP_ROUTE, nodeName, 'BGP runtime state');
+
+/**
+ * One node's kernel routing tables with each route's protocol: `GET /host/routes/<node>`
+ * (ovn-recon-az0.4). It holds what NodeNetworkState leaves out (routes BGP installed,
+ * connected routes), so where it answers it is the fuller table; NodeNetworkState
+ * stays the source when it does not. Fetched fresh, never remembered.
+ */
+export const fetchHostRoutes = (nodeName: string): Promise<HostRoutesResponse> =>
+    fetchNodeRuntime<HostRoutesResponse>(HOST_ROUTES_ROUTE, nodeName, 'kernel routes');
 
 /**
  * Whether a collector answers on any proxy route (ovn-recon-2am), asked only after a

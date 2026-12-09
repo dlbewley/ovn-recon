@@ -25,6 +25,8 @@ func main() {
 	port := envOrDefault("PORT", "8090")
 	snapshotDir := envOrDefault("SNAPSHOT_DIR", "./fixtures/snapshots")
 	ovsBondsDir := envOrDefault("OVS_BONDS_DIR", "./fixtures/ovs-bonds")
+	frrBGPDir := envOrDefault("FRR_BGP_DIR", "./fixtures/frr-bgp")
+	hostRoutesDir := envOrDefault("HOST_ROUTES_DIR", "./fixtures/host-routes")
 	targetNamespaces := parseCSV(envOrDefault("COLLECTOR_TARGET_NAMESPACES", "openshift-ovn-kubernetes,openshift-frr-k8s"))
 	logLevel := parseLogLevel(envOrDefault("COLLECTOR_LOG_LEVEL", "info"))
 	includeProbeOutput := parseBool(envOrDefault("COLLECTOR_INCLUDE_PROBE_OUTPUT", "false"))
@@ -48,7 +50,10 @@ func main() {
 
 	store := snapshot.NewFileStore(snapshotDir, "default.json")
 	ovsBondFixtures := snapshot.NewOVSBondFixtures(ovsBondsDir)
-	srv := server.New(store).WithNodeLister(store).WithOVSBonds(nil, ovsBondFixtures)
+	frrBGPFixtures := snapshot.NewFRRBGPFixtures(frrBGPDir)
+	hostRoutesFixtures := snapshot.NewHostRoutesFixtures(hostRoutesDir)
+	srv := server.New(store).WithNodeLister(store).WithOVSBonds(nil, ovsBondFixtures).
+		WithFRRBGP(nil, frrBGPFixtures).WithHostRoutes(nil, hostRoutesFixtures)
 	liveCollector, runnerFactory, err := buildLiveCollector(targetNamespaces, logger, includeProbeOutput)
 	if err != nil {
 		logger.Warn("live OVN probing disabled; serving file snapshots only", "error", err)
@@ -59,7 +64,12 @@ func main() {
 		// OVS bonds are read on the node itself, never from another
 		// node's pod (ovn-recon-1tw.7).
 		bondCollector := probe.NewOVSBondCollector(runnerFactory, logger.With("component", "ovs-bonds"), includeProbeOutput)
-		srv = server.NewWithLiveCollector(store, liveCollector).WithNodeLister(lister).WithOVSBonds(bondCollector, ovsBondFixtures)
+		// BGP runtime comes from the node's own FRR, and kernel routes
+		// from a host-networked pod on the node (ovn-recon-az0.4).
+		bgpCollector := probe.NewFRRBGPCollector(runnerFactory, logger.With("component", "frr-bgp"), includeProbeOutput)
+		routesCollector := probe.NewHostRoutesCollector(runnerFactory, logger.With("component", "host-routes"), includeProbeOutput)
+		srv = server.NewWithLiveCollector(store, liveCollector).WithNodeLister(lister).WithOVSBonds(bondCollector, ovsBondFixtures).
+			WithFRRBGP(bgpCollector, frrBGPFixtures).WithHostRoutes(routesCollector, hostRoutesFixtures)
 		logger.Info("live OVN probing enabled", "targetNamespaces", targetNamespaces)
 
 		// The cache only makes sense in front of live probing; in

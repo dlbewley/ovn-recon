@@ -1,0 +1,287 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/dlbewley/ovn-recon/collector/api/frr-bgp.schema.json",
+  "title": "FRRBGPResponse",
+  "description": "Payload from GET /api/v1/frr/bgp/{node} (ovn-recon-az0.4): what the node's FRR is doing, parsed from vtysh run in the `frr` container of the node's frr-k8s pod. One exec reads `show bgp vrf all summary json`, `show bgp vrf all ipv4 unicast json` and `show bgp vrf all ipv6 unicast json`; a second reads `show bgp vrf <vrf> <ipv4|ipv6> unicast neighbors <peer> advertised-routes json` for each Established unicast session. The FRR-K8s objects say what is configured and whether a session is up; this says what was sent and learned. Read live on every request (a memo of a few seconds aside), never cached.",
+  "type": "object",
+  "required": [
+    "metadata",
+    "warnings",
+    "available",
+    "vrfs"
+  ],
+  "properties": {
+    "metadata": {
+      "type": "object",
+      "required": [
+        "schemaVersion",
+        "generatedAt",
+        "sourceHealth",
+        "nodeName"
+      ],
+      "properties": {
+        "schemaVersion": {
+          "type": "string",
+          "enum": [
+            "v1alpha1"
+          ]
+        },
+        "generatedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "sourceHealth": {
+          "description": "`healthy` when read live; `degraded` when the live probe failed and the node's fixture, or an empty answer, is served instead (with a `LIVE_PROBE_FAILED` warning).",
+          "type": "string",
+          "enum": [
+            "healthy",
+            "degraded"
+          ]
+        },
+        "nodeName": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
+    "warnings": {
+      "description": "`LIVE_PROBE_FAILED`: vtysh could not be run on the node; the answer is the node's fixture or empty, not live state. `BGP_ADVERTISED_UNAVAILABLE`: the advertised routes of some or all peers could not be read. `BGP_ROUTES_TRUNCATED`: a table or an advertised list was cut.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "code",
+          "message"
+        ],
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "available": {
+      "description": "False when the node has no frr-k8s pod: there is no FRR to ask, which is an answer (`healthy`, `vrfs` empty) and not a failed probe. Also false on an empty answer served after a failed probe.",
+      "type": "boolean"
+    },
+    "vrfs": {
+      "description": "Every VRF FRR runs BGP in: `default` first, then by name.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "name",
+          "peers",
+          "routes",
+          "totalRoutes"
+        ],
+        "properties": {
+          "name": {
+            "description": "The kernel VRF name, as FRR, BGPSessionState.status.vrf and the host routes' `vrf` spell it; `default` for the default VRF.",
+            "type": "string"
+          },
+          "routerId": {
+            "type": "string"
+          },
+          "localAs": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "peers": {
+            "description": "One entry per neighbour and address family, by address then family. Empty for a VRF that only imports routes.",
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "address",
+                "addressFamily",
+                "remoteAs",
+                "localAs",
+                "state",
+                "advertised"
+              ],
+              "properties": {
+                "address": {
+                  "description": "The neighbour as FRR keys it: an address, or an interface name for an unnumbered session.",
+                  "type": "string"
+                },
+                "addressFamily": {
+                  "description": "The summary's key: ipv4Unicast, ipv6Unicast, or another family FRR prints (l2VpnEvpn), passed through.",
+                  "type": "string"
+                },
+                "hostname": {
+                  "description": "The peer's host name, when it sent one.",
+                  "type": "string"
+                },
+                "remoteAs": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "localAs": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "state": {
+                  "description": "FRR's session state: Idle, Connect, Active, OpenSent, OpenConfirm or Established (FRR may add a reason, as in `Idle (Admin)`).",
+                  "type": "string"
+                },
+                "peerState": {
+                  "description": "FRR's summary of the peer: OK, Admin, Policy and so on.",
+                  "type": "string"
+                },
+                "uptimeMs": {
+                  "description": "peerUptimeMsec: how long the session has been in its state.",
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "prefixesReceived": {
+                  "description": "pfxRcd.",
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "prefixesSent": {
+                  "description": "pfxSnt.",
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "connectionsEstablished": {
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "connectionsDropped": {
+                  "description": "How many times the session went down.",
+                  "type": "integer",
+                  "minimum": 0
+                },
+                "advertised": {
+                  "description": "What was sent to the peer, in prefix order: read for an Established IPv4 or IPv6 unicast session, empty otherwise (and after `BGP_ADVERTISED_UNAVAILABLE`). Cut at 2000; `prefixesSent` is the count.",
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "prefix",
+                      "asPath"
+                    ],
+                    "properties": {
+                      "prefix": {
+                        "type": "string"
+                      },
+                      "nextHop": {
+                        "description": "The next hop sent; 0.0.0.0 for a prefix the node originates (the peer sees the session address).",
+                        "type": "string"
+                      },
+                      "asPath": {
+                        "description": "Empty for a prefix this node originates.",
+                        "type": "string"
+                      },
+                      "origin": {
+                        "description": "IGP, EGP or incomplete.",
+                        "type": "string"
+                      },
+                      "metric": {
+                        "description": "MED.",
+                        "type": "integer",
+                        "minimum": 0
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "routes": {
+            "description": "The VRF's BGP table: IPv4 then IPv6 unicast, in prefix order, cut at 2000 (`BGP_ROUTES_TRUNCATED`).",
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "prefix",
+                "addressFamily",
+                "paths"
+              ],
+              "properties": {
+                "prefix": {
+                  "type": "string"
+                },
+                "addressFamily": {
+                  "type": "string",
+                  "enum": [
+                    "ipv4Unicast",
+                    "ipv6Unicast"
+                  ]
+                },
+                "paths": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "valid",
+                      "best",
+                      "asPath",
+                      "nextHops"
+                    ],
+                    "properties": {
+                      "valid": {
+                        "type": "boolean"
+                      },
+                      "best": {
+                        "description": "bestpath: the path FRR selected, and so the one installed in the kernel.",
+                        "type": "boolean"
+                      },
+                      "peer": {
+                        "description": "peerId: the neighbour the path was learned from. Absent for a path this node originates or imports from another VRF.",
+                        "type": "string"
+                      },
+                      "asPath": {
+                        "description": "Empty for a locally originated path.",
+                        "type": "string"
+                      },
+                      "origin": {
+                        "type": "string"
+                      },
+                      "nextHops": {
+                        "type": "array",
+                        "items": {
+                          "type": "string"
+                        }
+                      },
+                      "metric": {
+                        "description": "MED.",
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "localPref": {
+                        "description": "locPrf.",
+                        "type": "integer",
+                        "minimum": 0
+                      },
+                      "sourceVrf": {
+                        "description": "nhVrfName: the VRF the path was imported from.",
+                        "type": "string"
+                      }
+                    },
+                    "additionalProperties": false
+                  }
+                }
+              },
+              "additionalProperties": false
+            }
+          },
+          "totalRoutes": {
+            "description": "How many prefixes the table holds, cut or not.",
+            "type": "integer",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false
+      }
+    }
+  },
+  "additionalProperties": false
+}
