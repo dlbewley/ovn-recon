@@ -1,0 +1,507 @@
+{
+  "routeAdvertisements": [
+    {
+      "apiVersion": "k8s.ovn.org/v1",
+      "kind": "RouteAdvertisements",
+      "metadata": {
+        "name": "default"
+      },
+      "spec": {
+        "advertisements": [
+          "PodNetwork"
+        ],
+        "frrConfigurationSelector": {
+          "matchLabels": {
+            "export-as": "65002"
+          }
+        },
+        "networkSelectors": [
+          {
+            "clusterUserDefinedNetworkSelector": {
+              "networkSelector": {
+                "matchLabels": {
+                  "export-as": "65002"
+                }
+              }
+            },
+            "networkSelectionType": "ClusterUserDefinedNetworks"
+          }
+        ],
+        "nodeSelector": {}
+      },
+      "status": {
+        "conditions": [
+          {
+            "lastTransitionTime": "2026-01-01T00:00:00Z",
+            "message": "ovn-kubernetes cluster-manager validated the resource and requested the necessary configuration changes",
+            "observedGeneration": 1,
+            "reason": "Accepted",
+            "status": "True",
+            "type": "Accepted"
+          }
+        ],
+        "status": "Accepted"
+      }
+    }
+  ],
+  "clusterUserDefinedNetworks": [
+    {
+      "apiVersion": "k8s.ovn.org/v1",
+      "kind": "ClusterUserDefinedNetwork",
+      "metadata": {
+        "name": "cudn-10-65-0-0-24",
+        "labels": {
+          "export-as": "65002"
+        }
+      },
+      "spec": {
+        "namespaceSelector": {
+          "matchLabels": {
+            "cudn-10-65-0-0-24": "true"
+          }
+        },
+        "network": {
+          "layer2": {
+            "ipam": {
+              "lifecycle": "Persistent"
+            },
+            "role": "Primary",
+            "subnets": [
+              "10.65.0.0/24"
+            ]
+          },
+          "topology": "Layer2"
+        }
+      },
+      "status": {
+        "conditions": [
+          {
+            "lastTransitionTime": "2026-01-01T00:00:00Z",
+            "message": "NetworkAttachmentDefinition has been created in following namespaces: [demo-cudn-bgp]",
+            "reason": "NetworkAttachmentDefinitionCreated",
+            "status": "True",
+            "type": "NetworkCreated"
+          },
+          {
+            "lastTransitionTime": "2026-01-01T00:00:00Z",
+            "message": "Network allocation succeeded for all synced nodes.",
+            "reason": "NetworkAllocationSucceeded",
+            "status": "True",
+            "type": "NetworkAllocationSucceeded"
+          }
+        ]
+      }
+    }
+  ],
+  "networkAttachmentDefinitions": [
+    {
+      "apiVersion": "k8s.cni.cncf.io/v1",
+      "kind": "NetworkAttachmentDefinition",
+      "metadata": {
+        "name": "cudn-10-65-0-0-24",
+        "namespace": "demo-cudn-bgp",
+        "labels": {
+          "export-as": "65002",
+          "k8s.ovn.org/user-defined-network": ""
+        },
+        "annotations": {
+          "k8s.ovn.org/network-id": "5",
+          "k8s.ovn.org/network-name": "cluster_udn_cudn-10-65-0-0-24",
+          "k8s.ovn.org/route-advertisements": "[\"default\"]",
+          "k8s.ovn.org/tunnel-keys": "[16711688,16715780]"
+        },
+        "ownerReferences": [
+          {
+            "apiVersion": "k8s.ovn.org/v1",
+            "blockOwnerDeletion": true,
+            "controller": true,
+            "kind": "ClusterUserDefinedNetwork",
+            "name": "cudn-10-65-0-0-24"
+          }
+        ]
+      },
+      "spec": {
+        "config": "{\"allowPersistentIPs\":true,\"cniVersion\":\"1.1.0\",\"joinSubnet\":\"100.65.0.0/16,fd99::/64\",\"name\":\"cluster_udn_cudn-10-65-0-0-24\",\"netAttachDefName\":\"demo-cudn-bgp/cudn-10-65-0-0-24\",\"role\":\"primary\",\"subnets\":\"10.65.0.0/24\",\"topology\":\"layer2\",\"transitSubnet\":\"100.88.0.0/16\",\"type\":\"ovn-k8s-cni-overlay\"}"
+      }
+    }
+  ],
+  "frrConfigurations": [
+    {
+      "apiVersion": "frrk8s.metallb.io/v1beta1",
+      "kind": "FRRConfiguration",
+      "metadata": {
+        "name": "ovnk-generated-7hmsh",
+        "namespace": "openshift-frr-k8s",
+        "labels": {
+          "k8s.ovn.org/route-advertisements": "default"
+        },
+        "annotations": {
+          "k8s.ovn.org/route-advertisements": "default/edge-router/worker-1"
+        },
+        "generateName": "ovnk-generated-"
+      },
+      "spec": {
+        "bgp": {
+          "routers": [
+            {
+              "asn": 65002,
+              "imports": [
+                {
+                  "vrf": "mp5-udn-vrf"
+                }
+              ],
+              "neighbors": [
+                {
+                  "address": "192.0.2.1",
+                  "asn": 65001,
+                  "disableMP": true,
+                  "dualStackAddressFamily": false,
+                  "passwordSecret": {},
+                  "toAdvertise": {
+                    "allowed": {
+                      "mode": "filtered",
+                      "prefixes": [
+                        "10.65.0.0/24"
+                      ]
+                    }
+                  },
+                  "toReceive": {
+                    "allowed": {
+                      "mode": "filtered",
+                      "prefixes": [
+                        {
+                          "prefix": "10.254.254.0/24"
+                        }
+                      ]
+                    }
+                  }
+                }
+              ],
+              "prefixes": [
+                "10.65.0.0/24"
+              ]
+            },
+            {
+              "asn": 65002,
+              "imports": [
+                {
+                  "vrf": "default"
+                }
+              ],
+              "vrf": "mp5-udn-vrf"
+            }
+          ]
+        },
+        "nodeSelector": {
+          "matchLabels": {
+            "kubernetes.io/hostname": "worker-1"
+          }
+        },
+        "raw": {
+          "priority": 10,
+          "rawConfig": "router bgp 65002\n address-family ipv4 unicast\n  neighbor 192.0.2.1 allowas-in origin\n exit-address-family\nexit\n!\n"
+        }
+      }
+    },
+    {
+      "apiVersion": "frrk8s.metallb.io/v1beta1",
+      "kind": "FRRConfiguration",
+      "metadata": {
+        "name": "ovnk-generated-8jmf8",
+        "namespace": "openshift-frr-k8s",
+        "labels": {
+          "k8s.ovn.org/route-advertisements": "default"
+        },
+        "annotations": {
+          "k8s.ovn.org/route-advertisements": "default/edge-router/master-1"
+        },
+        "generateName": "ovnk-generated-"
+      },
+      "spec": {
+        "bgp": {
+          "routers": [
+            {
+              "asn": 65002,
+              "imports": [
+                {
+                  "vrf": "mp5-udn-vrf"
+                }
+              ],
+              "neighbors": [
+                {
+                  "address": "192.0.2.1",
+                  "asn": 65001,
+                  "disableMP": true,
+                  "dualStackAddressFamily": false,
+                  "passwordSecret": {},
+                  "toAdvertise": {
+                    "allowed": {
+                      "mode": "filtered",
+                      "prefixes": [
+                        "10.65.0.0/24"
+                      ]
+                    }
+                  },
+                  "toReceive": {
+                    "allowed": {
+                      "mode": "filtered",
+                      "prefixes": [
+                        {
+                          "prefix": "10.254.254.0/24"
+                        }
+                      ]
+                    }
+                  }
+                }
+              ],
+              "prefixes": [
+                "10.65.0.0/24"
+              ]
+            },
+            {
+              "asn": 65002,
+              "imports": [
+                {
+                  "vrf": "default"
+                }
+              ],
+              "vrf": "mp5-udn-vrf"
+            }
+          ]
+        },
+        "nodeSelector": {
+          "matchLabels": {
+            "kubernetes.io/hostname": "master-1"
+          }
+        },
+        "raw": {
+          "priority": 10,
+          "rawConfig": "router bgp 65002\n address-family ipv4 unicast\n  neighbor 192.0.2.1 allowas-in origin\n exit-address-family\nexit\n!\n"
+        }
+      }
+    },
+    {
+      "apiVersion": "frrk8s.metallb.io/v1beta1",
+      "kind": "FRRConfiguration",
+      "metadata": {
+        "name": "ovnk-generated-9fpzh",
+        "namespace": "openshift-frr-k8s",
+        "labels": {
+          "k8s.ovn.org/route-advertisements": "default"
+        },
+        "annotations": {
+          "k8s.ovn.org/route-advertisements": "default/edge-router/worker-2"
+        },
+        "generateName": "ovnk-generated-"
+      },
+      "spec": {
+        "bgp": {
+          "routers": [
+            {
+              "asn": 65002,
+              "imports": [
+                {
+                  "vrf": "mp5-udn-vrf"
+                }
+              ],
+              "neighbors": [
+                {
+                  "address": "192.0.2.1",
+                  "asn": 65001,
+                  "disableMP": true,
+                  "dualStackAddressFamily": false,
+                  "passwordSecret": {},
+                  "toAdvertise": {
+                    "allowed": {
+                      "mode": "filtered",
+                      "prefixes": [
+                        "10.65.0.0/24"
+                      ]
+                    }
+                  },
+                  "toReceive": {
+                    "allowed": {
+                      "mode": "filtered",
+                      "prefixes": [
+                        {
+                          "prefix": "10.254.254.0/24"
+                        }
+                      ]
+                    }
+                  }
+                }
+              ],
+              "prefixes": [
+                "10.65.0.0/24"
+              ]
+            },
+            {
+              "asn": 65002,
+              "imports": [
+                {
+                  "vrf": "default"
+                }
+              ],
+              "vrf": "mp5-udn-vrf"
+            }
+          ]
+        },
+        "nodeSelector": {
+          "matchLabels": {
+            "kubernetes.io/hostname": "worker-2"
+          }
+        },
+        "raw": {
+          "priority": 10,
+          "rawConfig": "router bgp 65002\n address-family ipv4 unicast\n  neighbor 192.0.2.1 allowas-in origin\n exit-address-family\nexit\n!\n"
+        }
+      }
+    },
+    {
+      "apiVersion": "frrk8s.metallb.io/v1beta1",
+      "kind": "FRRConfiguration",
+      "metadata": {
+        "name": "edge-router",
+        "namespace": "openshift-frr-k8s",
+        "labels": {
+          "advertise": "true",
+          "bgp-as": "65002",
+          "export-as": "65002"
+        }
+      },
+      "spec": {
+        "bgp": {
+          "routers": [
+            {
+              "asn": 65002,
+              "neighbors": [
+                {
+                  "address": "192.0.2.1",
+                  "asn": 65001,
+                  "disableMP": true,
+                  "dualStackAddressFamily": false,
+                  "toAdvertise": {
+                    "allowed": {
+                      "mode": "all"
+                    }
+                  },
+                  "toReceive": {
+                    "allowed": {
+                      "mode": "filtered",
+                      "prefixes": [
+                        {
+                          "prefix": "10.254.254.0/24"
+                        }
+                      ]
+                    }
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "bgpSessionStates": [
+    {
+      "apiVersion": "frrk8s.metallb.io/v1beta1",
+      "kind": "BGPSessionState",
+      "metadata": {
+        "name": "worker-1-lbmvn",
+        "namespace": "openshift-frr-k8s",
+        "labels": {
+          "frrk8s.metallb.io/node": "worker-1",
+          "frrk8s.metallb.io/peer": "192.0.2.1",
+          "frrk8s.metallb.io/vrf": ""
+        },
+        "ownerReferences": [
+          {
+            "apiVersion": "v1",
+            "kind": "Pod",
+            "name": "frr-k8s-aaaaa"
+          }
+        ],
+        "generateName": "worker-1-"
+      },
+      "spec": {},
+      "status": {
+        "bfdStatus": "N/A",
+        "bgpStatus": "Established",
+        "node": "worker-1",
+        "peer": "192.0.2.1"
+      }
+    },
+    {
+      "apiVersion": "frrk8s.metallb.io/v1beta1",
+      "kind": "BGPSessionState",
+      "metadata": {
+        "name": "master-1-mgclw",
+        "namespace": "openshift-frr-k8s",
+        "labels": {
+          "frrk8s.metallb.io/node": "master-1",
+          "frrk8s.metallb.io/peer": "192.0.2.1",
+          "frrk8s.metallb.io/vrf": ""
+        },
+        "ownerReferences": [
+          {
+            "apiVersion": "v1",
+            "kind": "Pod",
+            "name": "frr-k8s-bbbbb"
+          }
+        ],
+        "generateName": "master-1-"
+      },
+      "spec": {},
+      "status": {
+        "bfdStatus": "N/A",
+        "bgpStatus": "Established",
+        "node": "master-1",
+        "peer": "192.0.2.1"
+      }
+    },
+    {
+      "apiVersion": "frrk8s.metallb.io/v1beta1",
+      "kind": "BGPSessionState",
+      "metadata": {
+        "name": "worker-2-q2nml",
+        "namespace": "openshift-frr-k8s",
+        "labels": {
+          "frrk8s.metallb.io/node": "worker-2",
+          "frrk8s.metallb.io/peer": "192.0.2.1",
+          "frrk8s.metallb.io/vrf": ""
+        },
+        "ownerReferences": [
+          {
+            "apiVersion": "v1",
+            "kind": "Pod",
+            "name": "frr-k8s-ccccc"
+          }
+        ],
+        "generateName": "worker-2-"
+      },
+      "spec": {},
+      "status": {
+        "bfdStatus": "N/A",
+        "bgpStatus": "Established",
+        "node": "worker-2",
+        "peer": "192.0.2.1"
+      }
+    }
+  ],
+  "frrNodeStates": [
+    {
+      "apiVersion": "frrk8s.metallb.io/v1beta1",
+      "kind": "FRRNodeState",
+      "metadata": {
+        "name": "worker-1"
+      },
+      "spec": {},
+      "status": {
+        "lastConversionResult": "success",
+        "lastReloadResult": "success",
+        "runningConfig": "Building configuration...\n\nCurrent configuration:\n!\nfrr version 10.4.3\nfrr defaults traditional\nhostname worker-1\nlog stdout informational\nlog timestamp precision 3\nservice integrated-vtysh-config\n!\nip prefix-list 192.0.2.1-allowed-ipv4 seq 1 permit 10.65.0.0/24\nip prefix-list 192.0.2.1-inpl-ipv4 seq 1 permit 10.254.254.0/24\n!\nipv6 prefix-list 192.0.2.1-allowed-ipv6 seq 1 deny any\nipv6 prefix-list 192.0.2.1-inpl-ipv4 seq 2 deny any\n!\nroute-map 192.0.2.1-out permit 1\n match ip address prefix-list 192.0.2.1-allowed-ipv4\nexit\n!\nroute-map 192.0.2.1-out permit 2\n match ipv6 address prefix-list 192.0.2.1-allowed-ipv6\nexit\n!\nroute-map 192.0.2.1-in permit 3\n match ip address prefix-list 192.0.2.1-inpl-ipv4\nexit\n!\nroute-map 192.0.2.1-in permit 4\n match ipv6 address prefix-list 192.0.2.1-inpl-ipv4\nexit\n!\nvrf example-p-cudn\nexit-vrf\n!\nvrf mp5-udn-vrf\nexit-vrf\n!\nrouter bgp 65002\n no bgp ebgp-requires-policy\n no bgp default ipv4-unicast\n bgp graceful-restart preserve-fw-state\n no bgp network import-check\n neighbor 192.0.2.1 remote-as 65001\n !\n address-family ipv4 unicast\n  network 10.65.0.0/24\n  neighbor 192.0.2.1 activate\n  neighbor 192.0.2.1 allowas-in origin\n  neighbor 192.0.2.1 route-map 192.0.2.1-in in\n  neighbor 192.0.2.1 route-map 192.0.2.1-out out\n  import vrf mp5-udn-vrf\n exit-address-family\n !\n address-family ipv6 unicast\n  import vrf mp5-udn-vrf\n exit-address-family\nexit\n!\nrouter bgp 65002 vrf mp5-udn-vrf\n no bgp ebgp-requires-policy\n no bgp default ipv4-unicast\n bgp graceful-restart preserve-fw-state\n no bgp network import-check\n !\n address-family ipv4 unicast\n  import vrf default\n exit-address-family\n !\n address-family ipv6 unicast\n  import vrf default\n exit-address-family\nexit\n!\nend\n"
+      }
+    }
+  ]
+}
