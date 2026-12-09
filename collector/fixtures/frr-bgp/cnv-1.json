@@ -1,0 +1,121 @@
+{
+  "metadata": {
+    "schemaVersion": "v1alpha1",
+    "generatedAt": "2026-12-09T20:15:00Z",
+    "sourceHealth": "healthy",
+    "nodeName": "cnv-1"
+  },
+  "warnings": [],
+  "available": true,
+  "vrfs": [
+    {
+      "name": "default",
+      "routerId": "192.0.2.72",
+      "localAs": 65002,
+      "peers": [
+        {
+          "address": "192.0.2.1",
+          "addressFamily": "ipv4Unicast",
+          "hostname": "edge-router",
+          "remoteAs": 65001,
+          "localAs": 65002,
+          "state": "Established",
+          "peerState": "OK",
+          "uptimeMs": 3424000,
+          "prefixesReceived": 1,
+          "prefixesSent": 1,
+          "connectionsEstablished": 1,
+          "connectionsDropped": 0,
+          "advertised": [
+            {
+              "prefix": "10.65.0.0/24",
+              "nextHop": "0.0.0.0",
+              "asPath": "",
+              "origin": "IGP",
+              "metric": 0
+            }
+          ]
+        }
+      ],
+      "routes": [
+        {
+          "prefix": "10.65.0.0/24",
+          "addressFamily": "ipv4Unicast",
+          "paths": [
+            {
+              "valid": true,
+              "best": true,
+              "asPath": "",
+              "origin": "IGP",
+              "nextHops": [
+                "0.0.0.0"
+              ],
+              "metric": 0
+            }
+          ]
+        },
+        {
+          "prefix": "10.254.254.0/24",
+          "addressFamily": "ipv4Unicast",
+          "paths": [
+            {
+              "valid": true,
+              "best": true,
+              "peer": "192.0.2.1",
+              "asPath": "65001",
+              "origin": "IGP",
+              "nextHops": [
+                "192.0.2.1"
+              ],
+              "metric": 0
+            }
+          ]
+        }
+      ],
+      "totalRoutes": 2
+    },
+    {
+      "name": "mp5-udn-vrf",
+      "routerId": "10.65.0.2",
+      "localAs": 65002,
+      "peers": [],
+      "routes": [
+        {
+          "prefix": "10.65.0.0/24",
+          "addressFamily": "ipv4Unicast",
+          "paths": [
+            {
+              "valid": true,
+              "best": true,
+              "asPath": "",
+              "origin": "IGP",
+              "nextHops": [
+                "0.0.0.0"
+              ],
+              "metric": 0,
+              "sourceVrf": "default"
+            }
+          ]
+        },
+        {
+          "prefix": "10.254.254.0/24",
+          "addressFamily": "ipv4Unicast",
+          "paths": [
+            {
+              "valid": true,
+              "best": true,
+              "asPath": "65001",
+              "origin": "IGP",
+              "nextHops": [
+                "192.0.2.1"
+              ],
+              "metric": 0,
+              "sourceVrf": "default"
+            }
+          ]
+        }
+      ],
+      "totalRoutes": 2
+    }
+  ]
+}

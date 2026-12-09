@@ -1,0 +1,471 @@
+{
+  "metadata": {
+    "schemaVersion": "v1alpha1",
+    "generatedAt": "2026-12-09T20:15:00Z",
+    "sourceHealth": "healthy",
+    "nodeName": "cnv-1"
+  },
+  "warnings": [],
+  "routes": [
+    {
+      "destination": "172.30.0.0/16",
+      "family": "ipv4",
+      "gateway": "10.131.0.1",
+      "device": "ovn-k8s-mp0",
+      "tableId": 7,
+      "protocol": "boot",
+      "type": "unicast",
+      "metric": 0
+    },
+    {
+      "destination": "0.0.0.0/0",
+      "family": "ipv4",
+      "gateway": "192.0.2.1",
+      "device": "br-ex",
+      "tableId": 2109,
+      "vrf": "mp5-udn-vrf",
+      "protocol": "boot",
+      "type": "unicast",
+      "metric": 0
+    },
+    {
+      "destination": "0.0.0.0/0",
+      "family": "ipv4",
+      "tableId": 2109,
+      "vrf": "mp5-udn-vrf",
+      "protocol": "boot",
+      "type": "unreachable",
+      "metric": 4278198272
+    },
+    {
+      "destination": "10.65.0.0/24",
+      "family": "ipv4",
+      "device": "ovn-k8s-mp5",
+      "tableId": 2109,
+      "vrf": "mp5-udn-vrf",
+      "protocol": "kernel",
+      "type": "unicast",
+      "metric": 0,
+      "source": "10.65.0.2",
+      "scope": "link"
+    },
+    {
+      "destination": "10.65.0.2/32",
+      "family": "ipv4",
+      "device": "ovn-k8s-mp5",
+      "tableId": 2109,
+      "vrf": "mp5-udn-vrf",
+      "protocol": "kernel",
+      "type": "local",
+      "metric": 0,
+      "source": "10.65.0.2",
+      "scope": "host"
+    },
+    {
+      "destination": "10.65.0.255/32",
+      "family": "ipv4",
+      "device": "ovn-k8s-mp5",
+      "tableId": 2109,
+      "vrf": "mp5-udn-vrf",
+      "protocol": "kernel",
+      "type": "broadcast",
+      "metric": 0,
+      "source": "10.65.0.2",
+      "scope": "link"
+    },
+    {
+      "destination": "10.254.254.0/24",
+      "family": "ipv4",
+      "gateway": "192.0.2.1",
+      "device": "br-ex",
+      "tableId": 2109,
+      "vrf": "mp5-udn-vrf",
+      "protocol": "bgp",
+      "type": "unicast",
+      "metric": 20
+    },
+    {
+      "destination": "169.254.0.3/32",
+      "family": "ipv4",
+      "gateway": "10.65.0.1",
+      "device": "ovn-k8s-mp5",
+      "tableId": 2109,
+      "vrf": "mp5-udn-vrf",
+      "protocol": "boot",
+      "type": "unicast",
+      "metric": 0
+    },
+    {
+      "destination": "169.254.0.20/32",
+      "family": "ipv4",
+      "device": "ovn-k8s-mp5",
+      "tableId": 2109,
+      "vrf": "mp5-udn-vrf",
+      "protocol": "boot",
+      "type": "unicast",
+      "metric": 0
+    },
+    {
+      "destination": "172.30.0.0/16",
+      "family": "ipv4",
+      "gateway": "169.254.0.4",
+      "device": "br-ex",
+      "tableId": 2109,
+      "vrf": "mp5-udn-vrf",
+      "protocol": "boot",
+      "type": "unicast",
+      "metric": 0,
+      "source": "169.254.0.2"
+    },
+    {
+      "destination": "0.0.0.0/0",
+      "family": "ipv4",
+      "gateway": "192.0.2.1",
+      "device": "br-ex",
+      "tableId": 1010,
+      "vrf": "example-p-cudn",
+      "protocol": "boot",
+      "type": "unicast",
+      "metric": 0
+    },
+    {
+      "destination": "0.0.0.0/0",
+      "family": "ipv4",
+      "tableId": 1010,
+      "vrf": "example-p-cudn",
+      "protocol": "boot",
+      "type": "unreachable",
+      "metric": 4278198272
+    },
+    {
+      "destination": "10.1.2.0/24",
+      "family": "ipv4",
+      "device": "ovn-k8s-mp3",
+      "tableId": 1010,
+      "vrf": "example-p-cudn",
+      "protocol": "kernel",
+      "type": "unicast",
+      "metric": 0,
+      "source": "10.1.2.2",
+      "scope": "link"
+    },
+    {
+      "destination": "10.1.2.2/32",
+      "family": "ipv4",
+      "device": "ovn-k8s-mp3",
+      "tableId": 1010,
+      "vrf": "example-p-cudn",
+      "protocol": "kernel",
+      "type": "local",
+      "metric": 0,
+      "source": "10.1.2.2",
+      "scope": "host"
+    },
+    {
+      "destination": "10.1.2.255/32",
+      "family": "ipv4",
+      "device": "ovn-k8s-mp3",
+      "tableId": 1010,
+      "vrf": "example-p-cudn",
+      "protocol": "kernel",
+      "type": "broadcast",
+      "metric": 0,
+      "source": "10.1.2.2",
+      "scope": "link"
+    },
+    {
+      "destination": "169.254.0.3/32",
+      "family": "ipv4",
+      "gateway": "10.1.2.1",
+      "device": "ovn-k8s-mp3",
+      "tableId": 1010,
+      "vrf": "example-p-cudn",
+      "protocol": "boot",
+      "type": "unicast",
+      "metric": 0
+    },
+    {
+      "destination": "169.254.0.16/32",
+      "family": "ipv4",
+      "device": "ovn-k8s-mp3",
+      "tableId": 1010,
+      "vrf": "example-p-cudn",
+      "protocol": "boot",
+      "type": "unicast",
+      "metric": 0
+    },
+    {
+      "destination": "172.30.0.0/16",
+      "family": "ipv4",
+      "gateway": "169.254.0.4",
+      "device": "br-ex",
+      "tableId": 1010,
+      "vrf": "example-p-cudn",
+      "protocol": "boot",
+      "type": "unicast",
+      "metric": 0,
+      "source": "169.254.0.2"
+    },
+    {
+      "destination": "0.0.0.0/0",
+      "family": "ipv4",
+      "gateway": "192.0.2.1",
+      "device": "br-ex",
+      "tableId": 254,
+      "protocol": "dhcp",
+      "type": "unicast",
+      "metric": 48,
+      "source": "192.0.2.72"
+    },
+    {
+      "destination": "0.0.0.0/0",
+      "family": "ipv4",
+      "gateway": "198.51.100.1",
+      "device": "ens256",
+      "tableId": 254,
+      "protocol": "dhcp",
+      "type": "unicast",
+      "metric": 100,
+      "source": "198.51.100.90"
+    },
+    {
+      "destination": "10.128.0.0/14",
+      "family": "ipv4",
+      "gateway": "10.131.0.1",
+      "device": "ovn-k8s-mp0",
+      "tableId": 254,
+      "protocol": "boot",
+      "type": "unicast",
+      "metric": 0
+    },
+    {
+      "destination": "10.131.0.0/23",
+      "family": "ipv4",
+      "device": "ovn-k8s-mp0",
+      "tableId": 254,
+      "protocol": "kernel",
+      "type": "unicast",
+      "metric": 0,
+      "source": "10.131.0.2",
+      "scope": "link"
+    },
+    {
+      "destination": "10.254.254.0/24",
+      "family": "ipv4",
+      "gateway": "192.0.2.1",
+      "device": "br-ex",
+      "tableId": 254,
+      "protocol": "bgp",
+      "type": "unicast",
+      "metric": 20
+    },
+    {
+      "destination": "169.254.0.0/17",
+      "family": "ipv4",
+      "device": "br-ex",
+      "tableId": 254,
+      "protocol": "kernel",
+      "type": "unicast",
+      "metric": 0,
+      "source": "169.254.0.2",
+      "scope": "link"
+    },
+    {
+      "destination": "169.254.0.1/32",
+      "family": "ipv4",
+      "device": "br-ex",
+      "tableId": 254,
+      "protocol": "boot",
+      "type": "unicast",
+      "metric": 0,
+      "source": "192.0.2.72"
+    },
+    {
+      "destination": "169.254.0.3/32",
+      "family": "ipv4",
+      "gateway": "10.131.0.1",
+      "device": "ovn-k8s-mp0",
+      "tableId": 254,
+      "protocol": "boot",
+      "type": "unicast",
+      "metric": 0
+    },
+    {
+      "destination": "172.30.0.0/16",
+      "family": "ipv4",
+      "gateway": "169.254.0.4",
+      "device": "br-ex",
+      "tableId": 254,
+      "protocol": "boot",
+      "type": "unicast",
+      "metric": 0,
+      "source": "169.254.0.2"
+    },
+    {
+      "destination": "198.51.100.0/24",
+      "family": "ipv4",
+      "device": "ens256",
+      "tableId": 254,
+      "protocol": "kernel",
+      "type": "unicast",
+      "metric": 100,
+      "source": "198.51.100.90",
+      "scope": "link"
+    },
+    {
+      "destination": "192.0.2.0/24",
+      "family": "ipv4",
+      "device": "br-ex",
+      "tableId": 254,
+      "protocol": "kernel",
+      "type": "unicast",
+      "metric": 48,
+      "source": "192.0.2.72",
+      "scope": "link"
+    },
+    {
+      "destination": "fe80::/128",
+      "family": "ipv6",
+      "device": "ovn-k8s-mp5",
+      "tableId": 2109,
+      "vrf": "mp5-udn-vrf",
+      "protocol": "kernel",
+      "type": "anycast",
+      "metric": 0
+    },
+    {
+      "destination": "fe80::10/128",
+      "family": "ipv6",
+      "device": "ovn-k8s-mp5",
+      "tableId": 2109,
+      "vrf": "mp5-udn-vrf",
+      "protocol": "kernel",
+      "type": "local",
+      "metric": 0
+    },
+    {
+      "destination": "fe80::/64",
+      "family": "ipv6",
+      "device": "ovn-k8s-mp5",
+      "tableId": 2109,
+      "vrf": "mp5-udn-vrf",
+      "protocol": "kernel",
+      "type": "unicast",
+      "metric": 256
+    },
+    {
+      "destination": "ff00::/8",
+      "family": "ipv6",
+      "device": "ovn-k8s-mp5",
+      "tableId": 2109,
+      "vrf": "mp5-udn-vrf",
+      "protocol": "kernel",
+      "type": "multicast",
+      "metric": 256
+    },
+    {
+      "destination": "fe80::/128",
+      "family": "ipv6",
+      "device": "ovn-k8s-mp3",
+      "tableId": 1010,
+      "vrf": "example-p-cudn",
+      "protocol": "kernel",
+      "type": "anycast",
+      "metric": 0
+    },
+    {
+      "destination": "fe80::11/128",
+      "family": "ipv6",
+      "device": "ovn-k8s-mp3",
+      "tableId": 1010,
+      "vrf": "example-p-cudn",
+      "protocol": "kernel",
+      "type": "local",
+      "metric": 0
+    },
+    {
+      "destination": "fe80::/64",
+      "family": "ipv6",
+      "device": "ovn-k8s-mp3",
+      "tableId": 1010,
+      "vrf": "example-p-cudn",
+      "protocol": "kernel",
+      "type": "unicast",
+      "metric": 256
+    },
+    {
+      "destination": "ff00::/8",
+      "family": "ipv6",
+      "device": "ovn-k8s-mp3",
+      "tableId": 1010,
+      "vrf": "example-p-cudn",
+      "protocol": "kernel",
+      "type": "multicast",
+      "metric": 256
+    },
+    {
+      "destination": "::1/128",
+      "family": "ipv6",
+      "device": "lo",
+      "tableId": 254,
+      "protocol": "kernel",
+      "type": "unicast",
+      "metric": 256
+    },
+    {
+      "destination": "2001:db8:1::/64",
+      "family": "ipv6",
+      "gateway": "fe80::1",
+      "device": "ens256",
+      "tableId": 254,
+      "protocol": "ra",
+      "type": "unicast",
+      "metric": 100
+    },
+    {
+      "destination": "2001:db8:2:0::/64",
+      "family": "ipv6",
+      "device": "ens256",
+      "tableId": 254,
+      "protocol": "ra",
+      "type": "unicast",
+      "metric": 100
+    },
+    {
+      "destination": "fe80::/64",
+      "family": "ipv6",
+      "device": "genev_sys_6081",
+      "tableId": 254,
+      "protocol": "kernel",
+      "type": "unicast",
+      "metric": 256
+    },
+    {
+      "destination": "fe80::/64",
+      "family": "ipv6",
+      "device": "ovn-k8s-mp0",
+      "tableId": 254,
+      "protocol": "kernel",
+      "type": "unicast",
+      "metric": 256
+    },
+    {
+      "destination": "fe80::/64",
+      "family": "ipv6",
+      "device": "ens256",
+      "tableId": 254,
+      "protocol": "kernel",
+      "type": "unicast",
+      "metric": 1024
+    },
+    {
+      "destination": "fe80::/64",
+      "family": "ipv6",
+      "device": "br-ex",
+      "tableId": 254,
+      "protocol": "kernel",
+      "type": "unicast",
+      "metric": 1024
+    }
+  ]
+}

@@ -169,7 +169,7 @@ func (s *Server) nodeMayExist(ctx context.Context, nodeName string) bool {
 	}
 	nodes, err := s.nodeLister.ListNodes(ctx)
 	if err != nil {
-		s.logger.Warn("node discovery failed; not checking the OVS bonds node name", "node", nodeName, "error", err)
+		s.logger.Warn("node discovery failed; not checking the node name", "node", nodeName, "error", err)
 		return true
 	}
 	return slices.Contains(nodes, nodeName)

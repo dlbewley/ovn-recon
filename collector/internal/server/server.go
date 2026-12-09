@@ -101,6 +101,15 @@ type Server struct {
 	ovsBondFixtures  OVSBondFixtures
 	ovsBonds         ovsBondsMemo
 
+	// BGP runtime and kernel routes per node (ovn-recon-az0.4): read live
+	// per request like the bonds (node_reads.go).
+	frrBGPCollector     FRRBGPCollector
+	frrBGPFixtures      FRRBGPFixtures
+	frrBGPMemo          nodeMemo[snapshot.FRRBGPResponse]
+	hostRoutesCollector HostRoutesCollector
+	hostRoutesFixtures  HostRoutesFixtures
+	hostRoutesMemo      nodeMemo[snapshot.HostRoutesResponse]
+
 	// mcp, when set, mounts the MCP server at /mcp (ovn-recon-khy.1).
 	mcp *mcpserver.Options
 	// mcpGuard, when set, is direct-access mode's check in front of /mcp
@@ -154,6 +163,8 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle(sectionsPrefix, withGzip(http.HandlerFunc(s.handleSectionsPath)))
 	mux.Handle(lookupPrefix, withGzip(http.HandlerFunc(s.handleLookup)))
 	mux.Handle(ovsPrefix, withGzip(http.HandlerFunc(s.handleOVSBonds)))
+	mux.Handle(frrPrefix, withGzip(http.HandlerFunc(s.handleFRRBGP)))
+	mux.Handle(hostPrefix, withGzip(http.HandlerFunc(s.handleHostRoutes)))
 	if s.mcp != nil {
 		s.mountMCP(mux, mcpserver.Path, mcpserver.NewHandler(s, *s.mcp))
 	}

@@ -144,8 +144,15 @@ The physical view's one collector read (`ovn-recon-1tw.7`): with the collector g
 
 Go HTTP server at port 8090. Attempts live OVN interrogation via pod exec into `openshift-ovn-kubernetes` / `openshift-frr-k8s` namespaces. Falls back to static fixture files under `fixtures/snapshots/` on failure (adds `LIVE_PROBE_FAILED` warning in response).
 
+Two per-node runtime reads (`ovn-recon-az0.4`, `collector/internal/server/node_reads.go`) are served the way `/api/v1/ovs/bonds/<node>` is: live on every request with a 3-second memo, the node's fixture or an empty answer marked `LIVE_PROBE_FAILED` when the probe fails, the collector's own 404 (naming the route) for an unknown node, and nothing in a query string.
+
+- `GET /api/v1/frr/bgp/<node>`: what the node's FRR is doing, from `vtysh` in the `frr` container of the node's `frr-k8s` pod and nowhere else (`FRRRunnerForNode`). One exec reads `show bgp vrf all summary json` and the IPv4 and IPv6 unicast table of every VRF; a second reads `... neighbors <peer> advertised-routes json` for each Established unicast session. vtysh prints one JSON document per `-c`, read as a stream. Per VRF: peers (remote and local ASN, state, uptime, prefixes sent and received, connections dropped, what was advertised) and the BGP table. A node with no `frr-k8s` pod answers 200 with `available: false`, not a failed probe. Types `snapshot/frr_bgp_types.go`, schema `api/frr-bgp.schema.json`, fixtures `fixtures/frr-bgp/` (`FRR_BGP_DIR`).
+- `GET /api/v1/host/routes/<node>`: the kernel routing tables with each route's protocol, from `ip -j route show table all` (each family apart, plus the VRF devices for table names) in a host-networked pod on the node (`HostNetworkRunnerForNode`): the `frr` container first, else the node's `ovnkube-node` pod, never a pod with its own network namespace. It is the superset of NodeNetworkState's routes that the Routes tab lacks on a node running BGP (nmstate never lists `bgp` or `kernel` routes); `destination` and `tableId` are spelled as NodeNetworkState's so the two can be matched, and the kernel's `local` table (255) is left out. Types `snapshot/host_routes_types.go`, schema `api/host-routes.schema.json`, fixtures `fixtures/host-routes/` (`HOST_ROUTES_DIR`).
+
+The plugin's clients are `fetchFrrBgpState` and `fetchHostRoutes` in `collectorApi.ts` (types `FrrBgpResponse`, `HostRoutesResponse` in `src/types.ts`): never remembered for the tab, and a collector older than the routes rejects with `CollectorEndpointMissingError` as `fetchOvsBondState` does (all three go through `fetchNodeRuntime`). Nothing in the UI calls them yet; wiring them into the Routes tab and the VRF drawer is `ovn-recon-az0.3`. NodeNetworkState is augmented, not replaced: the collector's table is used where it answers.
+
 Canonical type contract shared across Go and TypeScript:
-- Go types: `collector/internal/snapshot/types.go`
+- Go types: `collector/internal/snapshot/types.go` (each other route's types in a sibling `*_types.go`)
 - TypeScript types: `src/types.ts` (`LogicalTopologySnapshot` and related interfaces)
 - JSON schema: `collector/api/logical-topology-snapshot.schema.json`
 

@@ -990,6 +990,142 @@ export interface OvsBondsResponse {
     bonds: OvsBondRuntime[];
 }
 
+// BGP runtime contract: the response of GET /api/v1/frr/bgp/<node> (ovn-recon-az0.4),
+// the collector's parse of vtysh run in the `frr` container of the node's frr-k8s pod:
+// `show bgp vrf all summary json`, the IPv4 and IPv6 unicast table of every VRF, and
+// the advertised routes of each Established unicast session. The FRR-K8s objects say
+// what is configured and whether a session is up; this says what was sent and learned.
+// Runtime state: the collector keeps no snapshot of it and the plugin never remembers
+// it. Mirrors collector/internal/snapshot/frr_bgp_types.go and
+// collector/api/frr-bgp.schema.json.
+
+/** One prefix sent to a peer (`... neighbors <peer> advertised-routes json`). */
+export interface BgpAdvertisedRoute {
+    prefix: string;
+    /** 0.0.0.0 for a prefix the node originates. */
+    nextHop?: string;
+    /** Empty for a prefix the node originates. */
+    asPath: string;
+    origin?: string;
+    metric?: number;
+}
+
+/** One neighbour in one address family, from the summary. */
+export interface BgpPeerRuntime {
+    /** An address, or an interface name for an unnumbered session. */
+    address: string;
+    /** `ipv4Unicast`, `ipv6Unicast`, or another family FRR prints (`l2VpnEvpn`). */
+    addressFamily: string;
+    hostname?: string;
+    remoteAs: number;
+    localAs: number;
+    /** Idle, Connect, Active, OpenSent, OpenConfirm or Established. */
+    state: string;
+    /** FRR's summary of the peer: OK, Admin, Policy, ... */
+    peerState?: string;
+    /** How long the session has been in its state. */
+    uptimeMs?: number;
+    prefixesReceived?: number;
+    prefixesSent?: number;
+    connectionsEstablished?: number;
+    /** How many times the session went down. */
+    connectionsDropped?: number;
+    /** Read for an Established IPv4 or IPv6 unicast session; empty otherwise. */
+    advertised: BgpAdvertisedRoute[];
+}
+
+/** One path to a prefix in a VRF's BGP table. */
+export interface BgpPathRuntime {
+    valid: boolean;
+    /** The path FRR selected, and so the one installed in the kernel. */
+    best: boolean;
+    /** The neighbour it was learned from; absent for an originated or imported path. */
+    peer?: string;
+    /** Empty for a locally originated path. */
+    asPath: string;
+    origin?: string;
+    nextHops: string[];
+    metric?: number;
+    localPref?: number;
+    /** The VRF the path was imported from. */
+    sourceVrf?: string;
+}
+
+export interface BgpRouteRuntime {
+    prefix: string;
+    addressFamily: 'ipv4Unicast' | 'ipv6Unicast';
+    paths: BgpPathRuntime[];
+}
+
+/** One BGP instance; `name` is the kernel VRF name, `default` for the default VRF. */
+export interface BgpVrfRuntime {
+    name: string;
+    routerId?: string;
+    localAs?: number;
+    /** By address then family; empty for a VRF that only imports routes. */
+    peers: BgpPeerRuntime[];
+    /** IPv4 then IPv6 unicast in prefix order, cut at 2000 (`BGP_ROUTES_TRUNCATED`). */
+    routes: BgpRouteRuntime[];
+    /** How many prefixes the table holds, cut or not. */
+    totalRoutes: number;
+}
+
+export interface FrrBgpResponse {
+    /** `sourceHealth` "healthy" when live, "degraded" on LIVE_PROBE_FAILED. */
+    metadata: LogicalTopologyMetadata;
+    /** LIVE_PROBE_FAILED, BGP_ADVERTISED_UNAVAILABLE, BGP_ROUTES_TRUNCATED. */
+    warnings: LogicalTopologyWarning[];
+    /** False when the node has no frr-k8s pod (a healthy answer), or after a failed probe with no fixture. */
+    available: boolean;
+    /** `default` first, then by name. */
+    vrfs: BgpVrfRuntime[];
+}
+
+// Host routes contract: the response of GET /api/v1/host/routes/<node>
+// (ovn-recon-az0.4), the collector's parse of `ip -j route show table all` run in a
+// host-networked pod on the node (the frr-k8s pod's `frr` container, else the
+// ovnkube-node pod). NodeNetworkState lists only boot, static, ra, dhcp, mrouted,
+// keepalived and babel routes; this is the kernel's table, with what BGP installed
+// (`bgp`) and connected routes (`kernel`). Runtime state, never remembered. Mirrors
+// collector/internal/snapshot/host_routes_types.go and collector/api/host-routes.schema.json.
+
+export interface HostRouteNextHop {
+    gateway?: string;
+    device?: string;
+    weight?: number;
+}
+
+export interface HostRoute {
+    /** Always a prefix: 0.0.0.0/0 or ::/0 for default, /32 or /128 for a host route. */
+    destination: string;
+    family: 'ipv4' | 'ipv6';
+    gateway?: string;
+    device?: string;
+    /** 254 is main; the same number as NodeNetworkState's `table-id`. */
+    tableId: number;
+    /** The VRF device whose table this is. */
+    vrf?: string;
+    /** kernel, boot, static, dhcp, ra, bgp, zebra, ...; a number where iproute2 has no name. */
+    protocol: string;
+    /** unicast, local, broadcast, anycast, multicast, unreachable, blackhole, prohibit or throw. */
+    type: string;
+    metric: number;
+    /** The preferred source address. */
+    source?: string;
+    scope?: string;
+    /** A multipath route only; it then has no gateway or device of its own. */
+    nextHops?: HostRouteNextHop[];
+}
+
+export interface HostRoutesResponse {
+    /** `sourceHealth` "healthy" when live, "degraded" on LIVE_PROBE_FAILED. */
+    metadata: LogicalTopologyMetadata;
+    /** LIVE_PROBE_FAILED, VRF_TABLES_UNAVAILABLE. */
+    warnings: LogicalTopologyWarning[];
+    /** Every table but the kernel's `local` table (255): IPv4 then IPv6. */
+    routes: HostRoute[];
+}
+
 /** spec.consolePlugin.integration and its resolved form in status.effective (ovn-recon-zdt.7). */
 export interface OvnReconIntegration {
     resourceTabs?: boolean;

@@ -3,6 +3,7 @@ package probe
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"slices"
@@ -76,6 +77,43 @@ func (f *KubernetesExecRunnerFactory) NodeLocalRunnerForNode(nodeName string) (R
 	return kubeRunner, nil
 }
 
+// frrContainerName is the container of a node's frr-k8s pod that runs the
+// FRR daemons and vtysh.
+const frrContainerName = "frr"
+
+// ErrNoExecTarget says the node has no running container a node-local
+// runner may use, and that every namespace was read to find that out: a
+// node without an frr-k8s pod, for one. A namespace that could not be
+// listed is an ordinary error instead, because the pod may be there.
+var ErrNoExecTarget = errors.New("no exec target on the node")
+
+// FRRRunnerForNode returns a runner that executes only in the frr
+// container of the node's own frr-k8s pod, where vtysh reaches the node's
+// FRR daemons (ovn-recon-az0.4). A node without one fails with
+// ErrNoExecTarget.
+func (f *KubernetesExecRunnerFactory) FRRRunnerForNode(nodeName string) (Runner, error) {
+	runner, err := f.NodeLocalRunnerForNode(nodeName)
+	if err != nil {
+		return nil, err
+	}
+	runner.(*KubernetesExecRunner).containerNames = []string{frrContainerName}
+	return runner, nil
+}
+
+// HostNetworkRunnerForNode returns a runner that executes only in
+// host-networked pods on the node, so a command that reads the kernel (ip
+// route) answers about the node and never about a pod's own network
+// namespace (ovn-recon-az0.4). The frr container goes first, then the
+// node's other host-networked containers (ovnkube-node's, in practice).
+func (f *KubernetesExecRunnerFactory) HostNetworkRunnerForNode(nodeName string) (Runner, error) {
+	runner, err := f.NodeLocalRunnerForNode(nodeName)
+	if err != nil {
+		return nil, err
+	}
+	runner.(*KubernetesExecRunner).hostNetworkOnly = true
+	return runner, nil
+}
+
 // ListNodes discovers probeable nodes: the nodes hosting running pods in the
 // first target namespace that has any. Namespace order encodes preference,
 // matching exec target resolution, so the OVN namespace is the authority for
@@ -130,6 +168,12 @@ type KubernetesExecRunner struct {
 	// nodeLocal drops the other nodes' pods from the exec targets
 	// (NodeLocalRunnerForNode).
 	nodeLocal bool
+	// containerNames, when set, keeps only containers so named
+	// (FRRRunnerForNode).
+	containerNames []string
+	// hostNetworkOnly keeps only pods that share the node's network
+	// namespace (HostNetworkRunnerForNode).
+	hostNetworkOnly bool
 
 	// cachedTargets memoizes exec target resolution for this runner's
 	// lifetime (one snapshot collection): the NB transact, the SB chassis
@@ -201,13 +245,16 @@ type execTarget struct {
 // sbdb), so the exec loop stops burning failed attempts on the ovnkube-node
 // pod's other containers. ovs-appctl goes to ovn-controller, which mounts
 // the host's /var/run/openvswitch and so reaches ovs-vswitchd
-// (ovn-recon-1tw.7).
+// (ovn-recon-1tw.7). The kernel route read (sh -c 'ip ...') goes to the frr
+// container first and to ovn-controller next (ovn-recon-az0.4).
 func orderTargetsForCommand(targets []execTarget, command []string) []execTarget {
 	if len(command) == 0 {
 		return targets
 	}
 	var preferred string
 	switch command[0] {
+	case "sh":
+		return frontContainers(targets, frrContainerName, "ovn-controller")
 	case "ovn-nbctl":
 		preferred = "nbdb"
 	case "ovn-sbctl":
@@ -230,16 +277,26 @@ func orderTargetsForCommand(targets []execTarget, command []string) []execTarget
 		return targets
 	}
 
-	front := make([]execTarget, 0, len(targets))
-	rest := make([]execTarget, 0, len(targets))
-	for _, target := range targets {
-		if target.containerName == preferred {
-			front = append(front, target)
-		} else {
-			rest = append(rest, target)
+	return frontContainers(targets, preferred)
+}
+
+// frontContainers moves the containers named in preferred to the front, in
+// that order, keeping every other target after them.
+func frontContainers(targets []execTarget, preferred ...string) []execTarget {
+	ordered := make([]execTarget, 0, len(targets))
+	for _, name := range preferred {
+		for _, target := range targets {
+			if target.containerName == name {
+				ordered = append(ordered, target)
+			}
 		}
 	}
-	return append(front, rest...)
+	for _, target := range targets {
+		if !slices.Contains(preferred, target.containerName) {
+			ordered = append(ordered, target)
+		}
+	}
+	return ordered
 }
 
 type podExecFunc func(context.Context, string, string, string, []string) (string, string, error)
@@ -247,6 +304,7 @@ type podExecFunc func(context.Context, string, string, string, []string) (string
 func (r *KubernetesExecRunner) resolveExecTargets(ctx context.Context) ([]execTarget, error) {
 	var preferred []execTarget
 	var fallback []execTarget
+	unread := false
 
 	for _, namespace := range r.targetNamespaces {
 		namespace = strings.TrimSpace(namespace)
@@ -259,6 +317,9 @@ func (r *KubernetesExecRunner) resolveExecTargets(ctx context.Context) ([]execTa
 		})
 		if err != nil {
 			r.logProbeNamespaceListError(namespace, err)
+			// A namespace that does not exist holds no pod; any other
+			// failure leaves the question open.
+			unread = unread || !apierrors.IsNotFound(err)
 			continue
 		}
 		if len(podList.Items) == 0 {
@@ -267,7 +328,15 @@ func (r *KubernetesExecRunner) resolveExecTargets(ctx context.Context) ([]execTa
 		}
 
 		for _, pod := range podList.Items {
+			if r.hostNetworkOnly && !pod.Spec.HostNetwork {
+				continue
+			}
 			targets := podExecTargets(namespace, &pod)
+			if len(r.containerNames) > 0 {
+				targets = slices.DeleteFunc(targets, func(target execTarget) bool {
+					return !slices.Contains(r.containerNames, target.containerName)
+				})
+			}
 			if len(targets) == 0 {
 				continue
 			}
@@ -282,11 +351,15 @@ func (r *KubernetesExecRunner) resolveExecTargets(ctx context.Context) ([]execTa
 
 	if r.nodeLocal {
 		if len(preferred) == 0 {
-			return nil, fmt.Errorf(
+			err := fmt.Errorf(
 				"no running pods on node %q in namespaces %q",
 				r.nodeName,
 				strings.Join(r.targetNamespaces, ","),
 			)
+			if unread {
+				return nil, err
+			}
+			return nil, fmt.Errorf("%w: %w", ErrNoExecTarget, err)
 		}
 		return preferred, nil
 	}
