@@ -17,7 +17,7 @@ COPY api ./api
 RUN CGO_ENABLED=0 GOOS=${TARGETOS} GOARCH=${TARGETARCH} \
     go build -trimpath -ldflags='-s -w' -o /usr/local/bin/ovn-collector ./cmd/ovn-collector
 
-FROM --platform=$TARGETPLATFORM alpine:3.24
+FROM --platform=$TARGETPLATFORM alpine:3.25
 
 WORKDIR /app
 
