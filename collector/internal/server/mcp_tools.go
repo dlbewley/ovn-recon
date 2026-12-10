@@ -43,3 +43,30 @@ func (s *Server) OVSBonds(ctx context.Context, nodeName string) (payload snapsho
 	live = s.ovsBondCollector != nil && payload.Metadata.SourceHealth != snapshot.SourceDegraded
 	return payload, live, nil
 }
+
+// FRRBGP is GET /api/v1/frr/bgp/{node}, with live as OVSBonds reports it.
+func (s *Server) FRRBGP(ctx context.Context, nodeName string) (payload snapshot.FRRBGPResponse, live bool, err error) {
+	payload, err = resolveNodeRead(ctx, s, nodeName, s.frrBGPRead())
+	if errors.Is(err, errUnknownNode) {
+		return snapshot.FRRBGPResponse{}, false, snapshot.ErrNotFound
+	}
+	if err != nil {
+		return snapshot.FRRBGPResponse{}, false, err
+	}
+	live = s.frrBGPCollector != nil && payload.Metadata.SourceHealth != snapshot.SourceDegraded
+	return payload, live, nil
+}
+
+// HostRoutes is GET /api/v1/host/routes/{node}, with live as OVSBonds
+// reports it.
+func (s *Server) HostRoutes(ctx context.Context, nodeName string) (payload snapshot.HostRoutesResponse, live bool, err error) {
+	payload, err = resolveNodeRead(ctx, s, nodeName, s.hostRoutesRead())
+	if errors.Is(err, errUnknownNode) {
+		return snapshot.HostRoutesResponse{}, false, snapshot.ErrNotFound
+	}
+	if err != nil {
+		return snapshot.HostRoutesResponse{}, false, err
+	}
+	live = s.hostRoutesCollector != nil && payload.Metadata.SourceHealth != snapshot.SourceDegraded
+	return payload, live, nil
+}

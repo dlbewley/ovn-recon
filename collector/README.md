@@ -504,6 +504,9 @@ own and trusts whatever can reach it, which in a cluster is the MCP gateway;
 | `get_service` | `service` or `vip`, `node`, `response_format`, `limit`, `offset` | A Service's load balancers merged across zones: VIPs, backends, the switches and routers that apply them, and the zones that carry them. Reads the services section |
 | `get_construct` | `node`, `kind`, `name`, `section`, `response_format`, `limit`, `offset` | One logical switch or router: ports with addresses and state, NAT grouped by intent, static routes, and a count of router policies (their rows are not collected) |
 | `get_bond_state` | `node`, `bond`, `response_format`, `limit`, `offset` | A node's OVS bond runtime state, as `GET /api/v1/ovs/bonds/{node}`. `live` is false, and `provenance` says why, when a fixture answered instead of the node |
+| `get_bgp_state` | `node`, `vrf`, `peer`, `prefix`, `response_format`, `limit`, `offset` | A node's BGP runtime, as `GET /api/v1/frr/bgp/{node}`: per VRF each peer's remote and local AS, state, uptime, prefixes sent and received, connections dropped and the prefixes advertised to it (40 a peer at most; `prefix` narrows them to one network and the summary says whether it is advertised). `detailed` adds each VRF's BGP table. `available` is false for a node with no `frr-k8s` pod, which is an answer and not an error. `live` and `provenance` as `get_bond_state` |
+| `get_host_routes` | `node`, `vrf` or `table`, `protocol`, `family`, `type`, `response_format`, `limit`, `offset` | A node's kernel routing tables, as `GET /api/v1/host/routes/{node}`: a superset of NodeNetworkState's routes, which lack `bgp` and `kernel` routes. Unicast routes only unless `type` says otherwise, 25 a page (200 at most), main table first; `tables` counts every table's routes per protocol whatever the filters. `live` and `provenance` as `get_bond_state` |
+| `match_route` | `node`, `destination` (an address or CIDR), `vrf` or `table`, `response_format` | The longest-prefix match for the destination over the same kernel routes, in the VRF's table or else main: the winning route (`outcome` `matched`, `rejected` for an unreachable, blackhole or prohibit route, or `no-route`), the table it came from, the other routes that cover it, and the best match in each other table. It does not read `ip rule` or the kernel's local table |
 | `trace_path` | `source`, `destination` (each an IP or a pod as `namespace/name`), `network`, `source_node`, `destination_node`, `response_format` | The ordered hops through the logical network (switch port, switch, router port, router with the route chosen), across node zones; the ACLs each end meets, NAT rows and load balancers on the way; and where the walk stops, with the reason. An endpoint with several owners comes back as `ambiguous` with the candidates |
 | `get_findings` | `node`, `severity`, `response_format`, `limit`, `offset` | Findings under the console's rule ids, from the three rules that read a snapshot alone (`match-ref-unresolved`, `mac-binding-orphan`, `collector-degraded`), each with a console link. Every answer names the rules that ran, the zones each skipped, and the rules it does not cover |
 
@@ -514,10 +517,15 @@ next: an unknown node lists the known ones. Each answer says what the server
 cannot see (`notCovered`; `coverage` on `get_findings`, `notModelled` on
 `trace_path`) and names the console page that shows it.
 
-Tools read stored or cached zone snapshots. The one exception is `get_bond_state`,
-which with a cluster runs the collector's own `ovs-appctl bond/show` on the node,
-after checking the node's name against the collector's node list. No tool argument
-becomes part of a command.
+Tools read stored or cached zone snapshots. The exceptions read the node at the
+moment of the call, with the collector's own fixed commands and after checking the
+node's name against the collector's node list: `get_bond_state` (`ovs-appctl
+bond/show`), `get_bgp_state` (`vtysh` in the node's `frr-k8s` pod), and
+`get_host_routes` and `match_route` (`ip -j route show table all`, shared for three
+seconds). No tool argument becomes part of a command: `vrf`, `table`, `protocol`,
+`prefix` and `destination` filter the answer. When the read fails the node's fixture
+or an empty answer stands in, with a `LIVE_PROBE_FAILED` warning, `live: false` and
+a `provenance` that says so.
 
 `trace_path` reads northbound rows only. It does not see southbound or datapath
 state, does not evaluate ACL or NAT matches, and does not see logical router

@@ -3,6 +3,7 @@ package mcpserver
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"testing"
 
 	"github.com/dlbewley/ovn-recon/collector/internal/snapshot"
@@ -34,6 +35,23 @@ func (s *fixtureSource) OVSBonds(_ context.Context, nodeName string) (snapshot.O
 	return payload, false, err
 }
 
+func (s *fixtureSource) FRRBGP(_ context.Context, nodeName string) (snapshot.FRRBGPResponse, bool, error) {
+	payload, err := snapshot.NewFRRBGPFixtures("../../fixtures/frr-bgp").GetByNode(nodeName)
+	if errors.Is(err, snapshot.ErrNotFound) {
+		// As the collector answers for a node it knows and has no fixture for.
+		return snapshot.FRRBGPResponse{Metadata: snapshot.Metadata{NodeName: nodeName, SourceHealth: snapshot.SourceHealthy}, VRFs: []snapshot.BGPVRF{}}, false, nil
+	}
+	return payload, false, err
+}
+
+func (s *fixtureSource) HostRoutes(_ context.Context, nodeName string) (snapshot.HostRoutesResponse, bool, error) {
+	payload, err := snapshot.NewHostRoutesFixtures("../../fixtures/host-routes").GetByNode(nodeName)
+	if errors.Is(err, snapshot.ErrNotFound) {
+		return snapshot.HostRoutesResponse{Metadata: snapshot.Metadata{NodeName: nodeName, SourceHealth: snapshot.SourceHealthy}, Routes: []snapshot.HostRoute{}}, false, nil
+	}
+	return payload, false, err
+}
+
 // memorySource is a Source over snapshots built in a test, for the states
 // the fixture corpus does not hold (a pod on two networks, a remote port,
 // an address reused across networks, a VIP without backends, a live or
@@ -44,6 +62,12 @@ type memorySource struct {
 	bondsLive bool
 	bondsErr  error
 	bondReads []string
+
+	bgp        snapshot.FRRBGPResponse
+	routes     snapshot.HostRoutesResponse
+	notLive    bool
+	runtimeErr error
+	nodeReads  []string
 }
 
 func (s *memorySource) Nodes(context.Context) ([]string, error) {
@@ -86,6 +110,26 @@ func (s *memorySource) OVSBonds(_ context.Context, nodeName string) (snapshot.OV
 	payload := s.bonds
 	payload.Metadata.NodeName = nodeName
 	return payload, s.bondsLive, nil
+}
+
+func (s *memorySource) FRRBGP(_ context.Context, nodeName string) (snapshot.FRRBGPResponse, bool, error) {
+	s.nodeReads = append(s.nodeReads, nodeName)
+	if s.runtimeErr != nil {
+		return snapshot.FRRBGPResponse{}, false, s.runtimeErr
+	}
+	payload := s.bgp
+	payload.Metadata.NodeName = nodeName
+	return payload, !s.notLive, nil
+}
+
+func (s *memorySource) HostRoutes(_ context.Context, nodeName string) (snapshot.HostRoutesResponse, bool, error) {
+	s.nodeReads = append(s.nodeReads, nodeName)
+	if s.runtimeErr != nil {
+		return snapshot.HostRoutesResponse{}, false, s.runtimeErr
+	}
+	payload := s.routes
+	payload.Metadata.NodeName = nodeName
+	return payload, !s.notLive, nil
 }
 
 // zoneOf builds a healthy zone snapshot around a database.

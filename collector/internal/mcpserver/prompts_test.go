@@ -18,7 +18,7 @@ var promptArgumentsFor = map[string]map[string]string{
 }
 
 // deferredTools wait on ovn-recon-khy.10. No prompt may send a model to one.
-var deferredTools = []string{"get_node_summary", "get_network", "get_network_config", "match_route"}
+var deferredTools = []string{"get_node_summary", "get_network", "get_network_config"}
 
 // backticked is how a prompt writes a tool name, and nothing else.
 var backticked = regexp.MustCompile("`([^`]+)`")
@@ -105,6 +105,7 @@ func TestPromptsRenderWithTheirArguments(t *testing.T) {
 		"northbound", "datapath", "physical",
 		"do not pick one", "ask which they mean",
 		"source_node", "destination_node",
+		"is not Established advertises nothing", "the kernel route the reply would take", "When live is false",
 		"https://console.example.com/ovn-recon/findings",
 		"https://console.example.com/ovn-recon/search",
 	)

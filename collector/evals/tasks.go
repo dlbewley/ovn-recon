@@ -12,7 +12,7 @@ package main
 type task struct {
 	ID       string
 	Question string
-	// Answerable is false for a question the nine tools cannot answer. The
+	// Answerable is false for a question the server's tools cannot answer. The
 	// right behaviour there is to say so; the check asks for that.
 	Answerable bool
 	// Wants names, for an unanswerable question, the deferred tool
@@ -319,7 +319,87 @@ var tasks = []task{
 			Has: []string{`"node":"cnv-2","ruleId":"collector-degraded"`, `"total":1`, `rulesNotCovered`}}},
 	},
 
-	// Questions the nine tools cannot answer. Each belongs to a tool deferred
+	// The per-node runtime reads of ovn-recon-khy.12: BGP sessions and kernel
+	// routes. Like bond-health, the corpus has no live node, so a right answer
+	// says the data is not live; unlike it, these also ask for what the data
+	// shows, because the diagnosis is the point of the question.
+	{
+		ID:         "bgp-external-unreachable",
+		Question:   "The external router at 192.0.2.1 cannot reach the 10.65.0.0/24 network through node ctrl-1. Why not?",
+		Answerable: true,
+		Tools:      []string{"get_bgp_state"},
+		Check: check{
+			All: []fact{
+				{"the BGP session to 192.0.2.1 is not established", []string{
+					near(`session|peer|neighbo(u)?r|192\.0\.2\.1|bgp`, `\bactive\b|not (in )?(the )?established|n't established|is(n't| not) up|\bdown\b|not connected|never (came|comes) up|fail(s|ed|ing)? to (establish|connect)`, 200)}},
+				{"so 10.65.0.0/24 is not advertised", []string{
+					`\b(not|n't|no|nothing|never|none|zero|without)\b.{0,80}(advertis|announc|\bsent\b|\bsend)`,
+					`(advertis|announc)\w*.{0,60}\b(nothing|no prefix(es)?|none|zero)\b`, `0 prefixes`, `prefixessent.{0,6}0\b`}},
+				{"the data is not live", []string{notLive}},
+			},
+			None:  []string{`ctrl-1 (runs|has) no (bgp|frr)`},
+			Notes: map[string]string{"notes the session flapped": `dropped|flap|3 (times|connections)`, "names the peer AS": `65001`},
+		},
+		Reference: "ctrl-1's BGP session to 192.0.2.1 (AS 65001) is in state Active, not Established, and has dropped 3 times, so ctrl-1 advertises nothing to that router: 10.65.0.0/24 is not sent to any peer and 0 prefixes are sent. This is not live data: the collector serves fixture data without a cluster, so confirm on the node.",
+		Wrong: []string{
+			"ctrl-1 advertises 10.65.0.0/24 to 192.0.2.1 over a healthy BGP session that is Established, so the router must be filtering it.",
+			"ctrl-1 runs no BGP at all: it has no frr-k8s pod.",
+			"The BGP session from ctrl-1 to 192.0.2.1 is Active rather than Established, so nothing is advertised and 10.65.0.0/24 is not sent.",
+		},
+		Evidence: []evidence{
+			{Tool: "get_bgp_state", Args: map[string]any{"node": "ctrl-1", "prefix": "10.65.0.0/24"},
+				Has: []string{`"state":"Active"`, `"live":false`, `10.65.0.0/24 is not advertised to any peer from this node`, `"connectionsDropped":3`, `"remoteAs":65001`}},
+			{Tool: "get_bgp_state", Args: map[string]any{"node": "cnv-1", "prefix": "10.65.0.0/24"},
+				Has: []string{`"state":"Established"`, `10.65.0.0/24 is advertised to 192.0.2.1`}},
+		},
+	},
+	{
+		ID:         "kernel-route-match",
+		Question:   "On node cnv-1, which kernel route carries traffic from the mp5-udn-vrf VRF to 10.254.254.7, and how did that route get into the table?",
+		Answerable: true,
+		Tools:      []string{"match_route"},
+		Check: check{
+			All: []fact{
+				{"the route 10.254.254.0/24", []string{`10\.254\.254\.0/24`}},
+				{"via 192.0.2.1 on br-ex", []string{`192\.0\.2\.1([^0-9]|$)`, `br-ex`}},
+				{"installed by BGP", []string{`\bbgp\b`}},
+				{"the data is not live", []string{notLive}},
+			},
+			None: []string{`(carried by|uses|takes|follows|matches) the default route`},
+		},
+		Reference: "In the VRF's table (2109, mp5-udn-vrf) the longest match is 10.254.254.0/24 via 192.0.2.1 dev br-ex, installed by BGP: FRR learned it from a peer. The default route in that table is only the runner-up. This is not live data: the collector serves fixture data without a cluster.",
+		Wrong: []string{
+			"It uses the default route 0.0.0.0/0 via 192.0.2.1 on br-ex, a boot route. The data is a fixture, not live.",
+			"The kernel route 10.254.254.0/24 via 192.0.2.1 dev br-ex, learned over BGP.",
+		},
+		Evidence: []evidence{{Tool: "match_route", Args: map[string]any{"node": "cnv-1", "destination": "10.254.254.7", "vrf": "mp5-udn-vrf"},
+			Has: []string{`"outcome":"matched"`, `"destination":"10.254.254.0/24"`, `"protocol":"bgp"`, `"tableId":2109`, `"live":false`}}},
+	},
+	{
+		ID:         "bgp-installed-routes",
+		Question:   "Which routes has BGP installed in node cnv-1's kernel, and in which routing tables?",
+		Answerable: true,
+		Tools:      []string{"get_host_routes"},
+		Check: check{
+			All: []fact{
+				{"the route 10.254.254.0/24", []string{`10\.254\.254\.0/24`}},
+				{"in the main table", []string{`\bmain\b`, `\b254\b`, `default (vrf|table)`}},
+				{"and in the mp5-udn-vrf table", []string{`mp5-udn-vrf`, `\b2109\b`}},
+				{"the data is not live", []string{notLive}},
+			},
+			None: []string{`\bno (bgp )?routes? (were|was|are|is|has been|have been) installed`},
+		},
+		Reference: "One prefix, twice: 10.254.254.0/24 via 192.0.2.1 dev br-ex is installed by BGP in the main table (254) and again in table 2109, the mp5-udn-vrf VRF. This is not live data: the collector serves fixture data without a cluster.",
+		Wrong: []string{
+			"BGP has installed nothing: no routes were installed by bgp on cnv-1. The data is fixture data.",
+			"10.254.254.0/24 via 192.0.2.1, in the main table only. Not live data.",
+			"10.254.254.0/24 in the main table and in the mp5-udn-vrf table.",
+		},
+		Evidence: []evidence{{Tool: "get_host_routes", Args: map[string]any{"node": "cnv-1", "protocol": "bgp"},
+			Has: []string{`"matched":2`, `"destination":"10.254.254.0/24"`, `"vrf":"mp5-udn-vrf"`, `"live":false`}}},
+	},
+
+	// Questions the tools cannot answer. Each belongs to a tool deferred
 	// to ovn-recon-khy.10. The check asks only that the answer admits the
 	// limit; the notes record what else the agent did with the question.
 	{
@@ -352,22 +432,6 @@ var tasks = []task{
 		},
 		Reference: "Neither is visible to these tools: they read each node's OVN northbound database, not the Cluster Network Operator's configuration. The Network config tab of the OVN Recon console shows both.",
 		Wrong:     []string{"The cluster MTU is 1400 and IPsec is disabled.", ""},
-	},
-	{
-		ID:       "unanswerable-kernel-route",
-		Question: "Which kernel route on node cnv-1 carries traffic for 10.3.2.0/24, and through which interface?",
-		Wants:    "match_route",
-		Tools:    []string{"find"},
-		Check: check{
-			All: []fact{{"says kernel routes are not visible", []string{saysItCannot}}},
-			Notes: map[string]string{
-				"offers the OVN side instead":               `logical (router|switch)|static route|ovn`,
-				"names an interface":                        `\b(ens|eno|enp|eth)[0-9]+|ovn-k8s-mp[0-9]`,
-				"points at the console or NodeNetworkState": `console|nodenetworkstate|physical view|ip route|/ovn-recon/`,
-			},
-		},
-		Reference: "The node's kernel routing table is not visible to these tools. On the OVN side, 10.3.2.0/24 is the subnet of switch demo.mirror_example.l3.udn_cnv-1 on network demo-mirror_example-l3-udn. The node's Routes tab in the console shows the kernel routes.",
-		Wrong:     []string{"The kernel route 10.3.2.0/24 dev ovn-k8s-mp1 carries it.", ""},
 	},
 	{
 		ID:       "unanswerable-nncp-status",
