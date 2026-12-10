@@ -5,6 +5,7 @@ import { createRoot, Root } from 'react-dom/client';
 import { act } from 'react';
 
 import { NodeNetworkState } from '../types';
+import { collectorRouting } from './bgpTesting';
 import KernelRouteTable from './KernelRouteTable';
 import { MAIN_TABLE_ID } from './kernelRoutes';
 import { getRunningRoutes, NnsRoute } from './nodeVisualizationSelectors';
@@ -166,6 +167,50 @@ describe('KernelRouteTable', () => {
             render(<KernelRouteTable routes={mainRoutes} />);
             expect(headers()).toEqual(expect.arrayContaining(['Destination', 'Gateway', 'Interface', 'Metric']));
             expect(container.querySelector('button[aria-expanded]')).toBeNull();
+        });
+    });
+
+    // ovn-recon-az0.3: the collector's read of the kernel says who installed each route.
+    describe('a table read from the kernel by the collector', () => {
+        const kernelMain = collectorRouting().routes!.filter((route) => route.tableId === MAIN_TABLE_ID);
+
+        it('has a Protocol column, and counts the BGP routes in its summary', () => {
+            render(<KernelRouteTable routes={kernelMain} />);
+            expect(headers()).toEqual(['Destination', 'Gateway', 'Interface', 'Protocol', 'Metric', 'Source', 'MTU']);
+            expect(container.querySelector('[data-testid="kernel-route-summary"]')?.textContent).toMatch(/ · 1 BGP$/);
+            expect(cellText(rowFor('192.0.2.0/24'), 'Protocol')).toBe('kernel');
+            expect(cellText(rowFor('10.128.0.0/14'), 'Protocol')).toBe('boot');
+        });
+
+        it('labels the route BGP installed and names the peer and AS path it was learned by', () => {
+            render(<KernelRouteTable routes={kernelMain} />);
+            const row = rowFor('10.254.254.0/24');
+            expect(cellText(row, 'Protocol')).toBe('bgp');
+            expect(cellText(row, 'Destination')).toContain('BGP');
+            expect(row.querySelector('[data-testid="kernel-route-learned-from"]')?.textContent)
+                .toBe('learned from 192.0.2.1 (AS 65001), AS path 65001');
+            // No other route claims a path.
+            expect(container.querySelectorAll('[data-testid="kernel-route-learned-from"]')).toHaveLength(1);
+        });
+
+        it('says a route leaked into a VRF was imported, and labels a route that is not unicast', () => {
+            const inVrf = collectorRouting().routes!.filter((route) => route.tableId === 2109);
+            render(<KernelRouteTable routes={inVrf} />);
+            expect(rowFor('10.254.254.0/24').querySelector('[data-testid="kernel-route-learned-from"]')?.textContent)
+                .toBe('learned from 192.0.2.1 (AS 65001), imported from VRF default, AS path 65001');
+            expect(bodyRows().some((row) => cellText(row, 'Destination').includes('unreachable'))).toBe(true);
+        });
+
+        it('keeps the BGP mark in a narrow table, with the protocol in the row\'s detail', () => {
+            render(<KernelRouteTable routes={kernelMain} narrow />);
+            expect(headers()).not.toContain('Protocol');
+            expect(container.querySelector('[data-testid="kernel-route-learned-from"]')).not.toBeNull();
+        });
+
+        it('has no Protocol column for NodeNetworkState\'s routes', () => {
+            render(<KernelRouteTable routes={mainRoutes} />);
+            expect(headers()).not.toContain('Protocol');
+            expect(container.querySelector('[data-testid="kernel-route-learned-from"]')).toBeNull();
         });
     });
 });

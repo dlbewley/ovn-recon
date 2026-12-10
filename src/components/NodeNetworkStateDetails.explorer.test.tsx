@@ -6,7 +6,9 @@ import { act } from 'react';
 
 import { nodePhysicalPath, nodeRoutesPath } from '../routes';
 import { NodeNetworkState } from '../types';
+import { collectorRouting } from './bgpTesting';
 import { NodeNetworkStateBody, NodeRoutesBody } from './NodeNetworkStateDetails';
+import type { NodeRoutingRuntime } from './nodeRouting';
 import { LocationRecord, TestRouter } from './testRouter';
 
 const loadNns = (name: string): NodeNetworkState =>
@@ -32,6 +34,14 @@ jest.mock('./useOvnCollectorFeatureGate', () => ({
     useOvnCollectorFeatureGate: () => ({ enabled: true }),
 }));
 
+// What the collector read for the node (ovn-recon-az0.3); undefined is "no answer",
+// which leaves the Routes tab on NodeNetworkState.
+let mockRouting: NodeRoutingRuntime | undefined;
+const mockUseNodeRouting = jest.fn<NodeRoutingRuntime | undefined, unknown[]>(() => mockRouting);
+jest.mock('./useNodeRouting', () => ({
+    useNodeRouting: (...args: unknown[]) => mockUseNodeRouting(...args),
+}));
+
 /**
  * The physical body in the explorer's node scope, and the Routes body that took
  * its main routing table (ovn-recon-gbr.5).
@@ -49,6 +59,8 @@ describe('node physical views in the explorer', () => {
         locations = [];
         mockWatched.length = 0;
         mockNns = loadNns('primary-cudn-vrf');
+        mockRouting = undefined;
+        mockUseNodeRouting.mockClear();
     });
 
     afterEach(() => {
@@ -101,6 +113,48 @@ describe('node physical views in the explorer', () => {
             expect(container.querySelector('[data-testid="routes-not-listed-note"]')?.textContent).toBe(
                 'Routes installed by a routing daemon (BGP, for one) and the connected routes the kernel adds for each '
                 + 'interface address are not listed: nmstate does not report them.');
+        });
+
+        // ovn-recon-az0.3: NodeNetworkState is augmented, not replaced.
+        describe('with the collector\'s kernel table', () => {
+            const cell = (row: Element, column: string) => (row.querySelector(`td[data-label="${column}"]`)?.textContent ?? '').trim();
+            const rows = () => Array.from(container.querySelectorAll('[data-testid="node-routes-body"] tbody tr'));
+
+            it('asks for the node\'s routing with the collector gate on, handing over NodeNetworkState\'s routes', () => {
+                render(nodeRoutesPath('worker-1'), <NodeRoutesBody name="worker-1" />);
+                const [node, enabled, nnsRoutes] = mockUseNodeRouting.mock.calls[mockUseNodeRouting.mock.calls.length - 1];
+                expect(node).toBe('worker-1');
+                expect(enabled).toBe(true);
+                expect((nnsRoutes as unknown[]).length).toBeGreaterThan(0);
+            });
+
+            it('draws the kernel\'s main table: the BGP route, its peer, a Protocol column, and no nmstate note', () => {
+                mockNns = loadNns('bgp-two-primary-vrfs');
+                mockRouting = collectorRouting();
+                const widths = jest.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(1200);
+                render(nodeRoutesPath('worker-1'), <NodeRoutesBody name="worker-1" />);
+                widths.mockRestore();
+                const bgp = rows().find((row) => cell(row, 'Destination').startsWith('10.254.254.0/24'));
+                expect(bgp).toBeDefined();
+                expect(cell(bgp!, 'Protocol')).toBe('bgp');
+                expect(bgp!.querySelector('[data-testid="kernel-route-learned-from"]')?.textContent)
+                    .toBe('learned from 192.0.2.1 (AS 65001), AS path 65001');
+                // The main table only: the VRF's copy of the route stays in the VRF's drawer.
+                expect(rows().filter((row) => cell(row, 'Destination').startsWith('10.254.254.0/24'))).toHaveLength(1);
+                expect(container.querySelector('[data-testid="routes-not-listed-note"]')).toBeNull();
+                expect(container.querySelector('[data-testid="routes-from-kernel-note"]')?.textContent)
+                    .toContain('Read from the node\'s kernel by the collector');
+            });
+
+            it('keeps NodeNetworkState\'s table and says why when the collector could not be read', () => {
+                mockRouting = { routesProblem: 'Collector does not report kernel routes: it is older than this plugin' };
+                render(nodeRoutesPath('worker-1'), <NodeRoutesBody name="worker-1" />);
+                expect(container.querySelector('[data-testid="routes-from-kernel-note"]')).toBeNull();
+                expect(container.querySelector('[data-testid="routes-not-listed-note"]')?.textContent).toContain(
+                    'nmstate does not report them. The collector\'s kernel table would list them: '
+                    + 'Collector does not report kernel routes: it is older than this plugin.');
+                expect(rows().length).toBeGreaterThan(0);
+            });
         });
 
         it('opens the Physical tab with a drawn interface selected', () => {

@@ -13,11 +13,13 @@ import AddressOwners from './AddressOwners';
 import { InfoPopover } from './drawerKit';
 import { comparePrefixes } from './ipPrefix';
 import {
+    BGP_PROTOCOL,
     buildKernelRouteTables,
     KernelNextHop,
     KernelRouteRow,
     kernelRouteSummary,
     kernelTableLabel,
+    learnedFromText,
     routeTablesVia,
 } from './kernelRoutes';
 import type { NnsRoute } from './nodeVisualizationSelectors';
@@ -97,11 +99,40 @@ const Destination: React.FC<{ row: KernelRouteRow; ownersOf?: GatewayOwners }> =
                 </div>
             </>
         )}
+        {row.routeType && (
+            <>
+                {' '}
+                <Label isCompact color="orange">{row.routeType}</Label>
+            </>
+        )}
+        {row.protocol === BGP_PROTOCOL && (
+            <>
+                {' '}
+                <Label isCompact color="purple">BGP</Label>
+                <LearnedFrom row={row} />
+            </>
+        )}
         {ownersOf && isHostRoute(row) && (
             <AddressOwners address={row.destination} owners={ownersOf(row.destination)} />
         )}
     </>
 );
+
+/**
+ * Under a route BGP installed (ovn-recon-az0.3): the neighbour FRR learned it from
+ * and the AS path, from FRR's own table. Nothing when that table did not name the
+ * prefix; the BGP label alone then says who installed the route.
+ */
+const LearnedFrom: React.FC<{ row: KernelRouteRow }> = ({ row }) => {
+    if (!row.learnedFrom) return null;
+    const from = learnedFromText(row.learnedFrom);
+    return (
+        <div style={SUBTLE} data-testid="kernel-route-learned-from">
+            {from ? `learned from ${from}` : 'learned by BGP'}
+            {row.learnedFrom.asPath ? `, AS path ${row.learnedFrom.asPath}` : ''}
+        </div>
+    );
+};
 
 /** A route's preferred source addresses, each with its owner when there is one. */
 const Sources: React.FC<{ row: KernelRouteRow; ownersOf?: GatewayOwners }> = ({ row, ownersOf }) => (
@@ -141,6 +172,12 @@ export interface KernelRouteTableProps {
  * expanded row; undefined when the row has none of them. */
 const RouteDetail: React.FC<{ row: KernelRouteRow; ownersOf?: GatewayOwners }> = ({ row, ownersOf }) => (
     <DescriptionList isHorizontal isCompact horizontalTermWidthModifier={{ default: '6rem' }} data-testid="kernel-route-detail">
+        {row.protocol && (
+            <DescriptionListGroup>
+                <DescriptionListTerm>Protocol</DescriptionListTerm>
+                <DescriptionListDescription>{row.protocol}</DescriptionListDescription>
+            </DescriptionListGroup>
+        )}
         {row.metric !== undefined && (
             <DescriptionListGroup>
                 <DescriptionListTerm>Metric</DescriptionListTerm>
@@ -184,12 +221,14 @@ const NARROW_TABLE_STYLE = {
 } as React.CSSProperties;
 
 const hasRouteDetail = (row: KernelRouteRow): boolean =>
-    row.metric !== undefined || row.sources.length > 0 || row.mtus.length > 0;
+    Boolean(row.protocol) || row.metric !== undefined || row.sources.length > 0 || row.mtus.length > 0;
 
 /**
- * Kernel routes from NodeNetworkState as tables (ovn-recon-dp7.2): one per
- * kernel table, each summarised with its id, default routes pinned first,
- * then longest prefix first. Columns without a value in any row are left out.
+ * Kernel routes as tables (ovn-recon-dp7.2): one per kernel table, each
+ * summarised with its id, default routes pinned first, then longest prefix
+ * first. Columns without a value in any row are left out. The routes are
+ * NodeNetworkState's, or the collector's read of the kernel (ovn-recon-az0.3),
+ * which adds a Protocol column and marks what BGP installed.
  */
 export const KernelRouteTable: React.FC<KernelRouteTableProps> = ({
     routes,
@@ -233,6 +272,15 @@ export const KernelRouteTable: React.FC<KernelRouteTableProps> = ({
             cell: (row) => perHop(row, (hop) => <InterfaceName name={hop.interface} select={selectInterface} />),
             sortValue: (row) => row.nextHops[0]?.interface ?? '',
             headerModifier: narrowHeader,
+        });
+    }
+    // Only a table read from the kernel by the collector knows who installed a route.
+    if (!narrow && rows.some((row) => row.protocol)) {
+        columns.push({
+            key: 'protocol',
+            title: 'Protocol',
+            cell: (row) => row.protocol ?? DASH,
+            sortValue: (row) => row.protocol ?? '',
         });
     }
     if (!narrow && rows.some((row) => row.metric !== undefined)) {

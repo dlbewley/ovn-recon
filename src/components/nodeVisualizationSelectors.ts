@@ -822,6 +822,26 @@ export interface NnsRoute {
     mtu?: number;
     /** Multipath next-hop weight, when reported. */
     weight?: number;
+    /**
+     * Who installed the route (kernel, boot, static, dhcp, ra, bgp, ...). Set only on a
+     * route read from the kernel by the collector (nodeRouting.ts, ovn-recon-az0.3):
+     * NodeNetworkState carries no protocol.
+     */
+    protocol?: string;
+    /** unreachable, blackhole, prohibit or throw; absent for an ordinary (unicast) route. */
+    routeType?: string;
+    /** For a route BGP installed: where FRR learned it. */
+    learnedFrom?: RouteLearnedFrom;
+}
+
+/** The BGP path behind a kernel route (ovn-recon-az0.3), from FRR's table for the route's VRF. */
+export interface RouteLearnedFrom {
+    /** The neighbour the best path came from; absent for a path imported from another VRF with no peer found. */
+    peer?: string;
+    remoteAs?: number;
+    asPath: string;
+    /** The VRF the path was imported from, when it was. */
+    sourceVrf?: string;
 }
 
 const toNumberValue = (value: unknown): number | undefined => {
@@ -889,12 +909,14 @@ export const getRunningRoutes = (nns: NodeNetworkState): NnsRoute[] => {
 /** Kernel routes in a VRF's own route table, or leaving through one of its ports. */
 export const getVrfRoutesForInterface = (
     vrfInterface: Interface,
-    nns: NodeNetworkState
+    nns: NodeNetworkState,
+    /** The routes to read instead of NodeNetworkState's: the collector's kernel table (ovn-recon-az0.3). */
+    routes: NnsRoute[] = getRunningRoutes(nns)
 ): NnsRoute[] => {
     const vrfTableId = toNumberValue(vrfInterface.vrf?.['route-table-id']);
     const vrfPorts = vrfPortNames(vrfInterface);
 
-    return getRunningRoutes(nns).filter((route) => {
+    return routes.filter((route) => {
         const byTable = vrfTableId !== undefined && route.tableId === vrfTableId;
         const byPort = route.nextHopInterface ? vrfPorts.has(route.nextHopInterface) : false;
         return byTable || byPort;

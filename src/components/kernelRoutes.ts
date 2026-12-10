@@ -1,5 +1,5 @@
 import { comparePrefixes, isDefaultPrefix, networkCidr, parsePrefix } from './ipPrefix';
-import type { NnsRoute } from './nodeVisualizationSelectors';
+import type { NnsRoute, RouteLearnedFrom } from './nodeVisualizationSelectors';
 
 /**
  * Kernel routes from NodeNetworkState, shaped for a table (ovn-recon-dp7.2).
@@ -15,12 +15,32 @@ import type { NnsRoute } from './nodeVisualizationSelectors';
  * ra, dhcp, mrouted, keepalived, babel), so neither a routing daemon's routes (bgp,
  * zebra, ospf) nor the connected routes the kernel adds per interface address
  * (proto kernel) are in it; see docs/tasks/FRR_K8S_READ_MODEL.md. The Routes tab and
- * the VRF drawer say so always. ovn-recon-az0.3 fills the gap from the collector's
- * read of the kernel table (ovn-recon-az0.4).
+ * the VRF drawer say so wherever NodeNetworkState is the table drawn; where the
+ * collector's read of the kernel table is (ovn-recon-az0.3), ROUTES_FROM_KERNEL_NOTE
+ * stands in its place.
  */
 export const ROUTES_NOT_LISTED_NOTE =
     'Routes installed by a routing daemon (BGP, for one) and the connected routes the kernel adds for each '
     + 'interface address are not listed: nmstate does not report them.';
+
+/**
+ * What a table read from the node's kernel by the collector holds instead
+ * (ovn-recon-az0.3): every route with the protocol that installed it. Shown in place
+ * of ROUTES_NOT_LISTED_NOTE wherever that table is the one drawn.
+ */
+export const ROUTES_FROM_KERNEL_NOTE =
+    'Read from the node\'s kernel by the collector, so routes a routing daemon installed (BGP) and connected '
+    + 'routes are listed, each with the protocol that installed it.';
+
+/** iproute2's name for routes a BGP daemon installed. */
+export const BGP_PROTOCOL = 'bgp';
+
+/** "192.0.2.1 (AS 65001)", "VRF default", or both; empty when FRR's table named neither. */
+export const learnedFromText = (learned: RouteLearnedFrom): string => {
+    const peer = learned.peer ? `${learned.peer}${learned.remoteAs ? ` (AS ${learned.remoteAs})` : ''}` : '';
+    const via = learned.sourceVrf ? `imported from VRF ${learned.sourceVrf}` : '';
+    return [peer, via].filter(Boolean).join(', ');
+};
 
 /** The kernel's main table. */
 export const MAIN_TABLE_ID = 254;
@@ -51,6 +71,15 @@ export interface KernelRouteRow {
     sources: string[];
     /** Distinct MTUs across the row's entries. */
     mtus: number[];
+    /**
+     * Who installed the route; set only on rows from the collector's kernel table
+     * (ovn-recon-az0.3). NodeNetworkState reports no protocol.
+     */
+    protocol?: string;
+    /** unreachable, blackhole, prohibit or throw; absent for an ordinary route. */
+    routeType?: string;
+    /** For a route BGP installed: the path FRR learned it by. */
+    learnedFrom?: RouteLearnedFrom;
 }
 
 /** The routes of one kernel table, in reading order. */
@@ -99,6 +128,9 @@ export const groupEcmpRoutes = (routes: NnsRoute[]): KernelRouteRow[] => {
                 nextHops: [],
                 sources: [],
                 mtus: [],
+                ...(route.protocol ? { protocol: route.protocol } : {}),
+                ...(route.routeType ? { routeType: route.routeType } : {}),
+                ...(route.learnedFrom ? { learnedFrom: route.learnedFrom } : {}),
                 entries: [],
             };
             rows.set(key, row);
@@ -217,12 +249,14 @@ export const kernelTableLabel = (group: Pick<KernelRouteTableGroup, 'tableId' | 
     return group.vrfName ? `${base} · VRF ${group.vrfName}` : base;
 };
 
-/** "6 routes · 2 default · 1 ECMP". */
+/** "6 routes · 2 default · 1 ECMP · 1 BGP". */
 export const kernelRouteSummary = (rows: KernelRouteRow[]): string => {
     const defaults = rows.filter((row) => row.isDefault).length;
     const ecmp = rows.filter((row) => row.nextHops.length > 1).length;
+    const bgp = rows.filter((row) => row.protocol === BGP_PROTOCOL).length;
     const parts = [`${rows.length} route${rows.length === 1 ? '' : 's'}`];
     if (defaults > 0) parts.push(`${defaults} default`);
     if (ecmp > 0) parts.push(`${ecmp} ECMP`);
+    if (bgp > 0) parts.push(`${bgp} BGP`);
     return parts.join(' · ');
 };

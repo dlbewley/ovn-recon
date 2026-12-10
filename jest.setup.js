@@ -54,6 +54,14 @@ jest.mock('./src/components/useBgpSources', () => ({
     useBgpSources: () => jest.requireActual('./src/components/bgpModel').NO_BGP_SOURCES,
 }));
 
+// The collector's kernel routes and BGP runtime (ovn-recon-az0.3) are fetched by the
+// physical view and the Routes tab whenever the collector gate is on. Suites get "no
+// answer yet", which leaves every view on NodeNetworkState as before; one that wants
+// the collector's table mocks this module, and the hook's own suite unmocks it.
+jest.mock('./src/components/useNodeRouting', () => ({
+    useNodeRouting: () => undefined,
+}));
+
 // Which tree groups are open is kept in sessionStorage per browser tab; start every
 // test from an empty store so one test's open groups never reach the next.
 beforeEach(() => {

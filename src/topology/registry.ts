@@ -29,7 +29,7 @@ import {
     getPoliciesClaimingBridgeMapping,
     getPoliciesClaimingInterface,
     getRouteAdvertisementsMatchingCudn,
-    getRoutesViaInterface,
+    NnsRoute,
     getRunningRoutes,
     getVrfConnectionInfo,
     getVrfRoutesForInterface,
@@ -61,7 +61,7 @@ import {
     MASQUERADE_SUBNET_HELP,
     vrfManagementPortRoutes,
 } from '../components/masqueradeHost';
-import { ROUTES_NOT_LISTED_NOTE } from '../components/kernelRoutes';
+import { ROUTES_FROM_KERNEL_NOTE, ROUTES_NOT_LISTED_NOTE } from '../components/kernelRoutes';
 import { vrfBgpInContext } from './bgp';
 import { vrfBgpFacts } from './bgpFacts';
 import { GraphContext } from './context';
@@ -399,14 +399,23 @@ const udnRef = (namespace: string, name: string): ResourceRef => ({
  * narrowed to this device afterwards, so an ECMP route shows all its next hops
  * and a default route's preferred mark reflects the whole table.
  */
+/**
+ * The node's routes as the drawers draw them (ovn-recon-az0.3): the collector's read
+ * of the kernel where the context holds a live one, else NodeNetworkState's.
+ */
+const routesInContext = (ctx: GraphContext): NnsRoute[] => ctx.nodeRouting?.routes ?? getRunningRoutes(ctx.nns);
+
 const routesViaFacts = (raw: Interface | undefined, ctx: GraphContext): Fact[] => {
     const name = raw?.name || '';
-    if (getRoutesViaInterface(name, ctx.nns).length === 0) return [];
+    const routes = routesInContext(ctx);
+    if (!routes.some((route) => route.nextHopInterface === name)) return [];
     return [{
         label: 'Routes via this interface',
-        value: { table: 'kernel-routes', routes: getRunningRoutes(ctx.nns), viaInterface: name },
+        value: { table: 'kernel-routes', routes, viaInterface: name },
         provenance: 'observed',
-        hint: `NNS routes.running entries whose next-hop-interface is ${name}, from every route table.`
+        hint: ctx.nodeRouting?.routes
+            ? `Kernel routes whose next hop leaves through ${name}, from every route table. ${ROUTES_FROM_KERNEL_NOTE}`
+            : `NNS routes.running entries whose next-hop-interface is ${name}, from every route table.`
     }];
 };
 
@@ -1542,6 +1551,10 @@ export const nodeKindRegistry: Record<NodeKind, NodeKindDefinition> = {
             // Route association is priced for one node: it walks the whole NNS route
             // table, so it runs here, for the drawer, never during graph render.
             const vrfRoutes = getVrfRoutesForInterface(raw, ctx.nns);
+            // The table drawn is the collector's read of the kernel where it is live
+            // (ovn-recon-az0.3); the network match below keeps reading NodeNetworkState.
+            const kernelRoutes = ctx.nodeRouting?.routes;
+            const shownVrfRoutes = kernelRoutes ? getVrfRoutesForInterface(raw, ctx.nns, kernelRoutes) : vrfRoutes;
 
             const masqueradeRoutes = vrfManagementPortRoutes(vrfRoutes, ctx.masqueradeSubnets);
             const primary = findPrimaryNetworkForVrf(
@@ -1602,13 +1615,25 @@ export const nodeKindRegistry: Record<NodeKind, NodeKindDefinition> = {
                     : []),
                 {
                     label: 'Routes',
-                    value: { table: 'kernel-routes', routes: vrfRoutes },
+                    value: { table: 'kernel-routes', routes: shownVrfRoutes },
                     provenance: 'observed',
-                    hint: 'NNS routes in this VRF\'s route table, or leaving via one of its ports. '
-                        + MASQUERADE_SUBNET_HELP,
-                    emptyText: 'No associated routes found in NNS.'
+                    hint: kernelRoutes
+                        ? `Kernel routes in this VRF's route table, or leaving via one of its ports. ${ROUTES_FROM_KERNEL_NOTE} `
+                            + MASQUERADE_SUBNET_HELP
+                        : 'NNS routes in this VRF\'s route table, or leaving via one of its ports. '
+                            + MASQUERADE_SUBNET_HELP,
+                    emptyText: kernelRoutes ? 'The kernel holds no routes for this VRF.' : 'No associated routes found in NNS.'
                 },
-                { label: 'Not Listed', value: ROUTES_NOT_LISTED_NOTE, provenance: 'observed' },
+                // What NodeNetworkState leaves out, said only where it is the table drawn.
+                ...(kernelRoutes
+                    ? []
+                    : [{
+                        label: 'Not Listed',
+                        value: ctx.nodeRouting?.routesProblem
+                            ? `${ROUTES_NOT_LISTED_NOTE} The collector's kernel table would list them: ${ctx.nodeRouting.routesProblem}.`
+                            : ROUTES_NOT_LISTED_NOTE,
+                        provenance: 'observed'
+                    } as Fact]),
                 {
                     label: 'br-int Ports',
                     value: brIntPorts.map((iface) => {
@@ -1621,7 +1646,7 @@ export const nodeKindRegistry: Record<NodeKind, NodeKindDefinition> = {
                 },
                 // BGP (ovn-recon-az0.2), as a section of its own after the VRF's facts, and
                 // only for a VRF something advertises.
-                ...vrfBgpFacts(vrfBgpInContext(raw, ctx))
+                ...vrfBgpFacts(vrfBgpInContext(raw, ctx), ctx.nodeRouting)
             ];
         }
     },

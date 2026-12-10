@@ -22,7 +22,7 @@ import { useNavigate } from 'react-router';
 
 import type { BgpSources } from './bgpModel';
 import { NodeNetworkState, ClusterUserDefinedNetwork, UserDefinedNetwork, NetworkAttachmentDefinition, NodeNetworkConfigurationEnactment, RouteAdvertisements, SriovNetworkNodeState, Vtep } from '../types';
-import { hasLldpNeighbors } from './nodeVisualizationSelectors';
+import { getRunningRoutes, hasLldpNeighbors } from './nodeVisualizationSelectors';
 import { buildTopologyEdges, TopologyEdge } from './nodeVisualizationModel';
 import { buildGraphContext, GraphContext } from '../topology/context';
 import { FOOT_GRID_ROLES, interfacesWithRole, roleOf } from '../topology/classify';
@@ -55,6 +55,7 @@ import type { Finding } from '../insights/types';
 import { describeCounts, FindingsBadge, findingsBadgeWidth } from '../insights/ui/FindingsViews';
 import { useHideInfoFindings, useNodeFindings, visibleFindings } from '../insights/ui/useFindings';
 import { nodePhysicalPath } from '../routes';
+import { useNodeRouting } from './useNodeRouting';
 import { useOvsBondState } from './useOvsBondState';
 import { rememberedCollectorSnapshot } from './collectorApi';
 import { useNodeAddressOwners } from './useNodeAddressOwners';
@@ -197,9 +198,16 @@ const NodeVisualization: React.FC<NodeVisualizationProps> = ({
     // and an answer arriving must not evaluate them again.
     const ovsBondRuntime = useOvsBondState(
         nns?.metadata?.name || '', collectorEnabled && watchedCtx.ovsBonds.length > 0);
+    // Kernel routes and BGP runtime (ovn-recon-az0.3): asked with the collector gate
+    // on and laid over the context the same way, for the drawers' route tables and the
+    // VRF drawer's BGP section.
+    const nnsRoutes = React.useMemo(() => (nns ? getRunningRoutes(nns) : undefined), [nns]);
+    const nodeRouting = useNodeRouting(nns?.metadata?.name || '', collectorEnabled, nnsRoutes);
     const ctx: GraphContext = React.useMemo(
-        () => (ovsBondRuntime ? { ...watchedCtx, ovsBondRuntime } : watchedCtx),
-        [watchedCtx, ovsBondRuntime]
+        () => (ovsBondRuntime || nodeRouting
+            ? { ...watchedCtx, ...(ovsBondRuntime ? { ovsBondRuntime } : {}), ...(nodeRouting ? { nodeRouting } : {}) }
+            : watchedCtx),
+        [watchedCtx, ovsBondRuntime, nodeRouting]
     );
     const { interfaces } = ctx;
     const { lldpNeighbors } = ctx;
