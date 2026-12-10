@@ -101,3 +101,12 @@ export const STATUS_STYLE: Record<NodeStatus, { label: string; icon: string; tex
         text: 'var(--pf-t--global--text--color--subtle)'
     }
 };
+
+/** A node badge's tone as PatternFly status tokens; neutral is the subtle icon colour. */
+export type BadgeTone = 'success' | 'warning' | 'neutral';
+
+export const BADGE_TONE_COLOR: Record<BadgeTone, string> = {
+    success: 'var(--pf-t--global--icon--color--status--success--default)',
+    warning: 'var(--pf-t--global--icon--color--status--warning--default)',
+    neutral: 'var(--pf-t--global--icon--color--subtle)',
+};

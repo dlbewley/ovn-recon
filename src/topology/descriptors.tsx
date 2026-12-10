@@ -42,7 +42,7 @@ import {
     attachmentNodeId, attachmentSourceNodeId, bridgeMappingNodeId, cudnNodeId,
     integrationBridgeNodeId, interfaceNodeId, nadNodeId, ovsBondNodeId, udnNodeId
 } from './ids';
-import { CATEGORICAL, NodeStatus } from './palette';
+import { BadgeTone, CATEGORICAL, NodeStatus } from './palette';
 import { liveOvsBondRuntime } from './ovsBondRuntime';
 import { getUdnTopologyAndRole } from './registry';
 import {
@@ -119,7 +119,7 @@ export interface EdgeSink {
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type AnyNodeTypeDescriptor = NodeTypeDescriptor<any>;
 
-export type NodeBadgeTone = 'success' | 'warning' | 'neutral';
+export type NodeBadgeTone = BadgeTone;
 
 export interface NodeBadge {
     text: string;
@@ -136,6 +136,39 @@ const BGP_BADGE_TONE: Record<BgpHealth, NodeBadgeTone> = {
     'not-configured': 'neutral',
     'not-visible': 'neutral',
 };
+
+/**
+ * The legend's rows for the BGP badge (ovn-recon-az0.6), one per tone, kept beside the
+ * table that picks the tone so the two cannot drift. `covers` is every health the tone
+ * stands for; descriptors.test checks it against BGP_BADGE_TONE.
+ */
+export const BGP_BADGE_LEGEND: { tone: NodeBadgeTone; covers: BgpHealth[]; label: string; description: string }[] = [
+    {
+        tone: 'success',
+        covers: ['established'],
+        label: 'Every session Established',
+        description: 'Each peer of this node\'s FRR router has a reported session, all are Established, and none '
+            + 'reports BFD down.',
+    },
+    {
+        tone: 'warning',
+        covers: ['down'],
+        label: 'A session is not Established',
+        description: 'A reported session is in another state (Idle, Connect, Active, OpenSent, OpenConfirm), or is '
+            + 'Established with BFD down. The state is FRR\'s own, as FRR-K8s last wrote it to the BGPSessionState.',
+    },
+    {
+        tone: 'neutral',
+        covers: ['unknown', 'not-configured', 'not-visible'],
+        label: 'Session state not known',
+        description: 'A peer has no BGPSessionState, no FRRConfiguration generated for this node names the VRF, or '
+            + 'the FRR-K8s objects cannot be read. This is not a session down; hover the badge or open the VRF for which.',
+    },
+];
+
+/** Every health a tone is drawn for, from the table the badge uses. */
+export const bgpHealthsOfTone = (tone: NodeBadgeTone): BgpHealth[] =>
+    (Object.keys(BGP_BADGE_TONE) as BgpHealth[]).filter((health) => BGP_BADGE_TONE[health] === tone);
 
 export interface NodeTypeDescriptor<T = never> {
     type: NodeTypeId;

@@ -5,9 +5,9 @@ import { createRoot, Root } from 'react-dom/client';
 import { act } from 'react';
 
 import { buildGraphContext } from '../topology/context';
-import { NODE_TYPES } from '../topology/descriptors';
+import { BGP_BADGE_LEGEND, bgpHealthsOfTone, NODE_TYPES } from '../topology/descriptors';
 import { EDGE_KIND_STYLES, PROVENANCE_STYLES } from '../topology/edgeStyles';
-import { STATUS_STYLE } from '../topology/palette';
+import { BADGE_TONE_COLOR, STATUS_STYLE } from '../topology/palette';
 import { ClusterUserDefinedNetwork, LogicalDatabase, LogicalTopologySnapshot, NodeNetworkState } from '../types';
 import { LegendButton, LogicalLegend, PhysicalLegend } from './GraphLegend';
 import { buildLadderModel } from './logicalLadderModel';
@@ -70,6 +70,9 @@ describe('graph legends', () => {
                 ...Object.keys(STATUS_STYLE).map((status) => `status:${status}`),
                 'findings-badge',
                 'bgp-badge',
+                'bgp-badge:success',
+                'bgp-badge:warning',
+                'bgp-badge:neutral',
             ];
             expect(entries()).toEqual(expect.arrayContaining(expected));
         });
@@ -86,6 +89,19 @@ describe('graph legends', () => {
             expect(inferred.querySelector('.pf-v6-c-label')?.textContent).toBe('inferred');
             const badge = container.querySelector('[data-legend-entry="findings-badge"] [data-testid="findings-badge"]');
             expect(badge?.getAttribute('aria-label')).toBe('1 warning, 1 info finding');
+        });
+
+        it('has a row per BGP badge colour, drawn in it and covering every health (ovn-recon-az0.6)', () => {
+            expect(BGP_BADGE_LEGEND.map((row) => row.tone).sort()).toEqual(Object.keys(BADGE_TONE_COLOR).sort());
+            BGP_BADGE_LEGEND.forEach(({ tone, covers, label }) => {
+                // The legend's claim about a tone is the set of healths the badge draws it for.
+                expect([...covers].sort()).toEqual(bgpHealthsOfTone(tone).sort());
+                const row = container.querySelector(`[data-legend-entry="bgp-badge:${tone}"]`)!;
+                expect(row.querySelector('strong')?.textContent).toBe(label);
+                expect(row.querySelector('circle')?.getAttribute('fill')).toBe(BADGE_TONE_COLOR[tone]);
+            });
+            // Grey must not read as a failure.
+            expect(container.querySelector('[data-legend-entry="bgp-badge:neutral"]')?.textContent).toContain('not a session down');
         });
 
         it('lists the OVS bond in the bridges\' purple, apart from the kernel bond (ovn-recon-1tw.2)', () => {
