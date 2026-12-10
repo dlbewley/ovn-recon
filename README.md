@@ -180,18 +180,24 @@ has the collector check each caller's Kubernetes token itself. See
 | `get_construct` | One logical switch or router: ports, NAT, static routes |
 | `get_findings` | What looks broken, under the rule ids the console's Findings tab uses (three logical rules so far) |
 | `get_bond_state` | The runtime state of a node's OVS bonds, read live |
+| `get_bgp_state` | A node's BGP sessions, read live: each peer's state, counters and the prefixes advertised to it. Answers "is this network advertised from this node?" |
+| `get_host_routes` | A node's kernel routing tables with the protocol behind each route, read live. A superset of NodeNetworkState's routes, which lack BGP and connected routes |
+| `match_route` | The kernel route on a node that carries a destination (longest-prefix match), and the table it came from |
 
 Two prompts package the tools as playbooks a person picks in their client:
 `diagnose_connectivity` (`source`, `destination`) locates both ends, walks the path, reads the
-policy on each end and checks the findings; `explain_node` (`node`) tours one node's logical
-network for someone new to OVN-Kubernetes. Three resources can be attached by URI: the snapshot
+policy on each end, checks the findings and, for traffic that leaves OVN, reads the node's BGP
+sessions and kernel routes; `explain_node` (`node`) tours one node's logical network, bonds,
+BGP sessions and routing tables for someone new to OVN-Kubernetes. Three resources can be attached by URI: the snapshot
 schema (`ovnrecon://schema/logical-topology-snapshot`), one node's raw snapshot
 (`ovnrecon://nodes/{name}/snapshot`) and the operator's event reasons
 (`ovnrecon://docs/event-reasons`).
 
-The server sees OVN's logical configuration and OVS bond state only. Physical interfaces,
-bridges, NodeNetworkState, per-network placement and the Cluster Network Operator's settings
-are not exposed yet; each answer says what it does not cover and links to the console page that
+The server sees OVN's logical configuration and three kinds of runtime state read from the
+node when asked: OVS bonds, BGP sessions and kernel routes. An answer of those three with
+`live: false` is fixture data, not the node. Physical interfaces, bridges, NodeNetworkState,
+per-network placement, which network or RouteAdvertisements a BGP prefix belongs to, and the
+Cluster Network Operator's settings are not exposed yet; each answer says what it does not cover and links to the console page that
 shows it. To try the server without a cluster, see
 [docs/BUILDING.md](docs/BUILDING.md#trying-the-mcp-server-locally); when something does not
 work, [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md#playbook-mcp-server).

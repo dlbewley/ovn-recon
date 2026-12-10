@@ -199,6 +199,9 @@ exist in TypeScript and waits on a decision
 | `get_service` | `service` (`namespace/name`) or `vip` (address, optional port), optional `node` | Load balancer rows merged across the zones that hold the same row, each with its VIPs and backends (a VIP with none is flagged), the switches and routers that apply it directly or through a load balancer group, and the zones that carry it or lack it | C |
 | `get_construct` | `node`, `kind` (`switch`, `router`), `name`, optional `section` (`ports`, `nat`, `routes`) | One construct: ports with addresses and state, NAT grouped by intent (per-pod SNAT folded as the construct page folds it), static routes, console link to its page. Router policies are a count only: the collector does not collect `Logical_Router_Policy` rows | C |
 | `get_bond_state` | `node`, optional `bond` | OVS bond runtime state: mode, LACP status, active member, each member's enabled and may-enable state, and a one-line health per bond. The only runtime, not configured, state the server exposes, and the only tool that reads the node at call time; `live` is false and the answer says so when a fixture stands in | C |
+| `get_bgp_state` | `node`, optional `vrf`, `peer`, `prefix` | BGP runtime from the node's FRR: per VRF each peer's remote and local AS, session state, uptime, prefixes sent and received, connections dropped and the prefixes advertised to it. `prefix` narrows the lists to one network and the summary says to which peers it is advertised. A node with no frr-k8s pod answers `available: false`, not an error. Wraps `/api/v1/frr/bgp/` | `khy.12` |
+| `get_host_routes` | `node`, optional `vrf` or `table`, `protocol`, `family`, `type` | The kernel routing tables with the protocol behind each route: a superset of NodeNetworkState's routes, which lack `bgp` and `kernel` routes. Unicast routes only by default, 25 a page, with every table's route counts per protocol so a filter can be chosen. Wraps `/api/v1/host/routes/` | `khy.12` |
+| `match_route` | `node`, `destination` (address or CIDR), optional `vrf` or `table` | Longest-prefix match over the same kernel table (the VRF's, else main): the winning route, the table it came from, the runners-up, and the best match in each other table. Kernel routing only; the OVN router route is `trace_path`'s | `khy.12` |
 | `trace_path` | `source`, `destination` (ip or pod) | Ordered hops through the logical graph, the ACL or load balancer a hop meets, and the first point where the walk fails | D |
 | `get_findings` (logical) | optional `node`, `severity` | The findings the UI shows for a zone, by the same rule id. See below for which rules | D |
 
@@ -210,7 +213,11 @@ exist in TypeScript and waits on a decision
 | `get_network` | `name` (CUDN, UDN or NAD) | Nodes carrying it, interface and bridge per node, namespaces, NADs, RouteAdvertisements, network ID and masquerade pair, pods and VMs attached per node, and its findings |
 | `get_network_config` | optional `feature` | The Cluster Network Operator's settings, set or defaulted, and the capability checklist: per feature (route advertisements, EVPN, IPsec, MultiNetworkPolicy and others) each prerequisite met, unmet or unknown |
 | `get_findings` (physical) | optional `node`, `network`, `severity` | The physical and Kubernetes findings, by the same rule id as the UI |
-| `match_route` | `address`, `node` | The kernel route (main and VRF tables) and the OVN router route that carry the address, with the runners-up. Depends on `ovn-recon-tpp.3` |
+
+`match_route` was planned here, over the browser-side route models. It moved to the
+collector-native table (`ovn-recon-khy.12`, 2026-12-09) once the collector could read
+the kernel table itself (`ovn-recon-az0.4`): there it is a small Go function and is
+correct on a node running BGP, whose `bgp` routes NodeNetworkState never lists.
 
 Changes from the first draft:
 
@@ -239,6 +246,17 @@ tools as built. Where they differ from the proposal:
   holds": with a cluster it runs the collector's fixed `ovs-appctl bond/show` on the
   node. The node name is checked against the collector's node list first, and no
   argument becomes part of a command.
+- `get_bgp_state`, `get_host_routes` and `match_route` (`ovn-recon-khy.12`,
+  2026-12-09) are three more exceptions of the same kind, over the per-node reads of
+  `ovn-recon-az0.4`: `vtysh` in the node's `frr-k8s` pod and `ip -j route show table
+  all` in a host-networked pod. Each answer carries `live` and `provenance` as
+  `get_bond_state`'s does, and a fixture that stood in for a failed read keeps its
+  `LIVE_PROBE_FAILED` warning. Every filter (`vrf`, `table`, `protocol`, `prefix`,
+  `destination`) is applied to the answer and never reaches a command.
+  `match_route` does not read `ip rule`, so it looks up one table (the VRF's when
+  `vrf` is given, else main) and says so. None of the three says which network or
+  RouteAdvertisements a VRF or prefix belongs to: that association is derived in
+  TypeScript (`src/components/bgpModel.ts`) and stays with `ovn-recon-khy.10`.
 - Every tool takes `response_format`, `limit` and `offset` where it returns a list,
   and ends with a `notCovered` sentence naming the console page that shows what it
   cannot.
@@ -299,8 +317,12 @@ the person a link to the diagram.
   establishes, never to pick among several owners of one address (ask, or keep the
   results apart, and narrow `trace_path` with `network`, `source_node` or
   `destination_node`), and to say that the tools read the northbound database and
-  not the datapath or the physical side.
-- `explain_node` narrates `list_nodes`, `get_logical_summary` and `get_bond_state`,
+  not the datapath or the physical side. Since `ovn-recon-khy.12` a fifth step
+  follows traffic that leaves OVN: `get_bgp_state` for the session and whether the
+  prefix is advertised, `match_route` for the kernel route back, `get_host_routes`
+  for a whole table, each reported with its `live` state.
+- `explain_node` narrates `list_nodes`, `get_logical_summary`, `get_bond_state`,
+  `get_bgp_state` and `get_host_routes`,
   and names the node's Physical topology page for what they do not cover. The
   `get_node_summary` half waits for phase G.
 - `audit_network` is **not shipped**. It is `get_network` plus that network's
@@ -664,6 +686,16 @@ tool calls from 137 to 124 and tokens from 1.66 to 1.55 million. Three attempts 
 task is a small sample and a 100% baseline leaves no room to show an improvement in
 pass rate.
 
+**Added with `ovn-recon-khy.12` (2026-12-09).** Twenty-two tasks: nineteen with an
+answer, covering all twelve tools, and three the tools cannot answer. The kernel
+route question, one of the four unanswerable ones, became answerable with
+`match_route`, and two were added: "why can the external router not reach
+10.65.0.0/24 through node ctrl-1" (`get_bgp_state`) and "which routes has BGP
+installed" (`get_host_routes`). A fourth change to the corpus gives `ctrl-1` a BGP
+session that is down. `make eval-test` passes; the three new tasks have not been
+run against a model yet, so the kept runs in `runs/` still describe twenty tasks
+and nine tools.
+
 The same two runs on `claude-haiku-5-5` (also in `runs/`) passed 60 of 60 as well,
 with more calls (157 in each run, against 137 and 124) and no saving from the tuning:
 Haiku never made the repeated `list_nodes` call the round removed, and it kept paging
@@ -683,14 +715,16 @@ for end-to-end use from Claude Code.
   endpoint, `get_logical_summary`, resources, fixture mode, Inspector-verified.
 - **B. Operator.** `spec.mcp`, NetworkPolicy, Kuadrant registrar, status.
 - **C. Collector-native tools.** `find`, `explain_policy`, `get_service`,
-  `get_construct`, `get_bond_state`.
+  `get_construct`, `get_bond_state`. Later, over the collector's BGP runtime and
+  kernel route reads (`ovn-recon-khy.12`): `get_bgp_state`, `get_host_routes`,
+  `match_route`.
 - **D. Diagnosis.** `trace_path`, `get_findings` over the three snapshot-only
   logical rules, the `diagnose_connectivity` prompt.
 - **E. Hardening.** Direct-mode auth, evals, description tuning, docs.
 - **F. Praxis.** Second registrar when the `aigateway.praxis.io` API ships.
 - **G. Derived tools.** After the decision in `ovn-recon-khy.11`:
   `get_node_summary`, `get_network`, `get_network_config`, the physical findings,
-  `match_route`, and the two prompts that need them.
+  and the two prompts that need them.
 
 ## Initial Beads Backlog Mapping
 
@@ -706,8 +740,9 @@ for end-to-end use from Claude Code.
 | Evals and tool-description iteration loop | task | `ovn-recon-khy.7` | `OPEN` |
 | Prompts and user documentation | task | `ovn-recon-khy.8` | `OPEN` |
 | Praxis registrar | task | `ovn-recon-khy.9` | `DEFERRED` |
-| Derived tools: `get_node_summary`, `get_network`, `get_network_config`, physical findings, `match_route` | task | `ovn-recon-khy.10` | `OPEN` |
+| Derived tools: `get_node_summary`, `get_network`, `get_network_config`, physical findings (tying BGP to a network or RouteAdvertisements included) | task | `ovn-recon-khy.10` | `OPEN` |
 | Decide: port the derived models to Go, or run the TypeScript ones server-side | decision | `ovn-recon-khy.11` | `OPEN` |
+| Tools: `get_bgp_state`, `get_host_routes` and a collector-native `match_route` | task | `ovn-recon-khy.12` | `IN_PROGRESS` |
 
 ## Open questions
 

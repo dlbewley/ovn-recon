@@ -220,7 +220,8 @@ oc get networkpolicy "${APP_NAME}-collector" -n "$APP_NAMESPACE" -o yaml
 live read failed is served from the cache or, failing that, from a placeholder fixture, and
 says so: its `warnings` carry `LIVE_PROBE_FAILED`, `list_nodes` reports the zone's
 `sourceHealth` as `degraded`, and `get_findings` raises `collector-degraded` for it.
-`get_bond_state` sets `live: false` and explains in `provenance`. That is the collector
+`get_bond_state`, `get_bgp_state`, `get_host_routes` and `match_route`, which read the node
+itself, set `live: false`, keep the `LIVE_PROBE_FAILED` warning and explain in `provenance`. That is the collector
 failing to read OVN, not an MCP problem: follow the collector playbook above. `COLLECTOR_WARMING`
 on a zone means the start-up sweep has not reached it yet; ask again in a minute. Every answer
 from a collector started without a cluster (`make run` on a workstation) is fixture data.

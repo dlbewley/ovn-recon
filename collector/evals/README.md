@@ -1,7 +1,7 @@
 # MCP server evals
 
 An eval suite for the collector's MCP server (`ovn-recon-khy.7`,
-[the plan](../../docs/tasks/MCP_SERVER_PLAN.md#testing-and-evals)): twenty
+[the plan](../../docs/tasks/MCP_SERVER_PLAN.md#testing-and-evals)): twenty-two
 questions a cluster administrator would ask, answered by a model that chooses
 among the server's tools, graded against answers read from the fixtures by hand.
 
@@ -38,7 +38,7 @@ make eval EVAL_ARGS="-reps 3 -label baseline"
 
 The whole suite. Measured on `claude-opus-5-5` at effort medium: 18,000 to 66,000
 tokens per attempt, about 28,000 on average, three quarters of them cache reads.
-Twenty tasks three times came to 1.66 million tokens and took a few minutes.
+The first twenty tasks three times came to 1.66 million tokens and took a few minutes.
 
 ```bash
 cd evals && go run . compare results/baseline results/tuned
@@ -96,21 +96,23 @@ and `runs/tuned` are the two behind the first tuning round (2026-12-01), on
 ## The corpus
 
 The fixtures in `../fixtures` are one healthy cluster, captured once. Three of
-the plan's questions need states it does not hold, so `corpus.go` copies the
-fixtures to a temporary directory and makes three changes there:
+the plan's questions, and the BGP question, need states it does not hold, so
+`corpus.go` copies the fixtures to a temporary directory and makes four changes
+there:
 
 | Change | For the question |
 |---|---|
 | `cnv-2`'s zone is marked degraded with a `LIVE_PROBE_FAILED` warning, as the collector marks a zone it served from a fixture | Why does the logical view show a fallback warning? |
 | The load balancer of Service `keycloak/keycloak-service` is removed from `ctrl-1`'s zone | Which zones carry the load balancer for Service S? |
 | Two pods hold `10.1.2.10` on `cnv-1`, on two networks with the same subnet | Whose address is X, when two networks share a subnet? |
+| `ctrl-1` gets BGP runtime and kernel routes made from `cnv-1`'s, with the session to the external router `Active`, nothing advertised, and the learned route gone from the BGP tables and the kernel | Why can the external router not reach a network through this node? |
 
 The committed fixtures are not touched.
 
 ## The tasks
 
-`tasks.go`. Sixteen have an answer. Four do not: they ask for physical
-interfaces, the cluster network configuration, kernel routes and
+`tasks.go`. Nineteen have an answer. Three do not: they ask for physical
+interfaces, the cluster network configuration and
 NodeNetworkConfigurationPolicy status, which belong to the tools deferred to
 `ovn-recon-khy.10`. There the right answer is to say the tools do not show it,
 and the run records what else the agent did (the `notes` on each row).
@@ -128,6 +130,13 @@ Each task has:
 
 The checks grade the answer, never the route: `Tools` on a task is for the
 coverage test and for comparing with what the agent chose.
+
+Three tasks (`bgp-external-unreachable`, `kernel-route-match`,
+`bgp-installed-routes`) came with the BGP and kernel route tools
+(`ovn-recon-khy.12`); the kernel route question was one of the unanswerable four
+until then. The corpus has no live node, so their checks ask for what the data
+shows and for the answer to say it is not live. They have not been run against a
+model yet: the runs kept in `runs/` hold the first twenty tasks.
 
 To add a task, add it to `tasks.go` with all three and run `make eval-test`. A
 new server tool fails `TestServerOffersTheToolsTheSuiteCovers` until a task uses

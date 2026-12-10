@@ -7,7 +7,7 @@ import (
 
 const fixturesDir = "../fixtures"
 
-func TestBuildCorpusAppliesTheThreeChanges(t *testing.T) {
+func TestBuildCorpusAppliesItsChanges(t *testing.T) {
 	built, err := buildCorpus(fixturesDir, t.TempDir())
 	if err != nil {
 		t.Fatal(err)
@@ -58,6 +58,42 @@ func TestBuildCorpusAppliesTheThreeChanges(t *testing.T) {
 	}
 	if !holders[corpusOverlapNetworkA] || !holders[corpusOverlapNetworkB] || len(holders) != 2 {
 		t.Errorf("%s is held on networks %v, want exactly %s and %s", corpusOverlapAddress, holders, corpusOverlapNetworkA, corpusOverlapNetworkB)
+	}
+
+	bgp, err := readJSON(filepath.Join(built.FRRBGPDir, corpusBGPDownNode+".json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	peers, learned := 0, 0
+	for _, vrf := range rows(bgp, "vrfs") {
+		for _, peer := range rows(vrf, "peers") {
+			peers++
+			if stringAt(peer, "state") != corpusBGPDownState || stringAt(peer, "address") != corpusBGPPeer || len(anyRows(peer, "advertised")) != 0 {
+				t.Errorf("%s peer = %v, want %s to %s with nothing advertised", corpusBGPDownNode, peer, corpusBGPDownState, corpusBGPPeer)
+			}
+		}
+		for _, route := range rows(vrf, "routes") {
+			if stringAt(route, "prefix") == corpusBGPLearnedPrefix {
+				learned++
+			}
+		}
+	}
+	if peers != 1 || learned != 0 || stringAt(bgp, "metadata", "nodeName") != corpusBGPDownNode {
+		t.Errorf("%s BGP: %d peers, %d learned prefixes left", corpusBGPDownNode, peers, learned)
+	}
+	protocols := func(dir, node string) map[string]int {
+		routes, err := readJSON(filepath.Join(dir, node+".json"))
+		if err != nil {
+			t.Fatal(err)
+		}
+		count := map[string]int{}
+		for _, route := range rows(routes, "routes") {
+			count[stringAt(route, "protocol")]++
+		}
+		return count
+	}
+	if down, up := protocols(built.HostRoutesDir, corpusBGPDownNode), protocols(built.HostRoutesDir, corpusBGPSourceNode); down["bgp"] != 0 || up["bgp"] != 2 || down["kernel"] != up["kernel"] {
+		t.Errorf("kernel routes by protocol: %s %v, %s %v", corpusBGPDownNode, down, corpusBGPSourceNode, up)
 	}
 }
 

@@ -229,6 +229,12 @@ func fixtureMetadata(metadata *snapshot.Metadata, schemaVersion, nodeName string
 // without an frr-k8s pod answers 200 with available false and no VRFs:
 // there is no FRR to ask, which is not a failed probe.
 func (s *Server) handleFRRBGP(w http.ResponseWriter, r *http.Request) {
+	serveNodeRead(s, w, r, frrPrefix, "bgp", frrBGPPathUsage, s.frrBGPRead())
+}
+
+// frrBGPRead is the BGP runtime read, shared by the route and the MCP tool
+// over it (mcp_tools.go).
+func (s *Server) frrBGPRead() nodeRead[snapshot.FRRBGPResponse] {
 	empty := func(nodeName string) snapshot.FRRBGPResponse {
 		return snapshot.FRRBGPResponse{
 			Metadata: s.nodeMetadata(snapshot.FRRBGPSchemaVersion, nodeName),
@@ -272,13 +278,19 @@ func (s *Server) handleFRRBGP(w http.ResponseWriter, r *http.Request) {
 			return payload, nil
 		}
 	}
-	serveNodeRead(s, w, r, frrPrefix, "bgp", frrBGPPathUsage, read)
+	return read
 }
 
 // handleHostRoutes serves GET /api/v1/host/routes/<node>: the node's
 // kernel routing tables, read with `ip -j route show table all` in a
 // host-networked pod on the node.
 func (s *Server) handleHostRoutes(w http.ResponseWriter, r *http.Request) {
+	serveNodeRead(s, w, r, hostPrefix, "routes", hostRoutesPathUsage, s.hostRoutesRead())
+}
+
+// hostRoutesRead is the kernel routes read, shared by the route and the MCP
+// tools over it (mcp_tools.go).
+func (s *Server) hostRoutesRead() nodeRead[snapshot.HostRoutesResponse] {
 	empty := func(nodeName string) snapshot.HostRoutesResponse {
 		return snapshot.HostRoutesResponse{
 			Metadata: s.nodeMetadata(snapshot.HostRoutesSchemaVersion, nodeName),
@@ -321,5 +333,5 @@ func (s *Server) handleHostRoutes(w http.ResponseWriter, r *http.Request) {
 			return payload, nil
 		}
 	}
-	serveNodeRead(s, w, r, hostPrefix, "routes", hostRoutesPathUsage, read)
+	return read
 }

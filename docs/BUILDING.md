@@ -109,8 +109,9 @@ npx @modelcontextprotocol/inspector --cli http://localhost:18090/mcp --transport
 claude mcp add --transport http ovn-recon http://localhost:18090/mcp
 ```
 
-Fixture answers do not look like fixtures everywhere. `get_bond_state` says `live: false` and
-`NOT LIVE` in `provenance`. The snapshot tools report the fixtures as healthy zones; the tell is
+Fixture answers do not look like fixtures everywhere. `get_bond_state`, `get_bgp_state`,
+`get_host_routes` and `match_route` say `live: false` and `NOT LIVE` in `provenance` (BGP and
+kernel route fixtures exist for `cnv-1` only; another node answers empty). The snapshot tools report the fixtures as healthy zones; the tell is
 `snapshotAgeSeconds`, which is months.
 
 ## Container Image

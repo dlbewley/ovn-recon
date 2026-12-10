@@ -52,8 +52,8 @@ func TestEveryPatternCompiles(t *testing.T) {
 }
 
 func TestTaskSetShape(t *testing.T) {
-	if len(tasks) < 10 || len(tasks) > 20 {
-		t.Errorf("%d tasks; the suite is meant to hold 10 to 20", len(tasks))
+	if len(tasks) < 10 || len(tasks) > 24 {
+		t.Errorf("%d tasks; the suite is meant to hold 10 to 24", len(tasks))
 	}
 	seen := map[string]bool{}
 	covered := map[string]bool{}

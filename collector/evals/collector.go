@@ -50,6 +50,8 @@ func startCollector(ctx context.Context, binary string, c corpus) (*fixtureColle
 		"PORT=" + port,
 		"SNAPSHOT_DIR=" + c.SnapshotDir,
 		"OVS_BONDS_DIR=" + c.OVSBondsDir,
+		"FRR_BGP_DIR=" + c.FRRBGPDir,
+		"HOST_ROUTES_DIR=" + c.HostRoutesDir,
 		"COLLECTOR_MCP_ENABLED=true",
 		"COLLECTOR_MCP_AUTH_MODE=gateway",
 		"COLLECTOR_LOG_LEVEL=info",

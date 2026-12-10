@@ -9,7 +9,7 @@ import (
 	"slices"
 )
 
-// The eval corpus is the collector's fixture corpus (../fixtures) with three
+// The eval corpus is the collector's fixture corpus (../fixtures) with four
 // small, named changes. The fixtures were captured from one healthy cluster,
 // so they hold no degraded zone, no Service missing from a zone and no address
 // reused across networks, and three of the plan's questions need those states.
@@ -30,6 +30,11 @@ import (
 //     same subnet: one on the existing primary network
 //     cluster_udn_example-p-cudn, one on a new secondary layer 2 network
 //     tenant-b_blue. User-defined networks may overlap this way.
+//   - bgpDown: ctrl-1 gets a BGP runtime answer and kernel routes (the
+//     fixtures hold them for cnv-1 only), made from cnv-1's with the session
+//     to the external router down: state Active, nothing sent or received,
+//     the learned prefix gone from the BGP tables and from the kernel
+//     (ovn-recon-khy.12). cnv-1 keeps its healthy session.
 const (
 	corpusDegradedNode       = "cnv-2"
 	corpusDegradedWarning    = "LIVE_PROBE_FAILED"
@@ -43,21 +48,39 @@ const (
 	corpusOverlapNetworkB    = "tenant-b_blue"
 	corpusOverlapSwitchB     = "tenant.b_blue_ovn_layer2_switch"
 	corpusOverlapPodB        = "tenant-b/db-0"
+	corpusBGPSourceNode      = "cnv-1"
+	corpusBGPSourceAddress   = "192.0.2.72"
+	corpusBGPDownNode        = "ctrl-1"
+	corpusBGPDownAddress     = "192.0.2.70"
+	corpusBGPPeer            = "192.0.2.1"
+	corpusBGPDownState       = "Active"
+	corpusBGPLearnedPrefix   = "10.254.254.0/24"
+	corpusBGPAdvertised      = "10.65.0.0/24"
 )
 
 // corpus is where a built eval corpus lives.
 type corpus struct {
-	SnapshotDir string
-	OVSBondsDir string
+	SnapshotDir   string
+	OVSBondsDir   string
+	FRRBGPDir     string
+	HostRoutesDir string
 }
 
 // buildCorpus copies fixturesDir (the collector's fixtures directory, holding
-// snapshots/ and ovs-bonds/) into dir and applies the changes above.
+// snapshots/, ovs-bonds/, frr-bgp/ and host-routes/) into dir and applies the
+// changes above.
 func buildCorpus(fixturesDir, dir string) (corpus, error) {
-	out := corpus{SnapshotDir: filepath.Join(dir, "snapshots"), OVSBondsDir: filepath.Join(dir, "ovs-bonds")}
+	out := corpus{
+		SnapshotDir:   filepath.Join(dir, "snapshots"),
+		OVSBondsDir:   filepath.Join(dir, "ovs-bonds"),
+		FRRBGPDir:     filepath.Join(dir, "frr-bgp"),
+		HostRoutesDir: filepath.Join(dir, "host-routes"),
+	}
 	for from, to := range map[string]string{
-		filepath.Join(fixturesDir, "snapshots"): out.SnapshotDir,
-		filepath.Join(fixturesDir, "ovs-bonds"): out.OVSBondsDir,
+		filepath.Join(fixturesDir, "snapshots"):   out.SnapshotDir,
+		filepath.Join(fixturesDir, "ovs-bonds"):   out.OVSBondsDir,
+		filepath.Join(fixturesDir, "frr-bgp"):     out.FRRBGPDir,
+		filepath.Join(fixturesDir, "host-routes"): out.HostRoutesDir,
 	} {
 		if err := copyJSONFiles(from, to); err != nil {
 			return corpus{}, err
@@ -84,7 +107,89 @@ func buildCorpus(fixturesDir, dir string) (corpus, error) {
 			return corpus{}, err
 		}
 	}
+	for _, derived := range []struct {
+		dir   string
+		apply func(payload map[string]any) error
+	}{
+		{out.FRRBGPDir, takeBGPSessionDown},
+		{out.HostRoutesDir, removeBGPRoutes},
+	} {
+		if err := deriveNodeFile(derived.dir, derived.apply); err != nil {
+			return corpus{}, err
+		}
+	}
 	return out, nil
+}
+
+// deriveNodeFile writes corpusBGPDownNode's file in dir from
+// corpusBGPSourceNode's, with the node's own address swapped in and apply's
+// change made.
+func deriveNodeFile(dir string, apply func(payload map[string]any) error) error {
+	from := filepath.Join(dir, corpusBGPSourceNode+".json")
+	data, err := os.ReadFile(from)
+	if err != nil {
+		return err
+	}
+	data = bytes.ReplaceAll(data, []byte(corpusBGPSourceAddress), []byte(corpusBGPDownAddress))
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	decoder.UseNumber()
+	var payload map[string]any
+	if err := decoder.Decode(&payload); err != nil {
+		return fmt.Errorf("%s: %w", from, err)
+	}
+	if metadata, ok := payload["metadata"].(map[string]any); ok {
+		metadata["nodeName"] = corpusBGPDownNode
+	}
+	if err := apply(payload); err != nil {
+		return fmt.Errorf("%s: %w", from, err)
+	}
+	return writeJSON(filepath.Join(dir, corpusBGPDownNode+".json"), payload)
+}
+
+// takeBGPSessionDown leaves every session of a BGP runtime answer in
+// corpusBGPDownState, as FRR reports a peer it cannot connect to, and drops
+// what was learned over it.
+func takeBGPSessionDown(payload map[string]any) error {
+	sessions := 0
+	for _, vrf := range rows(payload, "vrfs") {
+		for _, peer := range rows(vrf, "peers") {
+			sessions++
+			peer["state"] = corpusBGPDownState
+			peer["uptimeMs"] = json.Number("95000")
+			peer["prefixesReceived"] = json.Number("0")
+			peer["prefixesSent"] = json.Number("0")
+			peer["connectionsEstablished"] = json.Number("3")
+			peer["connectionsDropped"] = json.Number("3")
+			peer["advertised"] = []any{}
+		}
+		kept := []any{}
+		for _, route := range rows(vrf, "routes") {
+			if stringAt(route, "prefix") != corpusBGPLearnedPrefix {
+				kept = append(kept, route)
+			}
+		}
+		vrf["routes"] = kept
+		vrf["totalRoutes"] = json.Number(fmt.Sprint(len(kept)))
+	}
+	if sessions == 0 {
+		return fmt.Errorf("no BGP session to take down")
+	}
+	return nil
+}
+
+// removeBGPRoutes drops the routes BGP installed from a host routes answer.
+func removeBGPRoutes(payload map[string]any) error {
+	kept := []any{}
+	for _, route := range rows(payload, "routes") {
+		if stringAt(route, "protocol") != "bgp" {
+			kept = append(kept, route)
+		}
+	}
+	if len(kept) == len(anyRows(payload, "routes")) {
+		return fmt.Errorf("no BGP route to remove")
+	}
+	payload["routes"] = kept
+	return nil
 }
 
 func markDegraded(snapshot map[string]any) error {

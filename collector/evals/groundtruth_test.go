@@ -14,8 +14,8 @@ import (
 // serverTools is every tool the suite was written against. A tool added to
 // the server fails TestServerOffersTheToolsTheSuiteCovers until a task uses it.
 var serverTools = []string{
-	"explain_policy", "find", "get_bond_state", "get_construct", "get_findings",
-	"get_logical_summary", "get_service", "list_nodes", "trace_path",
+	"explain_policy", "find", "get_bgp_state", "get_bond_state", "get_construct", "get_findings",
+	"get_host_routes", "get_logical_summary", "get_service", "list_nodes", "match_route", "trace_path",
 }
 
 // collectorBinary is built by `make eval-collector` in collector/.
