@@ -1,4 +1,11 @@
-import { bgpHealthText, BgpPeer, describeSource, FRR_NAMESPACE, VrfBgp } from '../components/bgpModel';
+import {
+    advertisementDetail, bgpHealthText, BgpPeer, describeSource, FRR_NAMESPACE, VrfBgp,
+} from '../components/bgpModel';
+import { networkCidr, parsePrefix } from '../components/ipPrefix';
+import {
+    bestBgpPath, bgpPeerRuntimes, bgpVrfRuntime, formatUptime, isLearnedBgpRoute, NodeRoutingRuntime,
+} from '../components/nodeRouting';
+import type { BgpPeerRuntime, BgpVrfRuntime, FrrBgpResponse } from '../types';
 import type { Fact, FactItem, ResourceRef } from './types';
 
 /**
@@ -6,9 +13,12 @@ import type { Fact, FactItem, ResourceRef } from './types';
  * asked to advertise for this VRF, to whom, and whether the sessions are up. Drawn
  * only for a VRF that vrfBgpInContext ties to BGP; an unadvertised VRF gets nothing.
  *
- * Watched objects only. What was actually sent, anything learned, uptime and flaps
- * need vtysh on the node's frr-k8s pod, which the collector will ask (ovn-recon-az0.4);
- * until then the section ends with a link to that pod's terminal.
+ * The watched objects say what is configured and whether a session is up. What was
+ * actually sent, anything learned, uptime and drops come from vtysh on the node's
+ * frr-k8s pod, which the collector asks (ovn-recon-az0.4): where the context holds
+ * that answer (`runtime`, ovn-recon-az0.3) each peer gains its counts, and the section
+ * its Prefixes Sent and Routes Learned rows, all observed. Without it the section is
+ * as it was, and ends with a link to that pod's terminal.
  */
 
 export const BGP_SECTION = 'BGP';
@@ -27,8 +37,67 @@ const peerText = (peer: BgpPeer, sessionsVisible: boolean): string => {
     return `${who}: ${peer.bgpStatus || 'state not reported'}${peer.bfdStatus ? `, BFD ${peer.bfdStatus}` : ''}`;
 };
 
-export const vrfBgpFacts = (bgp: VrfBgp | undefined): Fact[] => {
+const canonical = (prefix: string): string => {
+    const parsed = parsePrefix(prefix);
+    return parsed ? networkCidr(parsed) : prefix;
+};
+
+const UNICAST: ReadonlySet<string> = new Set(['ipv4Unicast', 'ipv6Unicast']);
+
+/** FRR's view of a configured peer: its unicast entries in the VRF the session runs in. */
+const peerRuntimes = (peer: BgpPeer, frr: FrrBgpResponse | undefined): BgpPeerRuntime[] =>
+    bgpPeerRuntimes(bgpVrfRuntime(frr, peer.sessionVrf), peer.address).filter((entry) => UNICAST.has(entry.addressFamily));
+
+const sum = (values: (number | undefined)[]): number | undefined =>
+    values.some((value) => value !== undefined)
+        ? values.reduce<number>((total, value) => total + (value ?? 0), 0)
+        : undefined;
+
+/** "sent 1, received 1, up 1h 23m, dropped 0 times": what FRR counted for the session. */
+export const peerRuntimeText = (entries: BgpPeerRuntime[]): string => {
+    if (entries.length === 0) return '';
+    const sent = sum(entries.map((entry) => entry.prefixesSent));
+    const received = sum(entries.map((entry) => entry.prefixesReceived));
+    const uptime = entries.find((entry) => entry.state === 'Established')?.uptimeMs;
+    const dropped = Math.max(...entries.map((entry) => entry.connectionsDropped ?? -1));
+    return [
+        sent !== undefined ? `sent ${sent}` : '',
+        received !== undefined ? `received ${received}` : '',
+        uptime !== undefined ? `up ${formatUptime(uptime)}` : '',
+        dropped >= 0 ? `dropped ${dropped} time${dropped === 1 ? '' : 's'}` : '',
+    ].filter(Boolean).join(', ');
+};
+
+/**
+ * Each configured prefix with the peers FRR says it sent it to. A prefix FRR sent to
+ * no peer says so: configured and not sent is the gap this row exists to show.
+ */
+const prefixesSentItems = (bgp: VrfBgp, frr: FrrBgpResponse): FactItem[] =>
+    bgp.prefixes.map((prefix): FactItem => {
+        const wanted = canonical(prefix);
+        const to = bgp.peers
+            .filter((peer) => peerRuntimes(peer, frr)
+                .some((entry) => entry.advertised.some((route) => canonical(route.prefix) === wanted)))
+            .map((peer) => peer.address);
+        return { text: prefix, detail: to.length > 0 ? `(sent to ${to.join(', ')})` : '(not sent to any peer)' };
+    });
+
+/** The routes in this VRF's BGP table that FRR learned rather than originated. */
+const routesLearnedItems = (vrf: BgpVrfRuntime | undefined): FactItem[] =>
+    (vrf?.routes ?? []).filter(isLearnedBgpRoute).map((route): FactItem => {
+        const path = bestBgpPath(route);
+        const from = path?.peer
+            ? `from ${path.peer}`
+            : path?.sourceVrf ? `imported from VRF ${path.sourceVrf}` : '';
+        const asPath = path?.asPath ? `AS path ${path.asPath}` : '';
+        const detail = [from, asPath].filter(Boolean).join(', ');
+        return { text: route.prefix, ...(detail ? { detail: `(${detail})` } : {}) };
+    });
+
+export const vrfBgpFacts = (bgp: VrfBgp | undefined, runtime?: NodeRoutingRuntime): Fact[] => {
     if (!bgp) return [];
+    const frr = runtime?.bgp;
+    const vrfRuntime = bgpVrfRuntime(frr, bgp.vrfName);
     const sessionsVisible = bgp.sessions === 'ok';
     const configurationsVisible = bgp.configurations === 'ok';
     const selectorOnly = bgp.routeAdvertisements.some((entry) => entry.basis === 'network-selector');
@@ -44,14 +113,15 @@ export const vrfBgpFacts = (bgp: VrfBgp | undefined): Fact[] => {
             value: bgpHealthText(bgp),
             provenance: bgp.health === 'not-visible' || bgp.health === 'not-configured' ? 'declared' : 'observed',
             hint: 'From the node\'s generated FRRConfiguration (what FRR is asked to advertise) and its '
-                + 'BGPSessionStates (whether each session is up). Counts actually sent and routes learned are not in these objects.'
+                + 'BGPSessionStates (whether each session is up). Counts actually sent and routes learned are not in these objects'
+                + (frr ? '; the rows below that show them are read from FRR by the collector.' : '.')
         },
         {
             label: 'Route Advertisements',
             value: bgp.routeAdvertisements.map((entry): FactItem => ({
                 text: entry.name,
                 ref: raRef(entry.name),
-                ...(entry.accepted === undefined ? {} : { detail: entry.accepted ? '(Accepted)' : '(Not accepted)' })
+                ...advertisementDetail(entry)
             })),
             provenance: selectorOnly ? 'inferred' : 'declared',
             hint: selectorOnly
@@ -83,11 +153,47 @@ export const vrfBgpFacts = (bgp: VrfBgp | undefined): Fact[] => {
             } as Fact,
             {
                 label: 'Peers',
-                value: bgp.peers.map((peer): FactItem => ({ text: peerText(peer, sessionsVisible) })),
-                provenance: sessionsVisible ? 'observed' : 'declared',
+                value: bgp.peers.map((peer): FactItem => {
+                    const counted = frr ? peerRuntimeText(peerRuntimes(peer, frr)) : '';
+                    return { text: peerText(peer, sessionsVisible), ...(counted ? { detail: `(${counted})` } : {}) };
+                }),
+                provenance: sessionsVisible || frr ? 'observed' : 'declared',
                 hint: 'The neighbours of the router that imports or runs in this VRF, each with the BGPSessionState '
-                    + 'of this node, that peer and the router\'s VRF. BFD is shown where the neighbour has a BFD profile.',
+                    + 'of this node, that peer and the router\'s VRF. BFD is shown where the neighbour has a BFD profile.'
+                    + (frr
+                        ? ' The counts are FRR\'s own, read by the collector with vtysh: prefixes sent and received '
+                            + 'over the session (every network it carries, not this VRF\'s alone), how long it has '
+                            + 'been up, and how many times it went down.'
+                        : ''),
                 emptyText: 'The router naming this VRF has no neighbours.'
+            } as Fact]
+            : []),
+        ...(frr && configurationsVisible && bgp.advertised && bgp.prefixes.length > 0
+            ? [{
+                label: 'Prefixes Sent',
+                value: prefixesSentItems(bgp, frr),
+                provenance: 'observed',
+                hint: 'Each configured prefix against what FRR reports it advertised to each Established peer '
+                    + '(show bgp ... neighbors <peer> advertised-routes), read by the collector. Sent means FRR put it '
+                    + 'in an update to the peer; whether the peer accepted it is the peer\'s to say.'
+            } as Fact]
+            : []),
+        ...(frr
+            ? [{
+                label: 'Routes Learned',
+                value: routesLearnedItems(vrfRuntime),
+                provenance: 'observed',
+                hint: 'Prefixes in this VRF\'s BGP table that FRR learned rather than originated, with the neighbour '
+                    + 'and AS path of the best path, read by the collector. The ones FRR installed are the BGP '
+                    + 'routes in the Routes table above.',
+                emptyText: 'None.'
+            } as Fact]
+            : []),
+        ...(!frr && runtime?.bgpProblem
+            ? [{
+                label: 'Sent and Learned',
+                value: `Not read. ${runtime.bgpProblem}.`,
+                provenance: 'observed'
             } as Fact]
             : []),
         ...(bgp.leaked

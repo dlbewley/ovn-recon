@@ -10,7 +10,8 @@ import { useBgpSources } from './useBgpSources';
 import { useOvnCollectorFeatureGate } from './useOvnCollectorFeatureGate';
 import { NodeNetworkState, ClusterUserDefinedNetwork, UserDefinedNetwork, NetworkAttachmentDefinition, NodeNetworkConfigurationEnactment, RouteAdvertisements, SriovNetworkNodeState, Vtep } from '../types';
 import { getRunningRoutes, NODE_VTEPS_ANNOTATION } from './nodeVisualizationSelectors';
-import { MAIN_TABLE_ID, ROUTES_NOT_LISTED_NOTE } from './kernelRoutes';
+import { MAIN_TABLE_ID, ROUTES_FROM_KERNEL_NOTE, ROUTES_NOT_LISTED_NOTE } from './kernelRoutes';
+import { useNodeRouting } from './useNodeRouting';
 import { MASQUERADE_SUBNET_HELP } from './masqueradeHost';
 import { NODE_MASQUERADE_SUBNET_ANNOTATION } from './masqueradeIps';
 import { useNodeAddressOwners } from './useNodeAddressOwners';
@@ -432,6 +433,18 @@ export const NodeRoutesBody: React.FC<{ name: string }> = ({ name }) => {
     const addressOwners = useNodeAddressOwners({
         nodeName: name, nodeNetworkStates: ownerStates, cudns, udns, nads, nodeMasqueradeSubnetAnnotation,
     });
+    // The kernel's own table from the collector (ovn-recon-az0.3), drawn in place of
+    // NodeNetworkState's where it is live: it lists what nmstate never reports (routes
+    // BGP installed, connected routes) and who installed each. NodeNetworkState stays
+    // the table with the collector off, failing, or serving a fixture.
+    const { enabled: collectorEnabled } = useOvnCollectorFeatureGate();
+    const nnsRoutes = React.useMemo(() => (nns ? getRunningRoutes(nns) : undefined), [nns]);
+    const routing = useNodeRouting(name, collectorEnabled && Boolean(nns), nnsRoutes);
+    const kernelMainRoutes = React.useMemo(
+        () => routing?.routes?.filter((route) => route.tableId === MAIN_TABLE_ID),
+        [routing],
+    );
+    const shownRoutes = kernelMainRoutes ?? mainRoutes;
     // Beside the tree the six columns do not fit: Metric, Source and MTU then move
     // into each row's expansion, as in a drawer. Collapsing the tree brings them back.
     const frame = React.useRef<HTMLDivElement>(null);
@@ -454,7 +467,7 @@ export const NodeRoutesBody: React.FC<{ name: string }> = ({ name }) => {
         content = <p>Could not read the NodeNetworkState: {loadError.message}</p>;
     } else if (!nns) {
         content = <p>There is no NodeNetworkState named {name}, so its routes are unknown.</p>;
-    } else if (mainRoutes.length === 0) {
+    } else if (shownRoutes.length === 0) {
         content = <p>The node reports no routes in its main table.</p>;
     } else {
         content = (
@@ -463,15 +476,30 @@ export const NodeRoutesBody: React.FC<{ name: string }> = ({ name }) => {
                     The main routing table. A VRF&apos;s table is in that VRF&apos;s drawer on the Physical tab.
                     {' '}{MASQUERADE_SUBNET_HELP}
                 </p>
-                <p
-                    style={{ color: 'var(--pf-t--global--text--color--subtle)' }}
-                    className="pf-u-mb-md"
-                    data-testid="routes-not-listed-note"
-                >
-                    {ROUTES_NOT_LISTED_NOTE}
-                </p>
+                {kernelMainRoutes ? (
+                    <p
+                        style={{ color: 'var(--pf-t--global--text--color--subtle)' }}
+                        className="pf-u-mb-md"
+                        data-testid="routes-from-kernel-note"
+                    >
+                        {ROUTES_FROM_KERNEL_NOTE}
+                    </p>
+                ) : (
+                    <p
+                        style={{ color: 'var(--pf-t--global--text--color--subtle)' }}
+                        className="pf-u-mb-md"
+                        data-testid="routes-not-listed-note"
+                    >
+                        {ROUTES_NOT_LISTED_NOTE}
+                        {routing?.routesProblem && (
+                            <span data-testid="routes-collector-problem">
+                                {' '}The collector&apos;s kernel table would list them: {routing.routesProblem}.
+                            </span>
+                        )}
+                    </p>
+                )}
                 <KernelRouteTable
-                    routes={mainRoutes}
+                    routes={shownRoutes}
                     ariaLabel="Main routing table"
                     selectInterface={selectInterface}
                     gatewayOwners={addressOwners}

@@ -374,6 +374,8 @@ export interface Pod extends K8sResourceCommon {
 
 export interface RouteAdvertisements extends K8sResourceCommon {
     spec?: {
+        /** What is advertised for the selected networks: `PodNetwork`, `EgressIP`. */
+        advertisements?: string[];
         networkSelectors?: {
             clusterUserDefinedNetworkSelector?: {
                 networkSelector?: {

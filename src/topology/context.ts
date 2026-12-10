@@ -3,6 +3,7 @@ import {
     LldpNeighborNode, OvsBond
 } from '../components/nodeVisualizationSelectors';
 import type { BgpSources } from '../components/bgpModel';
+import type { NodeRoutingRuntime } from '../components/nodeRouting';
 import { masqueradeSubnets, MasqueradeSubnet, NODE_MASQUERADE_SUBNET_ANNOTATION } from '../components/masqueradeIps';
 import { AttachmentNode, IntegrationBridgeNode } from './types';
 import {
@@ -118,6 +119,15 @@ export interface GraphContext {
      * where to read the state, as it did before.
      */
     ovsBondRuntime?: OvsBondRuntimeState;
+    /**
+     * The node's kernel routes and FRR's BGP state as the collector read them
+     * (ovn-recon-az0.3), laid over the context the same way: fetched by the physical
+     * view (useNodeRouting) with the collector on, never built here. Where it holds
+     * live routes the drawers' route tables read those in place of NodeNetworkState's
+     * (routesInContext); where it holds BGP state the VRF drawer adds what was sent
+     * and learned. Undefined with the collector off and until the first answer.
+     */
+    nodeRouting?: NodeRoutingRuntime;
     /**
      * Synthetic nodes for the namespaces attached to each network. Derived rather than
      * reported: CUDN namespaces are scraped from a status condition message, and each

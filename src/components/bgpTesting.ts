@@ -5,7 +5,9 @@ import type { GraphContextInput } from '../topology/context';
 import type {
     BGPSessionState,
     ClusterUserDefinedNetwork,
+    FrrBgpResponse,
     FRRConfiguration,
+    HostRoutesResponse,
     NetworkAttachmentDefinition,
     NodeNetworkState,
     RouteAdvertisements,
@@ -13,6 +15,8 @@ import type {
 } from '../types';
 import type { BgpSources } from './bgpModel';
 import type { SourceStatus } from './cnoConfigModel';
+import { NodeRoutingRuntime, nodeRoutingRuntime } from './nodeRouting';
+import { getRunningRoutes } from './nodeVisualizationSelectors';
 
 /*
  * Test helpers for BGP in the physical view (ovn-recon-az0.2). Not imported by any
@@ -90,3 +94,21 @@ export const bgpNodeInput = (options: BgpNodeOptions = {}): GraphContextInput & 
         bgp: bgpSourcesOf(capture, options),
     };
 };
+
+const readCollectorFixture = <T>(...segments: string[]): T =>
+    JSON.parse(fs.readFileSync(path.join(process.cwd(), 'collector', 'fixtures', ...segments), 'utf-8')) as T;
+
+/**
+ * What the collector answers for the same node (ovn-recon-az0.4), from the fixtures
+ * it ships: its kernel routes and FRR's BGP state, taken with the capture above. The
+ * 10.254.254.0/24 the peer advertises is a `bgp` route in the main table and in
+ * mp5-udn-vrf's table 2109; NodeNetworkState lists neither.
+ */
+export const loadHostRoutes = (): HostRoutesResponse => readCollectorFixture<HostRoutesResponse>('host-routes', 'cnv-1.json');
+export const loadFrrBgp = (): FrrBgpResponse => readCollectorFixture<FrrBgpResponse>('frr-bgp', 'cnv-1.json');
+
+/** The node's routing as the views read it (ovn-recon-az0.3), both answers live. */
+export const collectorRouting = (): NodeRoutingRuntime => nodeRoutingRuntime(
+    { hostRoutes: loadHostRoutes(), bgp: loadFrrBgp() },
+    getRunningRoutes(read<NodeNetworkState>('nns', 'bgp-two-primary-vrfs.json')),
+);
