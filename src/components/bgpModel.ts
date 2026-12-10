@@ -110,6 +110,21 @@ export interface AdvertisementRef {
     nad?: { namespace: string; name: string };
 }
 
+/**
+ * "(Accepted; advertises PodNetwork, EgressIP)": the RouteAdvertisements' own status and
+ * its spec.advertisements, as written. What each type puts on the wire is not restated here.
+ */
+export const advertisementDetail = (
+    entry: Pick<AdvertisementRef, 'accepted' | 'resource'>,
+): { detail?: string } => {
+    const types = entry.resource?.spec?.advertisements ?? [];
+    const parts = [
+        entry.accepted === undefined ? '' : entry.accepted ? 'Accepted' : 'Not accepted',
+        types.length > 0 ? `advertises ${types.join(', ')}` : '',
+    ].filter(Boolean);
+    return parts.length > 0 ? { detail: `(${parts.join('; ')})` } : {};
+};
+
 /** The RouteAdvertisements that advertise a network: the NAD annotation, else the selectors. */
 export const routeAdvertisementsForNetwork = (
     network: NetworkIdentity, inputs: BgpNetworkInputs,

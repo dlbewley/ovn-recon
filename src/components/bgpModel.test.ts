@@ -179,7 +179,7 @@ describe('the VRF drawer\'s BGP section', () => {
         expect(texts(byLabel(facts, 'Peers'))).toEqual(['192.0.2.1 (AS 65001): Established']);
         expect(byLabel(facts, 'Session VRF')?.value).toContain('runs in the default VRF');
         expect(byLabel(facts, 'Route Advertisements')?.value).toEqual([{
-            text: 'default', detail: '(Accepted)',
+            text: 'default', detail: '(Accepted; advertises PodNetwork)',
             ref: { apiVersion: 'k8s.ovn.org/v1', kind: 'RouteAdvertisements', name: 'default' },
         }]);
         expect(byLabel(facts, 'FRRConfiguration')?.value).toEqual([

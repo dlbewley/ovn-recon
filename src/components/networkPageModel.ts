@@ -23,7 +23,9 @@ import {
     masqueradeSubnets,
     ovnNetworkNameOf
 } from './masqueradeIps';
-import { BgpSources, networkBgpSummary, NetworkIdentity, routeAdvertisementsForNetwork } from './bgpModel';
+import {
+    advertisementDetail, BgpSources, networkBgpSummary, NetworkIdentity, routeAdvertisementsForNetwork,
+} from './bgpModel';
 import { parsePrefix } from './ipPrefix';
 import { borrowedCudnName, getActiveBridgeMappings, getBridgeUplinks, getLocalnetNetworks } from '../insights/network';
 import { cudnRef, nadRef, udnRef } from '../insights/refs';
@@ -540,7 +542,9 @@ const routeAdvertisementFacts = (record: NetworkRecord, inputs: NetworkInputs): 
     return [
         {
             label: 'Route advertisements',
-            value: advertisements.map((entry): FactItem => ({ text: entry.name, ref: raRef(entry.name) })),
+            value: advertisements.map((entry): FactItem => ({
+                text: entry.name, ref: raRef(entry.name), ...advertisementDetail(entry),
+            })),
             provenance: selectorOnly ? 'inferred' : 'declared',
             hint: selectorOnly
                 ? 'RouteAdvertisements whose networkSelector matches this network\'s labels, evaluated here: '
