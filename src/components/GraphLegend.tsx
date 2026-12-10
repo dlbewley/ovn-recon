@@ -1,10 +1,10 @@
 import * as React from 'react';
 import { Button, Popover, Title } from '@patternfly/react-core';
 
-import { NODE_TYPES } from '../topology/descriptors';
+import { BGP_BADGE_LEGEND, NODE_TYPES } from '../topology/descriptors';
 import { EDGE_KIND_STYLES, PROVENANCE_STYLES } from '../topology/edgeStyles';
 import { ProvenanceLabel } from '../topology/facts';
-import { NodeStatus, STATUS_STYLE, SURFACE } from '../topology/palette';
+import { BADGE_TONE_COLOR, BadgeTone, NodeStatus, STATUS_STYLE, SURFACE } from '../topology/palette';
 import { NodeStatusIcon } from '../topology/statusIcon';
 import type { EdgeKind } from './nodeVisualizationModel';
 import type { Provenance } from '../topology/types';
@@ -118,11 +118,11 @@ const BadgeSwatch: React.FC = () => (
     </svg>
 );
 
-/** The VRF's BGP badge (ovn-recon-az0.2), as the canvas draws it while its sessions are Established. */
-const BGP_BADGE_SWATCH = (
-    <svg width={42} height={16} aria-hidden="true">
-        <rect x={0.5} y={0.5} width={41} height={15} rx={7.5} fill={SURFACE.card} stroke={STATUS_STYLE.up.icon} />
-        <circle cx={9} cy={8} r={3} fill={STATUS_STYLE.up.icon} />
+/** The VRF's BGP badge (ovn-recon-az0.2), as the canvas draws it in one tone. */
+const bgpBadgeSwatch = (tone: BadgeTone) => (
+    <svg width={42} height={16} aria-hidden="true" data-badge-tone={tone}>
+        <rect x={0.5} y={0.5} width={41} height={15} rx={7.5} fill={SURFACE.card} stroke={BADGE_TONE_COLOR[tone]} />
+        <circle cx={9} cy={8} r={3} fill={BADGE_TONE_COLOR[tone]} />
         <text x={16} y={11.5} fontSize="9" fontWeight="bold" fill={SURFACE.text}>BGP</text>
     </svg>
 );
@@ -219,11 +219,20 @@ export const PhysicalLegend: React.FC = () => (
             />
             <Entry
                 entry="bgp-badge"
-                swatch={BGP_BADGE_SWATCH}
+                swatch={bgpBadgeSwatch('success')}
                 label="Advertised over BGP"
-                description={'On a VRF whose network a RouteAdvertisements advertises. Green while every session to its '
-                    + 'peers is Established, amber when one is not, grey when the session state cannot be seen.'}
+                description={'On a VRF whose network a RouteAdvertisements advertises. Its colour is the state of the '
+                    + 'BGP sessions on this node, not of the VRF interface. A VRF with no badge is not advertised.'}
             />
+            {BGP_BADGE_LEGEND.map(({ tone, label, description }) => (
+                <Entry
+                    key={tone}
+                    entry={`bgp-badge:${tone}`}
+                    swatch={bgpBadgeSwatch(tone)}
+                    label={label}
+                    description={description}
+                />
+            ))}
             <Entry entry="selected" swatch={SELECTION_SWATCH} label="Selected or focused" />
             <Entry
                 entry="dimmed"

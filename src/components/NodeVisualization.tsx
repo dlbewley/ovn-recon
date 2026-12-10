@@ -39,9 +39,9 @@ import {
 import { buildNodeViewModel } from '../topology/viewModel';
 import { computeEdgeBow, computeNodeOrder, sortByRank } from './nodeVisualizationLayout';
 import { laneOrderingInput, laneViewRevealing, layoutLanes, LaneViewState, PlacedNode } from '../topology/lanes';
-import { descriptorFor, iconFor, NodeBadgeTone, NodeTypeId, NODE_TYPES, opaqueNodeIds } from '../topology/descriptors';
+import { descriptorFor, iconFor, NodeTypeId, NODE_TYPES, opaqueNodeIds } from '../topology/descriptors';
 import { edgeAppearance } from '../topology/edgeStyles';
-import { STATUS_STYLE, SURFACE } from '../topology/palette';
+import { BADGE_TONE_COLOR, STATUS_STYLE, SURFACE } from '../topology/palette';
 import { NodeStatusIcon } from '../topology/statusIcon';
 import { PhysicalLegend } from './GraphLegend';
 import ViewToolbar from './ViewToolbar';
@@ -133,12 +133,6 @@ const CARD_RADIUS = 6;
 /** Width of the accent stripe down a card's left edge. */
 const ACCENT_WIDTH = 4;
 
-/** A node badge's tone as PatternFly status tokens; neutral is the subtle icon colour. */
-const BADGE_TONE_COLOR: Record<NodeBadgeTone, string> = {
-    success: 'var(--pf-t--global--icon--color--status--success--default)',
-    warning: 'var(--pf-t--global--icon--color--status--warning--default)',
-    neutral: 'var(--pf-t--global--icon--color--subtle)',
-};
 
 /**
  * The accent stripe: the card's left edge, ACCENT_WIDTH wide, following its rounded
