@@ -91,8 +91,7 @@ Sanitization of this capture, beyond the rules below: the node became `worker-1`
 session objects `worker-1-aaaaa` to `-fffff`, owned by pod `frr-k8s-aaaaa`; the default-VRF
 node network moved to 192.0.2.0/24 with the last octet kept (peers .1 and .160, VTEP .99,
 EgressIPs .230 and .231, router ID .231); the per-VRF peer addresses became 198.51.100.1, .5,
-.9 and .13 (TEST-NET-2); the EVPN peer's host name became `evpn-peer` and the vxlan device
-`evx4.<hex>` became `evx4.00000000`; the lab's own labels were dropped, the `network: <name>`
+.9 and .13 (TEST-NET-2); the EVPN peer's host name became `evpn-peer`; the lab's own labels were dropped, the `network: <name>`
 labels kept; every real MAC address became a locally administered `02:00:00:00:00:NN` (numbered
 in order of first appearance, one fake per real MAC) and each link-local IPv6 address derived from
 a MAC became `fe80::NN` with the same number; the node's one global IPv6 address moved into
@@ -101,8 +100,9 @@ peers (the real third octet picks the 198.51.100.0/30, .4/30, .8/30 or .12/30 bl
 and the /30 length are kept, so each uplink still holds its network's peer); the bond's member NICs
 became `eno1` and `eno2`; `lldp` data, `profile-name`, `identifier` fields, `ovs-db` external IDs
 other than `ovn-installed` and `k8s.ovn.org/network` (they named the node or carried timestamps),
-and the other networks' bridge ports were removed, and the vxlan device and its bridge got the
-`00000000` suffix. The one MAC-shaped value left is the IEEE bridge group address a linux-bridge
+and the other networks' bridge ports were removed. The vxlan device and its bridge keep their
+suffix: it is the first 8 hex digits of sha256 of the VTEP's name (`purple-net-vtep`), which
+OVN-Kubernetes derives and the EVPN device matching needs, so it says nothing of the lab. The one MAC-shaped value left is the IEEE bridge group address a linux-bridge
 reports as `group-addr`, a protocol constant. Kept on purpose: the network names, ASNs 64510, 64512 and 64513, the pod subnets
 (10.56.x), the 100.65 and 100.88 join and transit subnets, the network IDs and tunnel keys, VNI 300, route target
 64513:300, `vid` 3 and the VTEP name. The node selectors followed the node name, and the

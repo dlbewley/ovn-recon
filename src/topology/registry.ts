@@ -64,6 +64,7 @@ import {
 import { ROUTES_FROM_KERNEL_NOTE, ROUTES_NOT_LISTED_NOTE } from '../components/kernelRoutes';
 import { vrfBgpInContext } from './bgp';
 import { vrfBgpFacts } from './bgpFacts';
+import { vrfEvpnFacts, vrfEvpnInContext } from './evpn';
 import { GraphContext } from './context';
 import { formatSubnets } from './subnets';
 import { baseFacts } from './facts';
@@ -1646,7 +1647,12 @@ export const nodeKindRegistry: Record<NodeKind, NodeKindDefinition> = {
                 },
                 // BGP (ovn-recon-az0.2), as a section of its own after the VRF's facts, and
                 // only for a VRF something advertises.
-                ...vrfBgpFacts(vrfBgpInContext(raw, ctx), ctx.nodeRouting)
+                ...((): Fact[] => {
+                    const bgp = vrfBgpInContext(raw, ctx);
+                    const evpn = vrfEvpnInContext(raw, ctx);
+                    // EVPN (ovn-recon-az0.8) follows as its own section, for an EVPN network only.
+                    return [...vrfBgpFacts(bgp, ctx.nodeRouting, evpn), ...vrfEvpnFacts(evpn, bgp)];
+                })()
             ];
         }
     },

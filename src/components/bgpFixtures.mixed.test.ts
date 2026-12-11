@@ -25,7 +25,6 @@ const FORBIDDEN: Array<[string, RegExp]> = [
     ['admin user', new RegExp(['ocp', 'admin'].join(''), 'i')],
     ['lab label', new RegExp(['ocp', 'network', 'demos'].join('-'), 'i')],
     ['real pod name', new RegExp(['2rx', 't7'].join(''))],
-    ['real vxlan suffix', new RegExp(['bec79', 'cb6'].join(''))],
     ['real node network', new RegExp(`${dots('192', '168', '3')}\\.`)],
     ['real peer network', new RegExp(`${dots('10', '99')}\\.`)],
 ];
@@ -262,7 +261,7 @@ describe('mixed vtysh answers', () => {
             && s.status!.peer === vni.remoteVteps[0])!;
         expect(peer).toBeDefined();
         expect(Object.keys(vtysh['show bgp l2vpn evpn summary json'].peers)).toEqual([peer.status!.peer]);
-        expect(vni.vxlanIf).toMatch(/^evx4\.0{8}$/);
+        expect(vni.vxlanIf).toBe('evx4.bec79cb6');
     });
 });
 
@@ -307,8 +306,8 @@ describe('mixed NodeNetworkState', () => {
         const vxlan = interfaces.find((i) => i.type === 'vxlan');
         expect(vxlan).toBeDefined();
         expect(vxlan.vxlan.local).toBe(vtepAddress);
-        expect(vxlan.name).toMatch(/^evx4\.0{8}$/);
-        expect(vxlan.controller).toMatch(/\.0{8}$/);
+        expect(vxlan.name).toBe('evx4.bec79cb6');
+        expect(vxlan.controller).toBe('evbr.bec79cb6');
         expect(interfaces.some((i) => i.name === 'br-ex' && i.type === 'ovs-bridge')).toBe(true);
     });
 

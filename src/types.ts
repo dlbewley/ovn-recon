@@ -420,6 +420,8 @@ export interface FRRConfiguration extends K8sResourceCommon {
     spec?: {
         nodeSelector?: { matchLabels?: { [key: string]: string } };
         bgp?: { routers?: FrrRouter[] };
+        /** FRR configuration appended as written; an EVPN network's `l2vpn evpn` part is here. */
+        raw?: { priority?: number; rawConfig?: string };
     };
 }
 

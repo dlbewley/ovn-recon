@@ -12,6 +12,7 @@ import type {
     NodeNetworkState,
     RouteAdvertisements,
     UserDefinedNetwork,
+    Vtep,
 } from '../types';
 import type { BgpSources } from './bgpModel';
 import type { SourceStatus } from './cnoConfigModel';
@@ -131,6 +132,7 @@ export const mixedNodeInput = (options: MixedNodeOptions = {}): GraphContextInpu
     options.vary?.(capture);
     return {
         nns: loadMixedNns(),
+        vteps: capture.vteps as Vtep[],
         cudns: capture.clusterUserDefinedNetworks,
         udns: [],
         nads: capture.networkAttachmentDefinitions,

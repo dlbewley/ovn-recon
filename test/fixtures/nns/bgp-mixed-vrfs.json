@@ -596,7 +596,7 @@
                         },
                         "port": [
                             {
-                                "name": "evx4.00000000",
+                                "name": "evx4.bec79cb6",
                                 "stp-hairpin-mode": false,
                                 "stp-path-cost": 100,
                                 "stp-priority": 32,
@@ -673,13 +673,13 @@
                     "max-mtu": 65535,
                     "min-mtu": 68,
                     "mtu": 1400,
-                    "name": "evbr.00000000",
+                    "name": "evbr.bec79cb6",
                     "state": "up",
                     "type": "linux-bridge"
                 },
                 {
                     "accept-all-mac-addresses": false,
-                    "controller": "evbr.00000000",
+                    "controller": "evbr.bec79cb6",
                     "ethtool": {
                         "feature": {
                             "rx-checksum": true,
@@ -717,7 +717,7 @@
                     "max-mtu": 65535,
                     "min-mtu": 68,
                     "mtu": 8900,
-                    "name": "evx4.00000000",
+                    "name": "evx4.bec79cb6",
                     "state": "up",
                     "type": "vxlan",
                     "vxlan": {
@@ -1436,7 +1436,7 @@
                     "state": "down",
                     "type": "vlan",
                     "vlan": {
-                        "base-iface": "evbr.00000000",
+                        "base-iface": "evbr.bec79cb6",
                         "id": 3,
                         "loose-binding": false,
                         "protocol": "802.1q",

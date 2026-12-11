@@ -45,7 +45,7 @@
     "300": {
       "vni": 300,
       "type": "L2",
-      "vxlanIf": "evx4.00000000",
+      "vxlanIf": "evx4.bec79cb6",
       "numMacs": 2,
       "numArpNd": 5,
       "numRemoteVteps": 1,
