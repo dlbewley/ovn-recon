@@ -242,6 +242,19 @@ As built (`az0.2`), beyond the four points:
 - The Routes tab and the VRF drawer's route table always say that daemon-installed and
   connected routes are not listed.
 
+As built (`az0.7`), the EVPN shape:
+
+- A network carried over EVPN (`transport: EVPN`, or an `evpn` block) is tied to a node's
+  generated FRRConfiguration by the RouteAdvertisements it was generated for (its
+  `k8s.ovn.org/route-advertisements` label), not by a router naming the VRF, since none
+  does. Its peers are the neighbours of that configuration's default-VRF routers and the
+  session is in the default VRF. The rule is for EVPN networks only: in the unicast shapes
+  one RouteAdvertisements can cover several networks and the label does not say which VRF.
+- That router's prefixes are the underlay's (the VTEP address), so the drawer shows them
+  as "Underlay Prefixes" and lists no network prefix; the Session VRF row says EVPN rather
+  than leaked. The network Summary's row reads "Advertised over EVPN by ...".
+- A session's VRF is `status.vrf`, else the `frrk8s.metallb.io/vrf` label beside it.
+
 Later, not in `az0.2`:
 
 - **Peers as nodes.** A `bgp-peer` node (address, ASN) beside the LLDP neighbours, the

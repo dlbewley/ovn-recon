@@ -113,6 +113,32 @@ export const loadMixedVtysh = (): Record<string, any> => read<Record<string, any
 export const loadMixedNns = (): NodeNetworkState => read<NodeNetworkState>('nns', 'bgp-mixed-vrfs.json');
 /* eslint-enable @typescript-eslint/no-explicit-any */
 
+export interface MixedNodeOptions {
+    /** The state of the session to this peer, in place of the captured one. */
+    session?: { peer: string; bgpStatus: string };
+    vary?: (capture: MixedFrrCapture) => void;
+}
+
+/** buildGraphContext's input for worker-1 of the mixed capture (ovn-recon-az0.7). */
+export const mixedNodeInput = (options: MixedNodeOptions = {}): GraphContextInput & {
+    cudns: ClusterUserDefinedNetwork[]; udns: UserDefinedNetwork[]; nads: NetworkAttachmentDefinition[];
+    routeAdvertisements: RouteAdvertisements[]; bgp: BgpSources;
+} => {
+    const capture = loadMixedFrrCapture();
+    capture.bgpSessionStates.forEach((entry) => {
+        if (options.session && entry.status?.peer === options.session.peer) entry.status.bgpStatus = options.session.bgpStatus;
+    });
+    options.vary?.(capture);
+    return {
+        nns: loadMixedNns(),
+        cudns: capture.clusterUserDefinedNetworks,
+        udns: [],
+        nads: capture.networkAttachmentDefinitions,
+        routeAdvertisements: capture.routeAdvertisements,
+        bgp: bgpSourcesOf(capture),
+    };
+};
+
 const readCollectorFixture = <T>(...segments: string[]): T =>
     JSON.parse(fs.readFileSync(path.join(process.cwd(), 'collector', 'fixtures', ...segments), 'utf-8')) as T;
 

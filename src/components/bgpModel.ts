@@ -165,6 +165,21 @@ export const networkSubnets = (network: NetworkIdentity, inputs: Pick<BgpNetwork
 };
 
 /**
+ * A network carried over EVPN (ovn-recon-az0.7): `transport: EVPN`, or an `evpn` block.
+ * Its generated FRRConfiguration names no VRF, so it is tied to the network through
+ * its RouteAdvertisements label instead (see vrfBgp).
+ */
+export const isEvpnNetwork = (network: NetworkIdentity, inputs: Pick<BgpNetworkInputs, 'cudns' | 'udns'>): boolean => {
+    const resource = network.kind === 'cudn'
+        ? inputs.cudns.find((entry) => entry.metadata?.name === network.name)
+        : inputs.udns.find((entry) => entry.metadata?.name === network.name && entry.metadata?.namespace === network.namespace);
+    const spec = (network.kind === 'cudn'
+        ? (resource as ClusterUserDefinedNetwork | undefined)?.spec?.network
+        : resource?.spec) as { transport?: string; evpn?: unknown } | undefined;
+    return (spec?.transport || '').toLowerCase() === 'evpn' || Boolean(spec?.evpn);
+};
+
+/**
  * The VRF names a Primary network may have on a node, without a NodeNetworkState to
  * read: its status.vrfName, `mp<ID>-udn-vrf` for each network ID its NADs carry, and
  * its own name where that fits in an interface name.
@@ -250,8 +265,19 @@ export interface VrfBgp {
     localAsn?: number;
     /** Every session runs in another VRF than this one: its routes are leaked there. */
     leaked: boolean;
+    /**
+     * The network is carried over EVPN and the node's configuration was tied to it by
+     * its RouteAdvertisements label alone: no router names the VRF, the session is on
+     * the default-VRF router, and reachability travels as EVPN routes, not IP prefixes.
+     */
+    evpn: boolean;
     /** The union of the peers' prefixes. */
     prefixes: string[];
+    /**
+     * What an EVPN network's default-VRF router originates: underlay prefixes (the
+     * VTEP's address), not the network's own. Empty unless `evpn`.
+     */
+    underlayPrefixes: string[];
     peers: BgpPeer[];
     health: BgpHealth;
     /** The node's frr-k8s pod: the owner of its BGPSessionStates. */
@@ -265,7 +291,11 @@ export interface VrfBgpQuery {
     network?: NetworkIdentity;
 }
 
-const sessionVrfOf = (session: BGPSessionState): string => session.status?.vrf || '';
+const VRF_LABEL = 'frrk8s.metallb.io/vrf';
+
+/** The session's VRF, '' for the default: status.vrf, else the label FRR-K8s writes beside it. */
+const sessionVrfOf = (session: BGPSessionState): string =>
+    session.status?.vrf || session.metadata?.labels?.[VRF_LABEL] || '';
 
 const narrowToSubnets = (prefixes: string[], subnets: string[]): string[] => {
     const parsedSubnets = subnets.map(parsePrefix).filter((subnet): subnet is NonNullable<typeof subnet> => subnet !== null);
@@ -315,12 +345,21 @@ export const vrfBgp = (
     const configurations = sources.frrConfigurations.status;
     const sessions = sources.bgpSessionStates.status;
     const sessionList = sessions === 'ok' ? sources.bgpSessionStates.data ?? [] : [];
+    const routeAdvertisements = network ? routeAdvertisementsForNetwork(network, inputs) : [];
+    // An EVPN network's configuration names no VRF: its routers are the default-VRF
+    // ones, and what says it is this network's is the RouteAdvertisements it was
+    // generated for. Only for EVPN: in the unicast shapes one RouteAdvertisements can
+    // cover several networks, and the label alone would not say which VRF.
+    const evpnNetwork = Boolean(network && isEvpnNetwork(network, inputs));
+    const advertisedBy = new Set(routeAdvertisements.map((entry) => entry.name));
+    const namesVrf = (config: FRRConfiguration) => routersOf(config).some((router) => routerNamesVrf(router, vrfName));
+    const evpnOnly = (config: FRRConfiguration) => evpnNetwork && !namesVrf(config)
+        && advertisedBy.has(generatedFrom(config).routeAdvertisement || '');
     const configs = (configurations === 'ok' ? sources.frrConfigurations.data ?? [] : [])
         .filter((config) => isGeneratedFrrConfiguration(config) && frrConfigurationNode(config) === node
-            && routersOf(config).some((router) => routerNamesVrf(router, vrfName)))
+            && (namesVrf(config) || evpnOnly(config)))
         .sort((a, b) => (a.metadata?.name || '').localeCompare(b.metadata?.name || ''));
-
-    const routeAdvertisements = network ? routeAdvertisementsForNetwork(network, inputs) : [];
+    const viaEvpn = configs.length > 0 && configs.every(evpnOnly);
     configs.forEach((config) => {
         const name = generatedFrom(config).routeAdvertisement;
         if (!name || routeAdvertisements.some((entry) => entry.name === name)) return;
@@ -332,9 +371,15 @@ export const vrfBgp = (
     const subnets = network ? networkSubnets(network, inputs) : [];
     const peers: BgpPeer[] = [];
     let localAsn: number | undefined;
+    const underlayPrefixes = new Set<string>();
     configs.forEach((config) => {
-        routersOf(config).filter((router) => routerNamesVrf(router, vrfName)).forEach((router) => {
+        const underlay = evpnOnly(config);
+        const routers = underlay
+            ? routersOf(config).filter((router) => !router.vrf)
+            : routersOf(config).filter((router) => routerNamesVrf(router, vrfName));
+        routers.forEach((router) => {
             if (localAsn === undefined && typeof router.asn === 'number') localAsn = router.asn;
+            if (underlay) (router.prefixes ?? []).forEach((prefix) => underlayPrefixes.add(prefix));
             (router.neighbors ?? []).forEach((neighbor) => {
                 const address = neighbor.address;
                 if (!address) return;
@@ -346,7 +391,8 @@ export const vrfBgp = (
                 peers.push({
                     address,
                     asn: neighbor.asn,
-                    prefixes: narrowToSubnets(peerPrefixes(router, neighbor.toAdvertise?.allowed), subnets),
+                    // An EVPN router's prefixes are the underlay's, never the network's.
+                    prefixes: underlay ? [] : narrowToSubnets(peerPrefixes(router, neighbor.toAdvertise?.allowed), subnets),
                     sessionVrf,
                     session,
                     bgpStatus: session?.status?.bgpStatus,
@@ -372,7 +418,9 @@ export const vrfBgp = (
         })),
         advertised,
         localAsn,
-        leaked: peers.length > 0 && peers.every((peer) => peer.sessionVrf !== vrfName),
+        leaked: !viaEvpn && peers.length > 0 && peers.every((peer) => peer.sessionVrf !== vrfName),
+        evpn: viaEvpn,
+        underlayPrefixes: [...underlayPrefixes].sort(),
         prefixes: [...new Set(peers.flatMap((peer) => peer.prefixes))],
         peers,
         health: healthOf(configurations, sessions, advertised, peers),
@@ -438,13 +486,19 @@ export const networkBgpSummary = (
     const configurations = sources.frrConfigurations.status;
     const sessions = sources.bgpSessionStates.status;
     const vrfNames = vrfNamesOfNetwork(network, inputs);
+    const evpnNetwork = isEvpnNetwork(network, inputs);
+    const advertisedBy = new Set(routeAdvertisements.map((entry) => entry.name));
 
     const perNode = new Map<string, VrfBgp>();
     if (configurations === 'ok') {
         (sources.frrConfigurations.data ?? []).forEach((config) => {
             const node = frrConfigurationNode(config);
             if (!node || perNode.has(node) || !isGeneratedFrrConfiguration(config)) return;
-            const vrfName = vrfNames.find((name) => routersOf(config).some((router) => routerNamesVrf(router, name)));
+            // An EVPN network's configuration names no VRF; vrfBgp ties it by its label.
+            const vrfName = vrfNames.find((name) => routersOf(config).some((router) => routerNamesVrf(router, name)))
+                ?? (evpnNetwork && advertisedBy.has(generatedFrom(config).routeAdvertisement || '')
+                    ? vrfNames[0] ?? network.name
+                    : undefined);
             if (!vrfName) return;
             const bgp = vrfBgp({ vrfName, node, network }, inputs, sources);
             if (bgp?.advertised) perNode.set(node, bgp);
@@ -460,7 +514,7 @@ export const networkBgpSummary = (
     }));
     peers.sort((a, b) => a.address.localeCompare(b.address));
 
-    const by = `Advertised by RouteAdvertisements ${list(routeAdvertisements.map((entry) => entry.name))}`;
+    const by = `Advertised ${evpnNetwork ? 'over EVPN ' : ''}by RouteAdvertisements ${list(routeAdvertisements.map((entry) => entry.name))}`;
     const to = peers.length > 0
         ? ` to ${peers.length === 1 ? 'peer' : 'peers'} ${list(peers.map((peer) => (peer.asn ? `${peer.address} (AS ${peer.asn})` : peer.address)))}`
         : '';
