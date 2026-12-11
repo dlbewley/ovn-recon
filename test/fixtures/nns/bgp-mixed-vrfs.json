@@ -23,9 +23,9 @@
                     "mac-address": "02:00:00:00:01:0D",
                     "vrf": {
                         "port": [
-                            "ovn-k8s-mp13"
+                            "ovn-k8s-mp2"
                         ],
-                        "route-table-id": 1013
+                        "route-table-id": 1002
                     }
                 },
                 {
@@ -36,9 +36,9 @@
                     "mac-address": "02:00:00:00:01:0A",
                     "vrf": {
                         "port": [
-                            "ovn-k8s-mp10"
+                            "ovn-k8s-mp16"
                         ],
-                        "route-table-id": 1010
+                        "route-table-id": 1016
                     }
                 },
                 {
@@ -211,9 +211,9 @@
                     "mac-address": "02:00:00:00:01:0C",
                     "vrf": {
                         "port": [
-                            "ovn-k8s-mp12"
+                            "ovn-k8s-mp13"
                         ],
-                        "route-table-id": 1012
+                        "route-table-id": 1013
                     }
                 },
                 {
@@ -234,24 +234,7 @@
                     }
                 },
                 {
-                    "name": "ovn-k8s-mp10",
-                    "type": "ovs-interface",
-                    "state": "ignore",
-                    "controller": "br-int",
-                    "mtu": 1400,
-                    "mac-address": "02:00:00:00:02:0A",
-                    "ipv4": {
-                        "enabled": true,
-                        "address": [
-                            {
-                                "ip": "10.56.0.2",
-                                "prefix-length": 23
-                            }
-                        ]
-                    }
-                },
-                {
-                    "name": "ovn-k8s-mp11",
+                    "name": "ovn-k8s-mp12",
                     "type": "ovs-interface",
                     "state": "ignore",
                     "controller": "br-int",
@@ -268,7 +251,7 @@
                     }
                 },
                 {
-                    "name": "ovn-k8s-mp12",
+                    "name": "ovn-k8s-mp13",
                     "type": "ovs-interface",
                     "state": "ignore",
                     "controller": "br-int",
@@ -280,23 +263,6 @@
                             {
                                 "ip": "10.56.8.2",
                                 "prefix-length": 24
-                            }
-                        ]
-                    }
-                },
-                {
-                    "name": "ovn-k8s-mp13",
-                    "type": "ovs-interface",
-                    "state": "ignore",
-                    "controller": "br-int",
-                    "mtu": 1400,
-                    "mac-address": "02:00:00:00:02:0D",
-                    "ipv4": {
-                        "enabled": true,
-                        "address": [
-                            {
-                                "ip": "10.56.10.2",
-                                "prefix-length": 23
                             }
                         ]
                     }
@@ -319,7 +285,41 @@
                     }
                 },
                 {
-                    "name": "ovn-k8s-mp15",
+                    "name": "ovn-k8s-mp16",
+                    "type": "ovs-interface",
+                    "state": "ignore",
+                    "controller": "br-int",
+                    "mtu": 1400,
+                    "mac-address": "02:00:00:00:02:0A",
+                    "ipv4": {
+                        "enabled": true,
+                        "address": [
+                            {
+                                "ip": "10.56.0.2",
+                                "prefix-length": 23
+                            }
+                        ]
+                    }
+                },
+                {
+                    "name": "ovn-k8s-mp2",
+                    "type": "ovs-interface",
+                    "state": "ignore",
+                    "controller": "br-int",
+                    "mtu": 1400,
+                    "mac-address": "02:00:00:00:02:0D",
+                    "ipv4": {
+                        "enabled": true,
+                        "address": [
+                            {
+                                "ip": "10.56.10.2",
+                                "prefix-length": 23
+                            }
+                        ]
+                    }
+                },
+                {
+                    "name": "ovn-k8s-mp28",
                     "type": "ovs-interface",
                     "state": "ignore",
                     "controller": "br-int",
@@ -496,9 +496,9 @@
                     "mac-address": "02:00:00:00:01:0F",
                     "vrf": {
                         "port": [
-                            "ovn-k8s-mp15"
+                            "ovn-k8s-mp28"
                         ],
-                        "route-table-id": 1015
+                        "route-table-id": 1028
                     }
                 },
                 {
@@ -509,9 +509,9 @@
                     "mac-address": "02:00:00:00:01:0B",
                     "vrf": {
                         "port": [
-                            "ovn-k8s-mp11"
+                            "ovn-k8s-mp12"
                         ],
-                        "route-table-id": 1011
+                        "route-table-id": 1012
                     }
                 }
             ],
@@ -640,23 +640,23 @@
                         "destination": "0.0.0.0/0",
                         "next-hop-address": "192.0.2.1",
                         "next-hop-interface": "br-ex",
-                        "table-id": 1010,
+                        "table-id": 1016,
                         "vrf-name": "blue-net",
                         "mtu": 1400
                     },
                     {
                         "destination": "169.254.0.3/32",
                         "next-hop-address": "10.56.0.1",
-                        "next-hop-interface": "ovn-k8s-mp10",
-                        "table-id": 1010,
+                        "next-hop-interface": "ovn-k8s-mp16",
+                        "table-id": 1016,
                         "state": "ignore",
                         "vrf-name": "blue-net"
                     },
                     {
-                        "destination": "169.254.0.20/32",
+                        "destination": "169.254.0.26/32",
                         "next-hop-address": "0.0.0.0",
-                        "next-hop-interface": "ovn-k8s-mp10",
-                        "table-id": 1010,
+                        "next-hop-interface": "ovn-k8s-mp16",
+                        "table-id": 1016,
                         "state": "ignore",
                         "vrf-name": "blue-net",
                         "mtu": 1400
@@ -665,7 +665,7 @@
                         "destination": "172.30.0.0/16",
                         "next-hop-address": "169.254.0.4",
                         "next-hop-interface": "br-ex",
-                        "table-id": 1010,
+                        "table-id": 1016,
                         "vrf-name": "blue-net",
                         "mtu": 1400
                     },
@@ -673,50 +673,17 @@
                         "destination": "0.0.0.0/0",
                         "next-hop-address": "192.0.2.1",
                         "next-hop-interface": "br-ex",
-                        "table-id": 1011,
+                        "table-id": 1012,
                         "vrf-name": "red-net",
                         "mtu": 1400
                     },
                     {
                         "destination": "169.254.0.3/32",
                         "next-hop-address": "10.56.2.1",
-                        "next-hop-interface": "ovn-k8s-mp11",
-                        "table-id": 1011,
-                        "state": "ignore",
-                        "vrf-name": "red-net"
-                    },
-                    {
-                        "destination": "169.254.0.21/32",
-                        "next-hop-address": "0.0.0.0",
-                        "next-hop-interface": "ovn-k8s-mp11",
-                        "table-id": 1011,
-                        "state": "ignore",
-                        "vrf-name": "red-net",
-                        "mtu": 1400
-                    },
-                    {
-                        "destination": "172.30.0.0/16",
-                        "next-hop-address": "169.254.0.4",
-                        "next-hop-interface": "br-ex",
-                        "table-id": 1011,
-                        "vrf-name": "red-net",
-                        "mtu": 1400
-                    },
-                    {
-                        "destination": "0.0.0.0/0",
-                        "next-hop-address": "192.0.2.1",
-                        "next-hop-interface": "br-ex",
-                        "table-id": 1012,
-                        "vrf-name": "orange-net",
-                        "mtu": 1400
-                    },
-                    {
-                        "destination": "169.254.0.3/32",
-                        "next-hop-address": "10.56.8.1",
                         "next-hop-interface": "ovn-k8s-mp12",
                         "table-id": 1012,
                         "state": "ignore",
-                        "vrf-name": "orange-net"
+                        "vrf-name": "red-net"
                     },
                     {
                         "destination": "169.254.0.22/32",
@@ -724,7 +691,7 @@
                         "next-hop-interface": "ovn-k8s-mp12",
                         "table-id": 1012,
                         "state": "ignore",
-                        "vrf-name": "orange-net",
+                        "vrf-name": "red-net",
                         "mtu": 1400
                     },
                     {
@@ -732,7 +699,7 @@
                         "next-hop-address": "169.254.0.4",
                         "next-hop-interface": "br-ex",
                         "table-id": 1012,
-                        "vrf-name": "orange-net",
+                        "vrf-name": "red-net",
                         "mtu": 1400
                     },
                     {
@@ -740,22 +707,55 @@
                         "next-hop-address": "192.0.2.1",
                         "next-hop-interface": "br-ex",
                         "table-id": 1013,
-                        "vrf-name": "black-net",
+                        "vrf-name": "orange-net",
                         "mtu": 1400
                     },
                     {
                         "destination": "169.254.0.3/32",
-                        "next-hop-address": "10.56.10.1",
+                        "next-hop-address": "10.56.8.1",
                         "next-hop-interface": "ovn-k8s-mp13",
                         "table-id": 1013,
                         "state": "ignore",
-                        "vrf-name": "black-net"
+                        "vrf-name": "orange-net"
                     },
                     {
                         "destination": "169.254.0.23/32",
                         "next-hop-address": "0.0.0.0",
                         "next-hop-interface": "ovn-k8s-mp13",
                         "table-id": 1013,
+                        "state": "ignore",
+                        "vrf-name": "orange-net",
+                        "mtu": 1400
+                    },
+                    {
+                        "destination": "172.30.0.0/16",
+                        "next-hop-address": "169.254.0.4",
+                        "next-hop-interface": "br-ex",
+                        "table-id": 1013,
+                        "vrf-name": "orange-net",
+                        "mtu": 1400
+                    },
+                    {
+                        "destination": "0.0.0.0/0",
+                        "next-hop-address": "192.0.2.1",
+                        "next-hop-interface": "br-ex",
+                        "table-id": 1002,
+                        "vrf-name": "black-net",
+                        "mtu": 1400
+                    },
+                    {
+                        "destination": "169.254.0.3/32",
+                        "next-hop-address": "10.56.10.1",
+                        "next-hop-interface": "ovn-k8s-mp2",
+                        "table-id": 1002,
+                        "state": "ignore",
+                        "vrf-name": "black-net"
+                    },
+                    {
+                        "destination": "169.254.0.12/32",
+                        "next-hop-address": "0.0.0.0",
+                        "next-hop-interface": "ovn-k8s-mp2",
+                        "table-id": 1002,
                         "state": "ignore",
                         "vrf-name": "black-net",
                         "mtu": 1400
@@ -764,7 +764,7 @@
                         "destination": "172.30.0.0/16",
                         "next-hop-address": "169.254.0.4",
                         "next-hop-interface": "br-ex",
-                        "table-id": 1013,
+                        "table-id": 1002,
                         "vrf-name": "black-net",
                         "mtu": 1400
                     },
@@ -805,23 +805,23 @@
                         "destination": "0.0.0.0/0",
                         "next-hop-address": "192.0.2.1",
                         "next-hop-interface": "br-ex",
-                        "table-id": 1015,
+                        "table-id": 1028,
                         "vrf-name": "purple-net",
                         "mtu": 1400
                     },
                     {
                         "destination": "169.254.0.3/32",
                         "next-hop-address": "10.56.12.1",
-                        "next-hop-interface": "ovn-k8s-mp15",
-                        "table-id": 1015,
+                        "next-hop-interface": "ovn-k8s-mp28",
+                        "table-id": 1028,
                         "state": "ignore",
                         "vrf-name": "purple-net"
                     },
                     {
-                        "destination": "169.254.0.25/32",
+                        "destination": "169.254.0.38/32",
                         "next-hop-address": "0.0.0.0",
-                        "next-hop-interface": "ovn-k8s-mp15",
-                        "table-id": 1015,
+                        "next-hop-interface": "ovn-k8s-mp28",
+                        "table-id": 1028,
                         "state": "ignore",
                         "vrf-name": "purple-net",
                         "mtu": 1400
@@ -830,7 +830,7 @@
                         "destination": "172.30.0.0/16",
                         "next-hop-address": "169.254.0.4",
                         "next-hop-interface": "br-ex",
-                        "table-id": 1015,
+                        "table-id": 1028,
                         "vrf-name": "purple-net",
                         "mtu": 1400
                     }

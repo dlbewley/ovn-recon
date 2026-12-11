@@ -190,6 +190,13 @@ network and the RouteAdvertisements still has `targetVRF: auto`. The BGPSessionS
 default VRF (empty `vrf` label), and the per-VNI state is only in vtysh (`show bgp l2vpn evpn
 summary json`, `show evpn vni json`, where `tenantVrf` is the network's VRF).
 
+The EVPN network's NetworkAttachmentDefinition `spec.config` carries the same settings as an `evpn`
+block (`vtep`, and `macVRF` with `vni`, `routeTarget` and `vid`) beside `transport: evpn`; the
+other five networks' configs have neither. A FRRConfiguration created by MetalLB (named
+`metallb-<node>`, no `k8s.ovn.org/route-advertisements` label or annotation, `raw: {}`) can share the
+default-VRF router and the peer of a generated object: its prefixes and its `filtered` neighbour
+policy sit beside the generated router's, for the same BGPSessionState.
+
 ## Permissions
 
 A plain authenticated user can list none of the three kinds. `cluster-reader` grants

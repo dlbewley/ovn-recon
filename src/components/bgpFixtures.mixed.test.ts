@@ -32,8 +32,11 @@ const FORBIDDEN: Array<[string, RegExp]> = [
 
 // Untyped on purpose: the fixtures carry fields (targetVRF, raw, evpn) the plugin's types do not name.
 const capture: Record<string, any[]> = loadMixedFrrCapture() as any;
-const generated: any[] = capture.frrConfigurations.filter((c: any) => c.metadata?.labels?.['k8s.ovn.org/route-advertisements']);
-const sources: any[] = capture.frrConfigurations.filter((c: any) => !c.metadata?.labels?.['k8s.ovn.org/route-advertisements']);
+const isGenerated = (c: any): boolean => Boolean(c.metadata?.labels?.['k8s.ovn.org/route-advertisements']);
+const isMetallb = (c: any): boolean => c.metadata.name.startsWith('metallb-');
+const generated: any[] = capture.frrConfigurations.filter(isGenerated);
+const metallb: any[] = capture.frrConfigurations.filter((c: any) => !isGenerated(c) && isMetallb(c));
+const sources: any[] = capture.frrConfigurations.filter((c: any) => !isGenerated(c) && !isMetallb(c));
 const nns: any = loadMixedNns();
 const NODE = nns.metadata!.name!;
 
@@ -47,6 +50,7 @@ describe('mixed capture: object counts', () => {
         expect(capture.networkAttachmentDefinitions).toHaveLength(6);
         expect(generated).toHaveLength(6);
         expect(sources).toHaveLength(6);
+        expect(metallb).toHaveLength(1);
         expect(capture.bgpSessionStates).toHaveLength(6);
         expect(capture.vteps).toHaveLength(1);
     });
@@ -77,6 +81,86 @@ describe('mixed capture: generated FRRConfigurations', () => {
 
     it('names the node of the NodeNetworkState', () => {
         expect(NODE).toBe('worker-1');
+    });
+});
+
+describe('mixed capture: NADs and CUDNs', () => {
+    const cudnOf = (name: string): any => capture.clusterUserDefinedNetworks.find((c) => c.metadata!.name === name)!;
+    const nadConfig = (name: string): any => JSON.parse(
+        capture.networkAttachmentDefinitions.find((n) => n.metadata!.name === name)!.spec!.config as string);
+    const subnetsOf = (cudn: any): string[] => {
+        const layer = cudn.spec.network.layer2 ?? cudn.spec.network.layer3;
+        return layer.subnets.map((s: any) => (typeof s === 'string' ? s : s.cidr));
+    };
+
+    it.each(MIXED_VRF_NAMES)('%s: the NAD config parses and agrees with the CUDN', (name) => {
+        const cudn = cudnOf(name);
+        const config = nadConfig(name);
+        expect(config.topology).toBe(cudn.spec.network.topology.toLowerCase());
+        expect(config.role).toBe('primary');
+        expect(config.name).toBe(`cluster_udn_${name}`);
+        const nad = capture.networkAttachmentDefinitions.find((n) => n.metadata!.name === name)!;
+        expect(config.netAttachDefName).toBe(`${nad.metadata!.namespace}/${name}`);
+        const layer = cudn.spec.network.layer2 ?? cudn.spec.network.layer3;
+        if (cudn.spec.network.topology === 'Layer3') {
+            // The NAD writes a Layer3 subnet as "<cidr>/<hostSubnet>".
+            expect(config.subnets).toBe(layer.subnets.map((s: any) => `${s.cidr}/${s.hostSubnet}`).join(','));
+        } else {
+            expect(config.subnets).toBe(subnetsOf(cudn).join(','));
+        }
+    });
+
+    it('has two Layer3 and four Layer2 networks, with a network ID and tunnel keys on each NAD', () => {
+        const topologies = MIXED_VRF_NAMES.map((name) => nadConfig(name).topology);
+        expect(topologies.filter((t) => t === 'layer3').sort()).toEqual(['layer3', 'layer3']);
+        expect(topologies.filter((t) => t === 'layer2')).toHaveLength(4);
+        const ids = capture.networkAttachmentDefinitions.map((n) => n.metadata!.annotations!['k8s.ovn.org/network-id']);
+        expect(new Set(ids).size).toBe(6);
+        capture.networkAttachmentDefinitions.forEach((n) => {
+            expect(() => JSON.parse(n.metadata!.annotations!['k8s.ovn.org/tunnel-keys'])).not.toThrow();
+        });
+    });
+
+    it('purple: the NAD\'s evpn block carries the CUDN\'s VTEP, VNI and route target, and the raw stanza agrees', () => {
+        const cudn = cudnOf('purple-net');
+        const config = nadConfig('purple-net');
+        expect(config.transport).toBe('evpn');
+        expect(config.evpn.vtep).toBe(cudn.spec.network.evpn.vtep);
+        expect(config.evpn.macVRF.vni).toBe(cudn.spec.network.evpn.macVRF.vni);
+        expect(config.evpn.macVRF.routeTarget).toBe(cudn.spec.network.evpn.macVRF.routeTarget);
+        expect(typeof config.evpn.macVRF.vid).toBe('number');
+        expect(config.mtu).toBe(cudn.spec.network.layer2.mtu);
+        expect(config.reservedSubnets).toBe(cudn.spec.network.layer2.reservedSubnets.join(','));
+        const raw: string = generatedFor('purple-net').spec.raw!.rawConfig!;
+        expect(raw).toMatch(new RegExp(`^\\s*vni ${config.evpn.macVRF.vni}$`, 'm'));
+        expect(raw).toContain(`route-target import ${config.evpn.macVRF.routeTarget}`);
+        expect(raw).toContain(`route-target export ${config.evpn.macVRF.routeTarget}`);
+    });
+});
+
+describe('mixed capture: the MetalLB-created FRRConfiguration', () => {
+    const [config] = metallb;
+
+    it('is not marked as generated by OVN-Kubernetes', () => {
+        expect(config.metadata.name).toBe(`metallb-${NODE}`);
+        expect(config.metadata.labels?.['k8s.ovn.org/route-advertisements']).toBeUndefined();
+        expect(config.metadata.annotations?.['k8s.ovn.org/route-advertisements']).toBeUndefined();
+        expect(config.metadata.name.startsWith('ovnk-generated-')).toBe(false);
+        expect(config.spec.nodeSelector).toEqual({ matchLabels: { 'kubernetes.io/hostname': NODE } });
+    });
+
+    it('is a default-VRF router whose peer is also a neighbour of a generated default-VRF router', () => {
+        const [router, ...rest] = routersOf(config);
+        expect(rest).toHaveLength(0);
+        expect(router.vrf).toBeUndefined();
+        const [peer] = router.neighbors;
+        expect(router.neighbors).toHaveLength(1);
+        const generatedDefault = generated.flatMap((c) => routersOf(c))
+            .filter((r) => r.vrf === undefined && (r.neighbors ?? []).some((n: any) => n.address === peer.address));
+        expect(generatedDefault.length).toBeGreaterThan(0);
+        // Its own prefixes are not any generated router's.
+        const generatedPrefixes = generated.flatMap((c) => routersOf(c)).flatMap((r) => r.prefixes ?? []);
+        router.prefixes.forEach((prefix: string) => expect(generatedPrefixes).not.toContain(prefix));
     });
 });
 

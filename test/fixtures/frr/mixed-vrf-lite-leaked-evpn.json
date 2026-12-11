@@ -395,16 +395,16 @@
           }
         },
         "network": {
-          "layer2": {
-            "ipam": {
-              "lifecycle": "Persistent"
-            },
+          "layer3": {
             "role": "Primary",
             "subnets": [
-              "10.56.8.0/24"
+              {
+                "cidr": "10.56.8.0/23",
+                "hostSubnet": 24
+              }
             ]
           },
-          "topology": "Layer2"
+          "topology": "Layer3"
         }
       },
       "status": {
@@ -595,13 +595,14 @@
         "name": "blue-net",
         "namespace": "project-blue",
         "labels": {
-          "network": "blue-net",
-          "k8s.ovn.org/user-defined-network": ""
+          "k8s.ovn.org/user-defined-network": "",
+          "network": "blue-net"
         },
         "annotations": {
-          "k8s.ovn.org/network-id": "10",
+          "k8s.ovn.org/network-id": "16",
           "k8s.ovn.org/network-name": "cluster_udn_blue-net",
-          "k8s.ovn.org/route-advertisements": "[\"blue-net\"]"
+          "k8s.ovn.org/route-advertisements": "[\"blue-net\"]",
+          "k8s.ovn.org/tunnel-keys": "[16711699,16715789]"
         },
         "ownerReferences": [
           {
@@ -624,13 +625,14 @@
         "name": "red-net",
         "namespace": "project-red",
         "labels": {
-          "network": "red-net",
-          "k8s.ovn.org/user-defined-network": ""
+          "k8s.ovn.org/user-defined-network": "",
+          "network": "red-net"
         },
         "annotations": {
-          "k8s.ovn.org/network-id": "11",
+          "k8s.ovn.org/network-id": "12",
           "k8s.ovn.org/network-name": "cluster_udn_red-net",
-          "k8s.ovn.org/route-advertisements": "[\"red-net\"]"
+          "k8s.ovn.org/route-advertisements": "[\"red-net\"]",
+          "k8s.ovn.org/tunnel-keys": "[16711695,16715787]"
         },
         "ownerReferences": [
           {
@@ -653,13 +655,14 @@
         "name": "orange-net",
         "namespace": "project-orange",
         "labels": {
-          "network": "orange-net",
-          "k8s.ovn.org/user-defined-network": ""
+          "k8s.ovn.org/user-defined-network": "",
+          "network": "orange-net"
         },
         "annotations": {
-          "k8s.ovn.org/network-id": "12",
+          "k8s.ovn.org/network-id": "13",
           "k8s.ovn.org/network-name": "cluster_udn_orange-net",
-          "k8s.ovn.org/route-advertisements": "[\"orange-net\"]"
+          "k8s.ovn.org/route-advertisements": "[\"orange-net\"]",
+          "k8s.ovn.org/tunnel-keys": "[]"
         },
         "ownerReferences": [
           {
@@ -672,7 +675,7 @@
         ]
       },
       "spec": {
-        "config": "{\"allowPersistentIPs\":true,\"cniVersion\":\"1.1.0\",\"joinSubnet\":\"100.65.0.0/16,fd99::/64\",\"name\":\"cluster_udn_orange-net\",\"netAttachDefName\":\"project-orange/orange-net\",\"role\":\"primary\",\"subnets\":\"10.56.8.0/24\",\"topology\":\"layer2\",\"transitSubnet\":\"100.88.0.0/16\",\"type\":\"ovn-k8s-cni-overlay\"}"
+        "config": "{\"cniVersion\":\"1.1.0\",\"joinSubnet\":\"100.65.0.0/16,fd99::/64\",\"name\":\"cluster_udn_orange-net\",\"netAttachDefName\":\"project-orange/orange-net\",\"role\":\"primary\",\"subnets\":\"10.56.8.0/23/24\",\"topology\":\"layer3\",\"type\":\"ovn-k8s-cni-overlay\"}"
       }
     },
     {
@@ -682,13 +685,14 @@
         "name": "black-net",
         "namespace": "project-black",
         "labels": {
-          "network": "black-net",
-          "k8s.ovn.org/user-defined-network": ""
+          "k8s.ovn.org/user-defined-network": "",
+          "network": "black-net"
         },
         "annotations": {
-          "k8s.ovn.org/network-id": "13",
+          "k8s.ovn.org/network-id": "2",
           "k8s.ovn.org/network-name": "cluster_udn_black-net",
-          "k8s.ovn.org/route-advertisements": "[\"black-net\"]"
+          "k8s.ovn.org/route-advertisements": "[\"black-net\"]",
+          "k8s.ovn.org/tunnel-keys": "[16711685,16715779]"
         },
         "ownerReferences": [
           {
@@ -711,13 +715,14 @@
         "name": "green-net",
         "namespace": "project-green",
         "labels": {
-          "network": "green-net",
-          "k8s.ovn.org/user-defined-network": ""
+          "k8s.ovn.org/user-defined-network": "",
+          "network": "green-net"
         },
         "annotations": {
           "k8s.ovn.org/network-id": "14",
           "k8s.ovn.org/network-name": "cluster_udn_green-net",
-          "k8s.ovn.org/route-advertisements": "[\"green-net\"]"
+          "k8s.ovn.org/route-advertisements": "[\"green-net\"]",
+          "k8s.ovn.org/tunnel-keys": "[]"
         },
         "ownerReferences": [
           {
@@ -730,7 +735,7 @@
         ]
       },
       "spec": {
-        "config": "{\"cniVersion\":\"1.1.0\",\"joinSubnet\":\"100.65.0.0/16,fd99::/64\",\"name\":\"cluster_udn_green-net\",\"netAttachDefName\":\"project-green/green-net\",\"role\":\"primary\",\"subnets\":\"10.56.4.0/23/24\",\"topology\":\"layer3\",\"transitSubnet\":\"100.88.0.0/16\",\"type\":\"ovn-k8s-cni-overlay\"}"
+        "config": "{\"cniVersion\":\"1.1.0\",\"joinSubnet\":\"100.65.0.0/16,fd99::/64\",\"name\":\"cluster_udn_green-net\",\"netAttachDefName\":\"project-green/green-net\",\"role\":\"primary\",\"subnets\":\"10.56.4.0/23/24\",\"topology\":\"layer3\",\"type\":\"ovn-k8s-cni-overlay\"}"
       }
     },
     {
@@ -740,13 +745,14 @@
         "name": "purple-net",
         "namespace": "project-purple",
         "labels": {
-          "network": "purple-net",
-          "k8s.ovn.org/user-defined-network": ""
+          "k8s.ovn.org/user-defined-network": "",
+          "network": "purple-net"
         },
         "annotations": {
-          "k8s.ovn.org/network-id": "15",
+          "k8s.ovn.org/network-id": "28",
           "k8s.ovn.org/network-name": "cluster_udn_purple-net",
-          "k8s.ovn.org/route-advertisements": "[\"purple-net\"]"
+          "k8s.ovn.org/route-advertisements": "[\"purple-net\"]",
+          "k8s.ovn.org/tunnel-keys": "[16711711,16715799]"
         },
         "ownerReferences": [
           {
@@ -759,7 +765,7 @@
         ]
       },
       "spec": {
-        "config": "{\"allowPersistentIPs\":true,\"cniVersion\":\"1.1.0\",\"joinSubnet\":\"100.65.0.0/16,fd99::/64\",\"mtu\":1400,\"name\":\"cluster_udn_purple-net\",\"netAttachDefName\":\"project-purple/purple-net\",\"role\":\"primary\",\"subnets\":\"10.56.12.0/23\",\"topology\":\"layer2\",\"transitSubnet\":\"100.88.0.0/16\",\"type\":\"ovn-k8s-cni-overlay\"}"
+        "config": "{\"allowPersistentIPs\":true,\"cniVersion\":\"1.1.0\",\"evpn\":{\"vtep\":\"purple-net-vtep\",\"macVRF\":{\"vni\":300,\"routeTarget\":\"64513:300\",\"vid\":3}},\"joinSubnet\":\"100.65.0.0/16,fd99::/64\",\"mtu\":1400,\"name\":\"cluster_udn_purple-net\",\"netAttachDefName\":\"project-purple/purple-net\",\"reservedSubnets\":\"10.56.13.240/28\",\"role\":\"primary\",\"subnets\":\"10.56.12.0/23\",\"topology\":\"layer2\",\"transitSubnet\":\"100.88.0.0/16\",\"transport\":\"evpn\",\"type\":\"ovn-k8s-cni-overlay\"}"
       }
     }
   ],
@@ -1156,19 +1162,33 @@
           "routers": [
             {
               "asn": 64512,
-              "vrf": "blue-net",
               "neighbors": [
                 {
                   "address": "198.51.100.1",
                   "asn": 64513,
                   "disableMP": true,
-                  "dualStackAddressFamily": false
+                  "dualStackAddressFamily": false,
+                  "toAdvertise": {
+                    "allowed": {
+                      "mode": "all"
+                    }
+                  },
+                  "toReceive": {
+                    "allowed": {
+                      "mode": "all"
+                    }
+                  }
                 }
-              ]
+              ],
+              "vrf": "blue-net"
             }
           ]
         },
-        "nodeSelector": {}
+        "nodeSelector": {
+          "matchLabels": {
+            "kubernetes.io/hostname": "worker-1"
+          }
+        }
       }
     },
     {
@@ -1186,19 +1206,33 @@
           "routers": [
             {
               "asn": 64512,
-              "vrf": "red-net",
               "neighbors": [
                 {
                   "address": "198.51.100.5",
                   "asn": 64513,
                   "disableMP": true,
-                  "dualStackAddressFamily": false
+                  "dualStackAddressFamily": false,
+                  "toAdvertise": {
+                    "allowed": {
+                      "mode": "all"
+                    }
+                  },
+                  "toReceive": {
+                    "allowed": {
+                      "mode": "all"
+                    }
+                  }
                 }
-              ]
+              ],
+              "vrf": "red-net"
             }
           ]
         },
-        "nodeSelector": {}
+        "nodeSelector": {
+          "matchLabels": {
+            "kubernetes.io/hostname": "worker-1"
+          }
+        }
       }
     },
     {
@@ -1216,19 +1250,33 @@
           "routers": [
             {
               "asn": 64512,
-              "vrf": "orange-net",
               "neighbors": [
                 {
                   "address": "198.51.100.9",
                   "asn": 64513,
                   "disableMP": true,
-                  "dualStackAddressFamily": false
+                  "dualStackAddressFamily": false,
+                  "toAdvertise": {
+                    "allowed": {
+                      "mode": "all"
+                    }
+                  },
+                  "toReceive": {
+                    "allowed": {
+                      "mode": "all"
+                    }
+                  }
                 }
-              ]
+              ],
+              "vrf": "orange-net"
             }
           ]
         },
-        "nodeSelector": {}
+        "nodeSelector": {
+          "matchLabels": {
+            "kubernetes.io/hostname": "worker-1"
+          }
+        }
       }
     },
     {
@@ -1246,19 +1294,33 @@
           "routers": [
             {
               "asn": 64512,
-              "vrf": "black-net",
               "neighbors": [
                 {
                   "address": "198.51.100.13",
                   "asn": 64513,
                   "disableMP": true,
-                  "dualStackAddressFamily": false
+                  "dualStackAddressFamily": false,
+                  "toAdvertise": {
+                    "allowed": {
+                      "mode": "all"
+                    }
+                  },
+                  "toReceive": {
+                    "allowed": {
+                      "mode": "all"
+                    }
+                  }
                 }
-              ]
+              ],
+              "vrf": "black-net"
             }
           ]
         },
-        "nodeSelector": {}
+        "nodeSelector": {
+          "matchLabels": {
+            "kubernetes.io/hostname": "worker-1"
+          }
+        }
       }
     },
     {
@@ -1281,13 +1343,27 @@
                   "address": "192.0.2.1",
                   "asn": 64510,
                   "disableMP": true,
-                  "dualStackAddressFamily": false
+                  "dualStackAddressFamily": false,
+                  "toAdvertise": {
+                    "allowed": {
+                      "mode": "all"
+                    }
+                  },
+                  "toReceive": {
+                    "allowed": {
+                      "mode": "all"
+                    }
+                  }
                 }
               ]
             }
           ]
         },
-        "nodeSelector": {}
+        "nodeSelector": {
+          "matchLabels": {
+            "kubernetes.io/hostname": "worker-1"
+          }
+        }
       }
     },
     {
@@ -1317,6 +1393,57 @@
           ]
         },
         "nodeSelector": {}
+      }
+    },
+    {
+      "apiVersion": "frrk8s.metallb.io/v1beta1",
+      "kind": "FRRConfiguration",
+      "metadata": {
+        "name": "metallb-worker-1",
+        "namespace": "openshift-frr-k8s"
+      },
+      "spec": {
+        "bgp": {
+          "routers": [
+            {
+              "asn": 64512,
+              "neighbors": [
+                {
+                  "address": "192.0.2.1",
+                  "asn": 64510,
+                  "disableMP": false,
+                  "dualStackAddressFamily": false,
+                  "passwordSecret": {},
+                  "port": 179,
+                  "toAdvertise": {
+                    "allowed": {
+                      "mode": "filtered",
+                      "prefixes": [
+                        "10.56.6.0/24",
+                        "10.56.7.0/24"
+                      ]
+                    }
+                  },
+                  "toReceive": {
+                    "allowed": {
+                      "mode": "filtered"
+                    }
+                  }
+                }
+              ],
+              "prefixes": [
+                "10.56.6.0/24",
+                "10.56.7.0/24"
+              ]
+            }
+          ]
+        },
+        "nodeSelector": {
+          "matchLabels": {
+            "kubernetes.io/hostname": "worker-1"
+          }
+        },
+        "raw": {}
       }
     }
   ],
