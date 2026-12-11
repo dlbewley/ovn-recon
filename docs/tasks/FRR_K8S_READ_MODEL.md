@@ -316,6 +316,15 @@ As built (`az0.11`), three more findings on the VRF, each quiet unless FRRConfig
 - `route-advertisement-not-generated`: an Accepted RouteAdvertisements that selects the node
   (`matchLabels` only; needs the Nodes) with no configuration generated for the VRF.
 
+As built (`az0.10`), four more things the drawer's BGP section says:
+
+- `targetVRF` beside each RouteAdvertisements, as written (`auto`, or "not set").
+- Accepted From Peers: each neighbour's `toReceive.allowed` (`all`, a filter's prefixes with
+  their `ge` and `le`, or nothing, FRR-K8s' default).
+- Routes Imported: a router in this VRF that imports another (`default` in the leaked
+  shape), the return half of the leak.
+- Raw Configuration: `spec.raw.rawConfig` verbatim behind an expander, not interpreted.
+
 Later, not in `az0.2`:
 
 - **Peers as nodes.** A `bgp-peer` node (address, ASN) beside the LLDP neighbours, the

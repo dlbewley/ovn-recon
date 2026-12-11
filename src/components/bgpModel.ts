@@ -2,6 +2,7 @@ import type {
     BGPSessionState,
     ClusterUserDefinedNetwork,
     FRRConfiguration,
+    FrrNeighbor,
     FrrRouter,
     Interface,
     NetworkAttachmentDefinition,
@@ -124,9 +125,12 @@ export const advertisementDetail = (
     entry: Pick<AdvertisementRef, 'accepted' | 'resource'>,
 ): { detail?: string } => {
     const types = entry.resource?.spec?.advertisements ?? [];
+    const target = entry.resource?.spec?.targetVRF;
     const parts = [
         entry.accepted === undefined ? '' : entry.accepted ? 'Accepted' : 'Not accepted',
         types.length > 0 ? `advertises ${types.join(', ')}` : '',
+        // As written; what it means is the Session VRF row's to say.
+        entry.resource ? (target ? `targetVRF ${target}` : 'targetVRF not set') : '',
     ].filter(Boolean);
     return parts.length > 0 ? { detail: `(${parts.join('; ')})` } : {};
 };
@@ -317,7 +321,23 @@ export interface BgpPeer {
     bfdStatus?: string;
     /** The generated FRRConfiguration naming the neighbour. */
     config: string;
+    /**
+     * What the neighbour may teach this router (its toReceive.allowed): `all`, the
+     * prefixes of a filter, or `none` when nothing is allowed, FRR-K8s' default.
+     */
+    accepts: { mode: 'all' | 'filtered' | 'none'; prefixes: string[] };
 }
+
+/** A neighbour's toReceive.allowed as BgpPeer.accepts; a filter entry keeps its ge and le. */
+const acceptsOf = (neighbor: FrrNeighbor): BgpPeer['accepts'] => {
+    const allowed = neighbor.toReceive?.allowed;
+    if ((allowed?.mode || '').toLowerCase() === 'all') return { mode: 'all', prefixes: [] };
+    const prefixes = (allowed?.prefixes ?? []).filter((entry) => entry?.prefix).map((entry) => {
+        const bounds = [entry.ge !== undefined ? `ge ${entry.ge}` : '', entry.le !== undefined ? `le ${entry.le}` : ''].filter(Boolean);
+        return `${entry.prefix}${bounds.length ? ` (${bounds.join(', ')})` : ''}`;
+    });
+    return prefixes.length > 0 ? { mode: 'filtered', prefixes } : { mode: 'none', prefixes: [] };
+};
 
 /**
  *   established     every peer's session is Established
@@ -352,7 +372,12 @@ export interface VrfBgp {
     configurations: SourceStatus;
     sessions: SourceStatus;
     /** The node's generated FRRConfigurations that name the VRF. */
-    generated: { name: string; namespace: string; routeAdvertisement?: string; source?: string }[];
+    generated: { name: string; namespace: string; routeAdvertisement?: string; source?: string; rawConfig?: string }[];
+    /**
+     * VRFs whose routes a router of this VRF imports (`default` in the leaked shape):
+     * how what the peer teaches the session's VRF reaches this one.
+     */
+    importsInto: string[];
     /** A generated FRRConfiguration of this node names the VRF. */
     advertised: boolean;
     localAsn?: number;
@@ -568,6 +593,7 @@ export const vrfBgp = (
                     bgpStatus: session?.status?.bgpStatus,
                     bfdStatus: bfd && bfd !== 'N/A' ? bfd : undefined,
                     config: config.metadata?.name || '',
+                    accepts: acceptsOf(neighbor),
                 });
             });
         });
@@ -585,7 +611,11 @@ export const vrfBgp = (
             name: config.metadata?.name || '',
             namespace: config.metadata?.namespace || FRR_NAMESPACE,
             ...generatedFrom(config),
+            ...(config.spec?.raw?.rawConfig ? { rawConfig: config.spec.raw.rawConfig } : {}),
         })),
+        importsInto: [...new Set(configs.flatMap((config) => routersOf(config)
+            .filter((router) => router.vrf === vrfName)
+            .flatMap((router) => (router.imports ?? []).map((entry) => entry.vrf).filter((name): name is string => Boolean(name)))))],
         advertised,
         localAsn,
         leaked: !viaEvpn && peers.length > 0 && peers.every((peer) => peer.sessionVrf !== vrfName),
