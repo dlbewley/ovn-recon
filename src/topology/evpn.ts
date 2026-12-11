@@ -158,6 +158,32 @@ const rawItems = (evpn: VrfEvpn, raw: RawEvpnVni[]): FactItem[] => {
 };
 
 /**
+ * Where the raw stanza and the network disagree, one sentence each; empty when they
+ * agree (the finding evpn-vni-mismatch, ovn-recon-az0.11). A declared MAC-VRF the
+ * stanza does not name counts only when the network gives it a route target: that is
+ * what the stanza is generated to carry. An IP-VRF absent from it is not judged.
+ */
+export const rawEvpnProblems = (evpn: VrfEvpn, raw: RawEvpnVni[]): string[] => {
+    const declared = evpn.vrfs.filter((entry) => entry.vni !== undefined);
+    const problems: string[] = [];
+    raw.forEach((entry) => {
+        const match = declared.find((candidate) => candidate.vni === entry.vni);
+        const targets = [...entry.importTargets, ...entry.exportTargets];
+        if (!match) {
+            problems.push(`The raw l2vpn evpn configuration names VNI ${entry.vni}, which the network does not declare.`);
+        } else if (match.routeTarget && targets.some((target) => target !== match.routeTarget)) {
+            problems.push(`VNI ${entry.vni} has route target ${[...new Set(targets)].join(', ')} in the raw l2vpn evpn `
+                + `configuration; the network's ${match.kind} declares ${match.routeTarget}.`);
+        }
+    });
+    declared.filter((candidate) => candidate.kind === 'MAC-VRF' && candidate.routeTarget
+        && !raw.some((entry) => entry.vni === candidate.vni))
+        .forEach((candidate) => problems.push(
+            `The network's ${candidate.kind} declares VNI ${candidate.vni}, which the raw l2vpn evpn configuration does not name.`));
+    return problems;
+};
+
+/**
  * The VRF drawer's EVPN section: empty for a VRF whose network is not carried over
  * EVPN. `bgp` adds what the generated FRRConfiguration's raw section says.
  */

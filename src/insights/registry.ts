@@ -1,4 +1,5 @@
 import { bgpSessionNotEstablished } from './rules/bgpSessionNotEstablished';
+import { bgpVrfNoUplink } from './rules/bgpVrfNoUplink';
 import { bondDegraded } from './rules/bondDegraded';
 import { cnoEvpnGatewayPrereq } from './rules/cnoEvpnGatewayPrereq';
 import { cnoEvpnWithIpsec } from './rules/cnoEvpnWithIpsec';
@@ -24,8 +25,10 @@ import { nadBridgeMissing } from './rules/nadBridgeMissing';
 import { nadBorrowsCudnName } from './rules/nadBorrowsCudnName';
 import { nadConfigUnparsed } from './rules/nadConfigUnparsed';
 import { networkNotCreated } from './rules/networkNotCreated';
+import { evpnVniMismatch } from './rules/evpnVniMismatch';
 import { nnceFailing } from './rules/nnceFailing';
 import { ovsBridgeUnbondedUplinks } from './rules/ovsBridgeUnbondedUplinks';
+import { routeAdvertisementNotGenerated } from './rules/routeAdvertisementNotGenerated';
 import { vrfPortUnmatched } from './rules/vrfPortUnmatched';
 import { workloadOnUnmappedNode } from './rules/workloadOnUnmappedNode';
 import type { LogicalRule, PhysicalRule, Rule } from './types';
@@ -49,6 +52,10 @@ export const PHYSICAL_RULES: readonly PhysicalRule[] = [
     nadBridgeMissing,
     vrfPortUnmatched,
     bgpSessionNotEstablished,
+    // More of BGP (ovn-recon-az0.11): each explains a grey or amber badge on a VRF.
+    bgpVrfNoUplink,
+    evpnVniMismatch,
+    routeAdvertisementNotGenerated,
     ovsBridgeUnbondedUplinks,
     // Masquerade subnet and addresses (ovn-recon-2n6.5): network-scope rules over the
     // Nodes and the zone databases the shell holds.
