@@ -8,50 +8,413 @@
         "currentState": {
             "interfaces": [
                 {
-                    "name": "0cb0de1976d0c71",
-                    "type": "veth",
-                    "state": "up",
-                    "controller": "ovs-system",
-                    "mtu": 1400,
-                    "mac-address": "02:00:00:00:00:00"
-                },
-                {
-                    "name": "black-net",
-                    "type": "vrf",
-                    "state": "up",
+                    "accept-all-mac-addresses": false,
+                    "ethtool": {
+                        "feature": {
+                            "highdma": true,
+                            "rx-checksum": true,
+                            "rx-gro": true,
+                            "rx-gro-list": false,
+                            "rx-udp-gro-forwarding": false,
+                            "tx-checksum-ip-generic": true,
+                            "tx-checksum-sctp": true,
+                            "tx-generic-segmentation": true,
+                            "tx-gso-list": true,
+                            "tx-nocache-copy": false,
+                            "tx-scatter-gather-fraglist": true,
+                            "tx-sctp-segmentation": true,
+                            "tx-tcp-ecn-segmentation": true,
+                            "tx-tcp-mangleid-segmentation": true,
+                            "tx-tcp-segmentation": true,
+                            "tx-tcp6-segmentation": true,
+                            "tx-udp-segmentation": true
+                        }
+                    },
+                    "ipv4": {
+                        "enabled": false,
+                        "forwarding": true
+                    },
+                    "ipv6": {
+                        "enabled": false
+                    },
+                    "mac-address": "02:00:00:00:00:00",
+                    "max-mtu": 65575,
+                    "min-mtu": 1280,
                     "mtu": 65575,
-                    "mac-address": "02:00:00:00:01:0D",
+                    "name": "black-net",
+                    "state": "up",
+                    "type": "vrf",
                     "vrf": {
                         "port": [
+                            "bond0.210",
                             "ovn-k8s-mp2"
                         ],
-                        "route-table-id": 1002
+                        "route-table-id": 1015
                     }
                 },
                 {
-                    "name": "blue-net",
-                    "type": "vrf",
-                    "state": "up",
+                    "accept-all-mac-addresses": false,
+                    "ethtool": {
+                        "feature": {
+                            "highdma": true,
+                            "rx-checksum": true,
+                            "rx-gro": true,
+                            "rx-gro-list": false,
+                            "rx-udp-gro-forwarding": false,
+                            "tx-checksum-ip-generic": true,
+                            "tx-checksum-sctp": true,
+                            "tx-generic-segmentation": true,
+                            "tx-gso-list": true,
+                            "tx-nocache-copy": false,
+                            "tx-scatter-gather-fraglist": true,
+                            "tx-sctp-segmentation": true,
+                            "tx-tcp-ecn-segmentation": true,
+                            "tx-tcp-mangleid-segmentation": true,
+                            "tx-tcp-segmentation": true,
+                            "tx-tcp6-segmentation": true,
+                            "tx-udp-segmentation": true
+                        }
+                    },
+                    "ipv4": {
+                        "enabled": false,
+                        "forwarding": true
+                    },
+                    "ipv6": {
+                        "enabled": false
+                    },
+                    "mac-address": "02:00:00:00:00:01",
+                    "max-mtu": 65575,
+                    "min-mtu": 1280,
                     "mtu": 65575,
-                    "mac-address": "02:00:00:00:01:0A",
+                    "name": "blue-net",
+                    "state": "up",
+                    "type": "vrf",
                     "vrf": {
                         "port": [
+                            "bond0.200",
                             "ovn-k8s-mp16"
                         ],
-                        "route-table-id": 1016
+                        "route-table-id": 1018
                     }
                 },
                 {
-                    "name": "br-ex",
-                    "type": "ovs-bridge",
-                    "state": "up",
-                    "bridge": {
+                    "accept-all-mac-addresses": false,
+                    "ethtool": {
+                        "feature": {
+                            "esp-hw-offload": true,
+                            "esp-tx-csum-hw-offload": true,
+                            "highdma": true,
+                            "rx-gro": true,
+                            "rx-gro-list": false,
+                            "rx-lro": false,
+                            "rx-udp-gro-forwarding": false,
+                            "rx-vlan-filter": true,
+                            "rx-vlan-hw-parse": true,
+                            "rx-vlan-stag-filter": true,
+                            "rx-vlan-stag-hw-parse": true,
+                            "tx-checksum-ip-generic": true,
+                            "tx-esp-segmentation": true,
+                            "tx-generic-segmentation": true,
+                            "tx-gre-csum-segmentation": true,
+                            "tx-gre-segmentation": true,
+                            "tx-gso-list": false,
+                            "tx-ipxip4-segmentation": true,
+                            "tx-ipxip6-segmentation": true,
+                            "tx-nocache-copy": false,
+                            "tx-scatter-gather-fraglist": false,
+                            "tx-sctp-segmentation": false,
+                            "tx-tcp-ecn-segmentation": true,
+                            "tx-tcp-mangleid-segmentation": true,
+                            "tx-tcp-segmentation": true,
+                            "tx-tcp6-segmentation": true,
+                            "tx-udp-segmentation": false,
+                            "tx-udp_tnl-csum-segmentation": true,
+                            "tx-udp_tnl-segmentation": true
+                        }
+                    },
+                    "ipv4": {
+                        "auto-route-metric": -1,
+                        "dhcp": false,
+                        "enabled": false,
+                        "forwarding": true,
+                        "prefix-route-metric": -1
+                    },
+                    "ipv6": {
+                        "auto-route-metric": -1,
+                        "autoconf": false,
+                        "dhcp": false,
+                        "enabled": false
+                    },
+                    "link-aggregation": {
+                        "mode": "active-backup",
+                        "options": {
+                            "all_slaves_active": "dropped",
+                            "arp_all_targets": "any",
+                            "arp_interval": 0,
+                            "arp_missed_max": 2,
+                            "arp_validate": "none",
+                            "downdelay": 0,
+                            "fail_over_mac": "none",
+                            "lp_interval": 1,
+                            "miimon": 140,
+                            "min_links": 0,
+                            "num_grat_arp": 1,
+                            "num_unsol_na": 1,
+                            "primary_reselect": "always",
+                            "resend_igmp": 1,
+                            "updelay": 0,
+                            "use_carrier": true
+                        },
                         "port": [
+                            "eno1",
+                            "eno2"
+                        ],
+                        "ports-config": [
                             {
-                                "name": "br-ex"
+                                "name": "eno1",
+                                "priority": 0,
+                                "queue-id": 0
                             },
                             {
-                                "name": "ens192"
+                                "name": "eno2",
+                                "priority": 0,
+                                "queue-id": 0
+                            }
+                        ]
+                    },
+                    "mac-address": "02:00:00:00:00:02",
+                    "max-mtu": 65535,
+                    "min-mtu": 68,
+                    "mtu": 9000,
+                    "name": "bond0",
+                    "state": "up",
+                    "type": "bond",
+                    "wait-ip": "any"
+                },
+                {
+                    "accept-all-mac-addresses": false,
+                    "controller": "blue-net",
+                    "ethtool": {
+                        "feature": {
+                            "highdma": true,
+                            "rx-gro": true,
+                            "rx-gro-list": false,
+                            "rx-udp-gro-forwarding": false,
+                            "tx-checksum-fcoe-crc": false,
+                            "tx-checksum-ip-generic": true,
+                            "tx-checksum-sctp": false,
+                            "tx-fcoe-segmentation": false,
+                            "tx-generic-segmentation": true,
+                            "tx-gre-csum-segmentation": true,
+                            "tx-gre-segmentation": true,
+                            "tx-gso-list": true,
+                            "tx-ipxip4-segmentation": true,
+                            "tx-ipxip6-segmentation": true,
+                            "tx-nocache-copy": false,
+                            "tx-scatter-gather-fraglist": false,
+                            "tx-sctp-segmentation": true,
+                            "tx-tcp-ecn-segmentation": true,
+                            "tx-tcp-mangleid-segmentation": true,
+                            "tx-tcp-segmentation": true,
+                            "tx-tcp6-segmentation": true,
+                            "tx-udp-segmentation": true,
+                            "tx-udp_tnl-csum-segmentation": true,
+                            "tx-udp_tnl-segmentation": true
+                        }
+                    },
+                    "ipv4": {
+                        "address": [
+                            {
+                                "ip": "198.51.100.2",
+                                "prefix-length": 30
+                            }
+                        ],
+                        "auto-route-metric": -1,
+                        "dhcp": false,
+                        "enabled": true,
+                        "forwarding": true,
+                        "prefix-route-metric": -1
+                    },
+                    "ipv6": {
+                        "auto-route-metric": -1,
+                        "autoconf": false,
+                        "dhcp": false,
+                        "enabled": false
+                    },
+                    "mac-address": "02:00:00:00:00:02",
+                    "max-mtu": 65535,
+                    "mptcp": {
+                        "address-flags": []
+                    },
+                    "mtu": 9000,
+                    "name": "bond0.200",
+                    "state": "up",
+                    "type": "vlan",
+                    "vlan": {
+                        "base-iface": "bond0",
+                        "id": 200,
+                        "loose-binding": false,
+                        "protocol": "802.1q",
+                        "registration-protocol": "none",
+                        "reorder-headers": true
+                    },
+                    "wait-ip": "any"
+                },
+                {
+                    "accept-all-mac-addresses": false,
+                    "controller": "orange-net",
+                    "ethtool": {
+                        "feature": {
+                            "highdma": true,
+                            "rx-gro": true,
+                            "rx-gro-list": false,
+                            "rx-udp-gro-forwarding": false,
+                            "tx-checksum-fcoe-crc": false,
+                            "tx-checksum-ip-generic": true,
+                            "tx-checksum-sctp": false,
+                            "tx-fcoe-segmentation": false,
+                            "tx-generic-segmentation": true,
+                            "tx-gre-csum-segmentation": true,
+                            "tx-gre-segmentation": true,
+                            "tx-gso-list": true,
+                            "tx-ipxip4-segmentation": true,
+                            "tx-ipxip6-segmentation": true,
+                            "tx-nocache-copy": false,
+                            "tx-scatter-gather-fraglist": false,
+                            "tx-sctp-segmentation": true,
+                            "tx-tcp-ecn-segmentation": true,
+                            "tx-tcp-mangleid-segmentation": true,
+                            "tx-tcp-segmentation": true,
+                            "tx-tcp6-segmentation": true,
+                            "tx-udp-segmentation": true,
+                            "tx-udp_tnl-csum-segmentation": true,
+                            "tx-udp_tnl-segmentation": true
+                        }
+                    },
+                    "ipv4": {
+                        "address": [
+                            {
+                                "ip": "198.51.100.10",
+                                "prefix-length": 30
+                            }
+                        ],
+                        "auto-route-metric": -1,
+                        "dhcp": false,
+                        "enabled": true,
+                        "forwarding": true,
+                        "prefix-route-metric": -1
+                    },
+                    "ipv6": {
+                        "auto-route-metric": -1,
+                        "autoconf": false,
+                        "dhcp": false,
+                        "enabled": false
+                    },
+                    "mac-address": "02:00:00:00:00:02",
+                    "max-mtu": 65535,
+                    "mptcp": {
+                        "address-flags": []
+                    },
+                    "mtu": 9000,
+                    "name": "bond0.208",
+                    "state": "up",
+                    "type": "vlan",
+                    "vlan": {
+                        "base-iface": "bond0",
+                        "id": 208,
+                        "loose-binding": false,
+                        "protocol": "802.1q",
+                        "registration-protocol": "none",
+                        "reorder-headers": true
+                    },
+                    "wait-ip": "any"
+                },
+                {
+                    "accept-all-mac-addresses": false,
+                    "controller": "black-net",
+                    "ethtool": {
+                        "feature": {
+                            "highdma": true,
+                            "rx-gro": true,
+                            "rx-gro-list": false,
+                            "rx-udp-gro-forwarding": false,
+                            "tx-checksum-fcoe-crc": false,
+                            "tx-checksum-ip-generic": true,
+                            "tx-checksum-sctp": false,
+                            "tx-fcoe-segmentation": false,
+                            "tx-generic-segmentation": true,
+                            "tx-gre-csum-segmentation": true,
+                            "tx-gre-segmentation": true,
+                            "tx-gso-list": true,
+                            "tx-ipxip4-segmentation": true,
+                            "tx-ipxip6-segmentation": true,
+                            "tx-nocache-copy": false,
+                            "tx-scatter-gather-fraglist": false,
+                            "tx-sctp-segmentation": true,
+                            "tx-tcp-ecn-segmentation": true,
+                            "tx-tcp-mangleid-segmentation": true,
+                            "tx-tcp-segmentation": true,
+                            "tx-tcp6-segmentation": true,
+                            "tx-udp-segmentation": true,
+                            "tx-udp_tnl-csum-segmentation": true,
+                            "tx-udp_tnl-segmentation": true
+                        }
+                    },
+                    "ipv4": {
+                        "address": [
+                            {
+                                "ip": "198.51.100.14",
+                                "prefix-length": 30
+                            }
+                        ],
+                        "auto-route-metric": -1,
+                        "dhcp": false,
+                        "enabled": true,
+                        "forwarding": true,
+                        "prefix-route-metric": -1
+                    },
+                    "ipv6": {
+                        "auto-route-metric": -1,
+                        "autoconf": false,
+                        "dhcp": false,
+                        "enabled": false
+                    },
+                    "mac-address": "02:00:00:00:00:02",
+                    "max-mtu": 65535,
+                    "mptcp": {
+                        "address-flags": []
+                    },
+                    "mtu": 9000,
+                    "name": "bond0.210",
+                    "state": "up",
+                    "type": "vlan",
+                    "vlan": {
+                        "base-iface": "bond0",
+                        "id": 210,
+                        "loose-binding": false,
+                        "protocol": "802.1q",
+                        "registration-protocol": "none",
+                        "reorder-headers": true
+                    },
+                    "wait-ip": "any"
+                },
+                {
+                    "bridge": {
+                        "options": {
+                            "datapath": "",
+                            "fail-mode": "",
+                            "mcast-snooping-enable": false,
+                            "rstp": false,
+                            "stp": {
+                                "enabled": false
+                            }
+                        },
+                        "port": [
+                            {
+                                "name": "bond0.3"
+                            },
+                            {
+                                "name": "br-ex"
                             },
                             {
                                 "name": "patch-br-ex_cluster_udn_black.net_worker-1-to-br-int"
@@ -75,800 +438,1314 @@
                                 "name": "patch-br-ex_worker-1-to-br-int"
                             }
                         ]
-                    }
+                    },
+                    "ipv4": {
+                        "auto-dns": true,
+                        "auto-gateway": true,
+                        "auto-route-metric": -1,
+                        "auto-route-table-id": 0,
+                        "auto-routes": true,
+                        "dhcp": true,
+                        "dhcp-send-hostname": true,
+                        "enabled": true,
+                        "prefix-route-metric": -1
+                    },
+                    "ipv6": {
+                        "addr-gen-mode": "stable-privacy",
+                        "auto-dns": true,
+                        "auto-gateway": true,
+                        "auto-route-metric": -1,
+                        "auto-route-table-id": 0,
+                        "auto-routes": true,
+                        "autoconf": true,
+                        "dhcp": true,
+                        "dhcp-send-hostname": true,
+                        "enabled": true
+                    },
+                    "name": "br-ex",
+                    "ovs-db": {
+                        "external_ids": {},
+                        "other_config": {
+                            "hwaddr": "02:00:00:00:00:02"
+                        }
+                    },
+                    "state": "up",
+                    "type": "ovs-bridge",
+                    "wait-ip": "any"
                 },
                 {
-                    "name": "br-ex",
-                    "type": "ovs-interface",
-                    "state": "up",
+                    "accept-all-mac-addresses": false,
                     "controller": "br-ex",
-                    "mtu": 1500,
-                    "mac-address": "02:00:00:00:00:01",
+                    "ethtool": {
+                        "feature": {
+                            "highdma": true,
+                            "rx-gro": true,
+                            "rx-gro-list": false,
+                            "rx-udp-gro-forwarding": false,
+                            "tx-checksum-ip-generic": true,
+                            "tx-generic-segmentation": true,
+                            "tx-gre-csum-segmentation": true,
+                            "tx-gre-segmentation": true,
+                            "tx-gso-list": true,
+                            "tx-ipxip4-segmentation": true,
+                            "tx-ipxip6-segmentation": true,
+                            "tx-nocache-copy": false,
+                            "tx-scatter-gather-fraglist": true,
+                            "tx-sctp-segmentation": true,
+                            "tx-tcp-ecn-segmentation": true,
+                            "tx-tcp-mangleid-segmentation": true,
+                            "tx-tcp-segmentation": true,
+                            "tx-tcp6-segmentation": true,
+                            "tx-udp-segmentation": true,
+                            "tx-udp_tnl-csum-segmentation": true,
+                            "tx-udp_tnl-segmentation": true,
+                            "tx-vlan-hw-insert": true,
+                            "tx-vlan-stag-hw-insert": true
+                        }
+                    },
                     "ipv4": {
-                        "enabled": true,
                         "address": [
                             {
-                                "ip": "192.0.2.231",
+                                "ip": "192.0.2.99",
                                 "prefix-length": 24
                             },
                             {
                                 "ip": "169.254.0.2",
                                 "prefix-length": 17
-                            }
-                        ]
-                    }
-                },
-                {
-                    "name": "br-int",
-                    "type": "ovs-interface",
-                    "state": "ignore",
-                    "controller": "br-int",
-                    "mtu": 1400,
-                    "mac-address": "02:00:00:00:00:02"
-                },
-                {
-                    "name": "br-vmdata",
-                    "type": "ovs-bridge",
-                    "state": "up",
-                    "description": "Bridge to the trunk network for VM traffic",
-                    "bridge": {
-                        "port": [
-                            {
-                                "name": "ens224"
                             },
                             {
-                                "name": "ovs-vlan-1920",
+                                "ip": "192.0.2.230",
+                                "prefix-length": 32,
+                                "protocol": "0x55"
+                            },
+                            {
+                                "ip": "192.0.2.231",
+                                "prefix-length": 32,
+                                "protocol": "0x55"
+                            }
+                        ],
+                        "auto-route-metric": 48,
+                        "dhcp": false,
+                        "enabled": true,
+                        "forwarding": true,
+                        "prefix-route-metric": 48
+                    },
+                    "ipv6": {
+                        "addr-gen-mode": "eui64",
+                        "address": [
+                            {
+                                "ip": "fd69::2",
+                                "prefix-length": 112
+                            },
+                            {
+                                "ip": "2001:db8::99",
+                                "prefix-length": 64
+                            },
+                            {
+                                "ip": "fe80::2",
+                                "prefix-length": 64
+                            }
+                        ],
+                        "auto-route-metric": 48,
+                        "autoconf": false,
+                        "dhcp": false,
+                        "enabled": true
+                    },
+                    "mac-address": "02:00:00:00:00:02",
+                    "max-mtu": 65535,
+                    "min-mtu": 68,
+                    "mptcp": {
+                        "address-flags": []
+                    },
+                    "mtu": 9000,
+                    "name": "br-ex",
+                    "state": "up",
+                    "type": "ovs-interface",
+                    "wait-ip": "any"
+                },
+                {
+                    "accept-all-mac-addresses": false,
+                    "bridge": {
+                        "options": {
+                            "group-addr": "01:80:C2:00:00:00",
+                            "group-forward-mask": 0,
+                            "group-fwd-mask": 0,
+                            "hash-max": 4096,
+                            "mac-ageing-time": 300,
+                            "multicast-last-member-count": 2,
+                            "multicast-last-member-interval": 100,
+                            "multicast-membership-interval": 26000,
+                            "multicast-querier": false,
+                            "multicast-querier-interval": 25500,
+                            "multicast-query-interval": 12500,
+                            "multicast-query-response-interval": 1000,
+                            "multicast-query-use-ifaddr": false,
+                            "multicast-router": "auto",
+                            "multicast-snooping": true,
+                            "multicast-startup-query-count": 2,
+                            "multicast-startup-query-interval": 3125,
+                            "stp": {
+                                "enabled": false,
+                                "forward-delay": 15,
+                                "hello-time": 2,
+                                "max-age": 20,
+                                "priority": 32768
+                            },
+                            "vlan-default-pvid": 0,
+                            "vlan-protocol": "802.1q"
+                        },
+                        "port": [
+                            {
+                                "name": "evx4.bec79cb6",
+                                "stp-hairpin-mode": false,
+                                "stp-path-cost": 100,
+                                "stp-priority": 32,
+                                "vlan": {
+                                    "enable-native": false,
+                                    "mode": "trunk",
+                                    "trunk-tags": [
+                                        {
+                                            "id": 3
+                                        }
+                                    ]
+                                }
+                            },
+                            {
+                                "name": "ovl2-purple-net",
+                                "stp-hairpin-mode": false,
+                                "stp-path-cost": 100,
+                                "stp-priority": 32,
                                 "vlan": {
                                     "mode": "access",
-                                    "tag": 1920
+                                    "tag": 3,
+                                    "trunk-tags": []
                                 }
                             }
                         ]
+                    },
+                    "ethtool": {
+                        "feature": {
+                            "highdma": true,
+                            "rx-gro": true,
+                            "rx-gro-list": false,
+                            "rx-udp-gro-forwarding": false,
+                            "tx-checksum-ip-generic": true,
+                            "tx-esp-segmentation": true,
+                            "tx-fcoe-segmentation": false,
+                            "tx-generic-segmentation": true,
+                            "tx-gre-csum-segmentation": true,
+                            "tx-gre-segmentation": true,
+                            "tx-gso-list": true,
+                            "tx-gso-partial": true,
+                            "tx-gso-robust": false,
+                            "tx-ipxip4-segmentation": true,
+                            "tx-ipxip6-segmentation": true,
+                            "tx-nocache-copy": false,
+                            "tx-scatter-gather-fraglist": true,
+                            "tx-sctp-segmentation": true,
+                            "tx-tcp-ecn-segmentation": true,
+                            "tx-tcp-mangleid-segmentation": true,
+                            "tx-tcp-segmentation": true,
+                            "tx-tcp6-segmentation": true,
+                            "tx-tunnel-remcsum-segmentation": true,
+                            "tx-udp-segmentation": true,
+                            "tx-udp_tnl-csum-segmentation": true,
+                            "tx-udp_tnl-segmentation": true,
+                            "tx-vlan-hw-insert": true,
+                            "tx-vlan-stag-hw-insert": true
+                        }
+                    },
+                    "ipv4": {
+                        "enabled": false,
+                        "forwarding": true
+                    },
+                    "ipv6": {
+                        "address": [
+                            {
+                                "ip": "fe80::ff:1",
+                                "prefix-length": 64,
+                                "protocol": "kernel_ll"
+                            }
+                        ],
+                        "enabled": true
+                    },
+                    "mac-address": "02:00:00:00:00:03",
+                    "max-mtu": 65535,
+                    "min-mtu": 68,
+                    "mtu": 1400,
+                    "name": "evbr.bec79cb6",
+                    "state": "up",
+                    "type": "linux-bridge"
+                },
+                {
+                    "accept-all-mac-addresses": false,
+                    "controller": "evbr.bec79cb6",
+                    "ethtool": {
+                        "feature": {
+                            "rx-checksum": true,
+                            "rx-gro": true,
+                            "rx-gro-list": false,
+                            "rx-udp-gro-forwarding": false,
+                            "tx-checksum-ip-generic": true,
+                            "tx-generic-segmentation": true,
+                            "tx-gso-list": true,
+                            "tx-nocache-copy": false,
+                            "tx-scatter-gather-fraglist": true,
+                            "tx-sctp-segmentation": true,
+                            "tx-tcp-ecn-segmentation": true,
+                            "tx-tcp-mangleid-segmentation": true,
+                            "tx-tcp-segmentation": true,
+                            "tx-tcp6-segmentation": true,
+                            "tx-udp-segmentation": true
+                        }
+                    },
+                    "ipv4": {
+                        "enabled": false,
+                        "forwarding": true
+                    },
+                    "ipv6": {
+                        "address": [
+                            {
+                                "ip": "fe80::3",
+                                "prefix-length": 64,
+                                "protocol": "kernel_ll"
+                            }
+                        ],
+                        "enabled": true
+                    },
+                    "mac-address": "02:00:00:00:00:03",
+                    "max-mtu": 65535,
+                    "min-mtu": 68,
+                    "mtu": 8900,
+                    "name": "evx4.bec79cb6",
+                    "state": "up",
+                    "type": "vxlan",
+                    "vxlan": {
+                        "destination-port": 4789,
+                        "id": 0,
+                        "learning": false,
+                        "local": "192.0.2.99"
                     }
                 },
                 {
-                    "name": "ens161",
-                    "type": "ethernet",
-                    "state": "down",
-                    "mtu": 1500,
-                    "mac-address": "02:00:00:00:00:03"
-                },
-                {
-                    "name": "ens192",
-                    "type": "ethernet",
-                    "state": "up",
-                    "controller": "br-ex",
-                    "mtu": 1500,
-                    "mac-address": "02:00:00:00:00:01"
-                },
-                {
-                    "name": "ens224",
-                    "type": "ethernet",
-                    "state": "up",
-                    "controller": "br-vmdata",
-                    "mtu": 1500,
-                    "mac-address": "02:00:00:00:00:04"
-                },
-                {
-                    "name": "ens224.456",
-                    "type": "vlan",
-                    "state": "up",
-                    "mtu": 1500,
+                    "accept-all-mac-addresses": false,
+                    "ethtool": {
+                        "feature": {
+                            "highdma": true,
+                            "rx-checksum": true,
+                            "rx-gro": true,
+                            "rx-gro-list": false,
+                            "rx-udp-gro-forwarding": false,
+                            "tx-checksum-ip-generic": true,
+                            "tx-checksum-sctp": true,
+                            "tx-generic-segmentation": true,
+                            "tx-gso-list": true,
+                            "tx-nocache-copy": false,
+                            "tx-scatter-gather-fraglist": true,
+                            "tx-sctp-segmentation": true,
+                            "tx-tcp-ecn-segmentation": true,
+                            "tx-tcp-mangleid-segmentation": true,
+                            "tx-tcp-segmentation": true,
+                            "tx-tcp6-segmentation": true,
+                            "tx-udp-segmentation": true
+                        }
+                    },
+                    "ipv4": {
+                        "enabled": false,
+                        "forwarding": true
+                    },
+                    "ipv6": {
+                        "enabled": false
+                    },
                     "mac-address": "02:00:00:00:00:04",
-                    "vlan": {
-                        "base-iface": "ens224",
-                        "id": 456,
-                        "protocol": "802.1q"
-                    }
-                },
-                {
-                    "name": "ens256",
-                    "type": "ethernet",
-                    "state": "down",
-                    "mtu": 1500,
-                    "mac-address": "02:00:00:00:00:05"
-                },
-                {
-                    "name": "genev_sys_6081",
-                    "type": "unknown",
-                    "state": "ignore",
-                    "mac-address": "02:00:00:00:00:07"
-                },
-                {
-                    "name": "green-net",
-                    "type": "vrf",
-                    "state": "up",
+                    "max-mtu": 65575,
+                    "min-mtu": 1280,
                     "mtu": 65575,
-                    "mac-address": "02:00:00:00:01:0E",
+                    "name": "green-net",
+                    "state": "up",
+                    "type": "vrf",
                     "vrf": {
                         "port": [
                             "ovn-k8s-mp14"
                         ],
-                        "route-table-id": 1014
+                        "route-table-id": 1025
                     }
                 },
                 {
-                    "name": "lo",
-                    "type": "loopback",
-                    "state": "up",
-                    "mtu": 65536,
-                    "mac-address": "02:00:00:00:00:08",
+                    "accept-all-mac-addresses": false,
+                    "ethtool": {
+                        "feature": {
+                            "highdma": true,
+                            "rx-checksum": true,
+                            "rx-gro": true,
+                            "rx-gro-list": false,
+                            "rx-udp-gro-forwarding": false,
+                            "tx-checksum-ip-generic": true,
+                            "tx-checksum-sctp": true,
+                            "tx-generic-segmentation": true,
+                            "tx-gso-list": true,
+                            "tx-nocache-copy": false,
+                            "tx-scatter-gather-fraglist": true,
+                            "tx-sctp-segmentation": true,
+                            "tx-tcp-ecn-segmentation": true,
+                            "tx-tcp-mangleid-segmentation": true,
+                            "tx-tcp-segmentation": true,
+                            "tx-tcp6-segmentation": true,
+                            "tx-udp-segmentation": true
+                        }
+                    },
                     "ipv4": {
-                        "enabled": true,
-                        "address": [
-                            {
-                                "ip": "127.0.0.1",
-                                "prefix-length": 8
-                            }
-                        ]
-                    }
-                },
-                {
-                    "name": "orange-net",
-                    "type": "vrf",
-                    "state": "up",
+                        "enabled": false,
+                        "forwarding": true
+                    },
+                    "ipv6": {
+                        "enabled": false
+                    },
+                    "mac-address": "02:00:00:00:00:05",
+                    "max-mtu": 65575,
+                    "min-mtu": 1280,
                     "mtu": 65575,
-                    "mac-address": "02:00:00:00:01:0C",
+                    "name": "orange-net",
+                    "state": "up",
+                    "type": "vrf",
                     "vrf": {
                         "port": [
+                            "bond0.208",
                             "ovn-k8s-mp13"
                         ],
-                        "route-table-id": 1013
+                        "route-table-id": 1017
                     }
                 },
                 {
-                    "name": "ovn-k8s-mp0",
-                    "type": "ovs-interface",
-                    "state": "ignore",
+                    "accept-all-mac-addresses": false,
                     "controller": "br-int",
-                    "mtu": 1400,
-                    "mac-address": "02:00:00:00:00:09",
+                    "ethtool": {
+                        "feature": {
+                            "highdma": true,
+                            "rx-gro": true,
+                            "rx-gro-list": false,
+                            "rx-udp-gro-forwarding": false,
+                            "tx-checksum-ip-generic": true,
+                            "tx-generic-segmentation": true,
+                            "tx-gre-csum-segmentation": true,
+                            "tx-gre-segmentation": true,
+                            "tx-gso-list": true,
+                            "tx-ipxip4-segmentation": true,
+                            "tx-ipxip6-segmentation": true,
+                            "tx-nocache-copy": false,
+                            "tx-scatter-gather-fraglist": true,
+                            "tx-sctp-segmentation": true,
+                            "tx-tcp-ecn-segmentation": true,
+                            "tx-tcp-mangleid-segmentation": true,
+                            "tx-tcp-segmentation": true,
+                            "tx-tcp6-segmentation": true,
+                            "tx-udp-segmentation": true,
+                            "tx-udp_tnl-csum-segmentation": true,
+                            "tx-udp_tnl-segmentation": true,
+                            "tx-vlan-hw-insert": true,
+                            "tx-vlan-stag-hw-insert": true
+                        }
+                    },
                     "ipv4": {
-                        "enabled": true,
                         "address": [
                             {
-                                "ip": "10.131.0.2",
+                                "ip": "10.128.0.2",
                                 "prefix-length": 23
                             }
-                        ]
-                    }
+                        ],
+                        "enabled": true,
+                        "forwarding": true
+                    },
+                    "ipv6": {
+                        "address": [
+                            {
+                                "ip": "fd01:0:0:1::2",
+                                "prefix-length": 64
+                            },
+                            {
+                                "ip": "fe80::6",
+                                "prefix-length": 64,
+                                "protocol": "kernel_ll"
+                            }
+                        ],
+                        "enabled": true
+                    },
+                    "mac-address": "02:00:00:00:00:06",
+                    "max-mtu": 65535,
+                    "min-mtu": 68,
+                    "mptcp": {
+                        "address-flags": []
+                    },
+                    "mtu": 8900,
+                    "name": "ovn-k8s-mp0",
+                    "ovs-db": {
+                        "external_ids": {
+                            "ovn-installed": "true"
+                        },
+                        "other_config": {}
+                    },
+                    "state": "ignore",
+                    "type": "ovs-interface"
                 },
                 {
-                    "name": "ovn-k8s-mp12",
-                    "type": "ovs-interface",
-                    "state": "ignore",
+                    "accept-all-mac-addresses": true,
                     "controller": "br-int",
-                    "mtu": 1400,
-                    "mac-address": "02:00:00:00:02:0B",
+                    "ethtool": {
+                        "feature": {
+                            "highdma": true,
+                            "rx-gro": true,
+                            "rx-gro-list": false,
+                            "rx-udp-gro-forwarding": false,
+                            "tx-checksum-ip-generic": true,
+                            "tx-generic-segmentation": true,
+                            "tx-gre-csum-segmentation": true,
+                            "tx-gre-segmentation": true,
+                            "tx-gso-list": true,
+                            "tx-ipxip4-segmentation": true,
+                            "tx-ipxip6-segmentation": true,
+                            "tx-nocache-copy": false,
+                            "tx-scatter-gather-fraglist": true,
+                            "tx-sctp-segmentation": true,
+                            "tx-tcp-ecn-segmentation": true,
+                            "tx-tcp-mangleid-segmentation": true,
+                            "tx-tcp-segmentation": true,
+                            "tx-tcp6-segmentation": true,
+                            "tx-udp-segmentation": true,
+                            "tx-udp_tnl-csum-segmentation": true,
+                            "tx-udp_tnl-segmentation": true,
+                            "tx-vlan-hw-insert": true,
+                            "tx-vlan-stag-hw-insert": true
+                        }
+                    },
                     "ipv4": {
-                        "enabled": true,
                         "address": [
                             {
                                 "ip": "10.56.2.2",
                                 "prefix-length": 23
                             }
-                        ]
-                    }
+                        ],
+                        "enabled": true,
+                        "forwarding": true
+                    },
+                    "ipv6": {
+                        "address": [
+                            {
+                                "ip": "fe80::7",
+                                "prefix-length": 64,
+                                "protocol": "kernel_ll"
+                            }
+                        ],
+                        "enabled": true
+                    },
+                    "mac-address": "02:00:00:00:00:07",
+                    "max-mtu": 65535,
+                    "min-mtu": 68,
+                    "mptcp": {
+                        "address-flags": []
+                    },
+                    "mtu": 8900,
+                    "name": "ovn-k8s-mp12",
+                    "ovs-db": {
+                        "external_ids": {
+                            "k8s.ovn.org/network": "cluster_udn_red-net",
+                            "ovn-installed": "true"
+                        },
+                        "other_config": {}
+                    },
+                    "state": "ignore",
+                    "type": "ovs-interface"
                 },
                 {
-                    "name": "ovn-k8s-mp13",
-                    "type": "ovs-interface",
-                    "state": "ignore",
+                    "accept-all-mac-addresses": true,
                     "controller": "br-int",
-                    "mtu": 1400,
-                    "mac-address": "02:00:00:00:02:0C",
+                    "ethtool": {
+                        "feature": {
+                            "highdma": true,
+                            "rx-gro": true,
+                            "rx-gro-list": false,
+                            "rx-udp-gro-forwarding": false,
+                            "tx-checksum-ip-generic": true,
+                            "tx-generic-segmentation": true,
+                            "tx-gre-csum-segmentation": true,
+                            "tx-gre-segmentation": true,
+                            "tx-gso-list": true,
+                            "tx-ipxip4-segmentation": true,
+                            "tx-ipxip6-segmentation": true,
+                            "tx-nocache-copy": false,
+                            "tx-scatter-gather-fraglist": true,
+                            "tx-sctp-segmentation": true,
+                            "tx-tcp-ecn-segmentation": true,
+                            "tx-tcp-mangleid-segmentation": true,
+                            "tx-tcp-segmentation": true,
+                            "tx-tcp6-segmentation": true,
+                            "tx-udp-segmentation": true,
+                            "tx-udp_tnl-csum-segmentation": true,
+                            "tx-udp_tnl-segmentation": true,
+                            "tx-vlan-hw-insert": true,
+                            "tx-vlan-stag-hw-insert": true
+                        }
+                    },
                     "ipv4": {
-                        "enabled": true,
                         "address": [
                             {
                                 "ip": "10.56.8.2",
                                 "prefix-length": 24
                             }
-                        ]
-                    }
+                        ],
+                        "enabled": true,
+                        "forwarding": true
+                    },
+                    "ipv6": {
+                        "address": [
+                            {
+                                "ip": "fe80::8",
+                                "prefix-length": 64,
+                                "protocol": "kernel_ll"
+                            }
+                        ],
+                        "enabled": true
+                    },
+                    "mac-address": "02:00:00:00:00:08",
+                    "max-mtu": 65535,
+                    "min-mtu": 68,
+                    "mptcp": {
+                        "address-flags": []
+                    },
+                    "mtu": 8900,
+                    "name": "ovn-k8s-mp13",
+                    "ovs-db": {
+                        "external_ids": {
+                            "k8s.ovn.org/network": "cluster_udn_orange-net",
+                            "ovn-installed": "true"
+                        },
+                        "other_config": {}
+                    },
+                    "state": "ignore",
+                    "type": "ovs-interface"
                 },
                 {
-                    "name": "ovn-k8s-mp14",
-                    "type": "ovs-interface",
-                    "state": "ignore",
+                    "accept-all-mac-addresses": true,
                     "controller": "br-int",
-                    "mtu": 1400,
-                    "mac-address": "02:00:00:00:02:0E",
+                    "ethtool": {
+                        "feature": {
+                            "highdma": true,
+                            "rx-gro": true,
+                            "rx-gro-list": false,
+                            "rx-udp-gro-forwarding": false,
+                            "tx-checksum-ip-generic": true,
+                            "tx-generic-segmentation": true,
+                            "tx-gre-csum-segmentation": true,
+                            "tx-gre-segmentation": true,
+                            "tx-gso-list": true,
+                            "tx-ipxip4-segmentation": true,
+                            "tx-ipxip6-segmentation": true,
+                            "tx-nocache-copy": false,
+                            "tx-scatter-gather-fraglist": true,
+                            "tx-sctp-segmentation": true,
+                            "tx-tcp-ecn-segmentation": true,
+                            "tx-tcp-mangleid-segmentation": true,
+                            "tx-tcp-segmentation": true,
+                            "tx-tcp6-segmentation": true,
+                            "tx-udp-segmentation": true,
+                            "tx-udp_tnl-csum-segmentation": true,
+                            "tx-udp_tnl-segmentation": true,
+                            "tx-vlan-hw-insert": true,
+                            "tx-vlan-stag-hw-insert": true
+                        }
+                    },
                     "ipv4": {
-                        "enabled": true,
                         "address": [
                             {
                                 "ip": "10.56.4.2",
                                 "prefix-length": 24
                             }
-                        ]
-                    }
+                        ],
+                        "enabled": true,
+                        "forwarding": true
+                    },
+                    "ipv6": {
+                        "address": [
+                            {
+                                "ip": "fe80::9",
+                                "prefix-length": 64,
+                                "protocol": "kernel_ll"
+                            }
+                        ],
+                        "enabled": true
+                    },
+                    "mac-address": "02:00:00:00:00:09",
+                    "max-mtu": 65535,
+                    "min-mtu": 68,
+                    "mptcp": {
+                        "address-flags": []
+                    },
+                    "mtu": 8900,
+                    "name": "ovn-k8s-mp14",
+                    "ovs-db": {
+                        "external_ids": {
+                            "k8s.ovn.org/network": "cluster_udn_green-net",
+                            "ovn-installed": "true"
+                        },
+                        "other_config": {}
+                    },
+                    "state": "ignore",
+                    "type": "ovs-interface"
                 },
                 {
-                    "name": "ovn-k8s-mp16",
-                    "type": "ovs-interface",
-                    "state": "ignore",
+                    "accept-all-mac-addresses": true,
                     "controller": "br-int",
-                    "mtu": 1400,
-                    "mac-address": "02:00:00:00:02:0A",
+                    "ethtool": {
+                        "feature": {
+                            "highdma": true,
+                            "rx-gro": true,
+                            "rx-gro-list": false,
+                            "rx-udp-gro-forwarding": false,
+                            "tx-checksum-ip-generic": true,
+                            "tx-generic-segmentation": true,
+                            "tx-gre-csum-segmentation": true,
+                            "tx-gre-segmentation": true,
+                            "tx-gso-list": true,
+                            "tx-ipxip4-segmentation": true,
+                            "tx-ipxip6-segmentation": true,
+                            "tx-nocache-copy": false,
+                            "tx-scatter-gather-fraglist": true,
+                            "tx-sctp-segmentation": true,
+                            "tx-tcp-ecn-segmentation": true,
+                            "tx-tcp-mangleid-segmentation": true,
+                            "tx-tcp-segmentation": true,
+                            "tx-tcp6-segmentation": true,
+                            "tx-udp-segmentation": true,
+                            "tx-udp_tnl-csum-segmentation": true,
+                            "tx-udp_tnl-segmentation": true,
+                            "tx-vlan-hw-insert": true,
+                            "tx-vlan-stag-hw-insert": true
+                        }
+                    },
                     "ipv4": {
-                        "enabled": true,
                         "address": [
                             {
                                 "ip": "10.56.0.2",
                                 "prefix-length": 23
                             }
-                        ]
-                    }
+                        ],
+                        "enabled": true,
+                        "forwarding": true
+                    },
+                    "ipv6": {
+                        "address": [
+                            {
+                                "ip": "fe80::a",
+                                "prefix-length": 64,
+                                "protocol": "kernel_ll"
+                            }
+                        ],
+                        "enabled": true
+                    },
+                    "mac-address": "02:00:00:00:00:0a",
+                    "max-mtu": 65535,
+                    "min-mtu": 68,
+                    "mptcp": {
+                        "address-flags": []
+                    },
+                    "mtu": 8900,
+                    "name": "ovn-k8s-mp16",
+                    "ovs-db": {
+                        "external_ids": {
+                            "k8s.ovn.org/network": "cluster_udn_blue-net",
+                            "ovn-installed": "true"
+                        },
+                        "other_config": {}
+                    },
+                    "state": "ignore",
+                    "type": "ovs-interface"
                 },
                 {
-                    "name": "ovn-k8s-mp2",
-                    "type": "ovs-interface",
-                    "state": "ignore",
+                    "accept-all-mac-addresses": true,
                     "controller": "br-int",
-                    "mtu": 1400,
-                    "mac-address": "02:00:00:00:02:0D",
+                    "ethtool": {
+                        "feature": {
+                            "highdma": true,
+                            "rx-gro": true,
+                            "rx-gro-list": false,
+                            "rx-udp-gro-forwarding": false,
+                            "tx-checksum-ip-generic": true,
+                            "tx-generic-segmentation": true,
+                            "tx-gre-csum-segmentation": true,
+                            "tx-gre-segmentation": true,
+                            "tx-gso-list": true,
+                            "tx-ipxip4-segmentation": true,
+                            "tx-ipxip6-segmentation": true,
+                            "tx-nocache-copy": false,
+                            "tx-scatter-gather-fraglist": true,
+                            "tx-sctp-segmentation": true,
+                            "tx-tcp-ecn-segmentation": true,
+                            "tx-tcp-mangleid-segmentation": true,
+                            "tx-tcp-segmentation": true,
+                            "tx-tcp6-segmentation": true,
+                            "tx-udp-segmentation": true,
+                            "tx-udp_tnl-csum-segmentation": true,
+                            "tx-udp_tnl-segmentation": true,
+                            "tx-vlan-hw-insert": true,
+                            "tx-vlan-stag-hw-insert": true
+                        }
+                    },
                     "ipv4": {
-                        "enabled": true,
                         "address": [
                             {
                                 "ip": "10.56.10.2",
                                 "prefix-length": 23
                             }
-                        ]
-                    }
+                        ],
+                        "enabled": true,
+                        "forwarding": true
+                    },
+                    "ipv6": {
+                        "address": [
+                            {
+                                "ip": "fe80::b",
+                                "prefix-length": 64,
+                                "protocol": "kernel_ll"
+                            }
+                        ],
+                        "enabled": true
+                    },
+                    "mac-address": "02:00:00:00:00:0b",
+                    "max-mtu": 65535,
+                    "min-mtu": 68,
+                    "mptcp": {
+                        "address-flags": []
+                    },
+                    "mtu": 8900,
+                    "name": "ovn-k8s-mp2",
+                    "ovs-db": {
+                        "external_ids": {
+                            "k8s.ovn.org/network": "cluster_udn_black-net",
+                            "ovn-installed": "true"
+                        },
+                        "other_config": {}
+                    },
+                    "state": "ignore",
+                    "type": "ovs-interface"
                 },
                 {
-                    "name": "ovn-k8s-mp28",
-                    "type": "ovs-interface",
-                    "state": "ignore",
+                    "accept-all-mac-addresses": true,
                     "controller": "br-int",
-                    "mtu": 1400,
-                    "mac-address": "02:00:00:00:02:0F",
+                    "ethtool": {
+                        "feature": {
+                            "highdma": true,
+                            "rx-gro": true,
+                            "rx-gro-list": false,
+                            "rx-udp-gro-forwarding": false,
+                            "tx-checksum-ip-generic": true,
+                            "tx-generic-segmentation": true,
+                            "tx-gre-csum-segmentation": true,
+                            "tx-gre-segmentation": true,
+                            "tx-gso-list": true,
+                            "tx-ipxip4-segmentation": true,
+                            "tx-ipxip6-segmentation": true,
+                            "tx-nocache-copy": false,
+                            "tx-scatter-gather-fraglist": true,
+                            "tx-sctp-segmentation": true,
+                            "tx-tcp-ecn-segmentation": true,
+                            "tx-tcp-mangleid-segmentation": true,
+                            "tx-tcp-segmentation": true,
+                            "tx-tcp6-segmentation": true,
+                            "tx-udp-segmentation": true,
+                            "tx-udp_tnl-csum-segmentation": true,
+                            "tx-udp_tnl-segmentation": true,
+                            "tx-vlan-hw-insert": true,
+                            "tx-vlan-stag-hw-insert": true
+                        }
+                    },
                     "ipv4": {
-                        "enabled": true,
                         "address": [
                             {
                                 "ip": "10.56.12.2",
                                 "prefix-length": 23
                             }
-                        ]
-                    }
-                },
-                {
-                    "name": "ovs-vlan-1920",
-                    "type": "ovs-interface",
-                    "state": "up",
-                    "description": "OVS inferface on VLAN 1920",
-                    "controller": "br-vmdata",
-                    "mtu": 1500,
-                    "mac-address": "02:00:00:00:00:0B"
-                },
-                {
-                    "name": "patch-br-ex_cluster_udn_black.net_worker-1-to-br-int",
-                    "type": "ovs-interface",
+                        ],
+                        "enabled": true,
+                        "forwarding": true
+                    },
+                    "ipv6": {
+                        "address": [
+                            {
+                                "ip": "fe80::c",
+                                "prefix-length": 64,
+                                "protocol": "kernel_ll"
+                            }
+                        ],
+                        "enabled": true
+                    },
+                    "mac-address": "02:00:00:00:00:0c",
+                    "max-mtu": 65535,
+                    "min-mtu": 68,
+                    "mptcp": {
+                        "address-flags": []
+                    },
+                    "mtu": 1400,
+                    "name": "ovn-k8s-mp28",
+                    "ovs-db": {
+                        "external_ids": {
+                            "k8s.ovn.org/network": "cluster_udn_purple-net",
+                            "ovn-installed": "true"
+                        },
+                        "other_config": {}
+                    },
                     "state": "ignore",
-                    "controller": "br-ex",
-                    "patch": {
-                        "peer": "patch-br-int-to-br-ex_cluster_udn_black.net_worker-1"
-                    }
+                    "type": "ovs-interface"
                 },
                 {
-                    "name": "patch-br-ex_cluster_udn_blue.net_worker-1-to-br-int",
-                    "type": "ovs-interface",
-                    "state": "ignore",
-                    "controller": "br-ex",
-                    "patch": {
-                        "peer": "patch-br-int-to-br-ex_cluster_udn_blue.net_worker-1"
-                    }
-                },
-                {
-                    "name": "patch-br-ex_cluster_udn_green.net_worker-1-to-br-int",
-                    "type": "ovs-interface",
-                    "state": "ignore",
-                    "controller": "br-ex",
-                    "patch": {
-                        "peer": "patch-br-int-to-br-ex_cluster_udn_green.net_worker-1"
-                    }
-                },
-                {
-                    "name": "patch-br-ex_cluster_udn_orange.net_worker-1-to-br-int",
-                    "type": "ovs-interface",
-                    "state": "ignore",
-                    "controller": "br-ex",
-                    "patch": {
-                        "peer": "patch-br-int-to-br-ex_cluster_udn_orange.net_worker-1"
-                    }
-                },
-                {
-                    "name": "patch-br-ex_cluster_udn_purple.net_worker-1-to-br-int",
-                    "type": "ovs-interface",
-                    "state": "ignore",
-                    "controller": "br-ex",
-                    "patch": {
-                        "peer": "patch-br-int-to-br-ex_cluster_udn_purple.net_worker-1"
-                    }
-                },
-                {
-                    "name": "patch-br-ex_cluster_udn_red.net_worker-1-to-br-int",
-                    "type": "ovs-interface",
-                    "state": "ignore",
-                    "controller": "br-ex",
-                    "patch": {
-                        "peer": "patch-br-int-to-br-ex_cluster_udn_red.net_worker-1"
-                    }
-                },
-                {
-                    "name": "patch-br-ex_worker-1-to-br-int",
-                    "type": "ovs-interface",
-                    "state": "ignore",
-                    "controller": "br-ex",
-                    "patch": {
-                        "peer": "patch-br-int-to-br-ex_worker-1"
-                    }
-                },
-                {
-                    "name": "patch-br-int-to-br-ex_cluster_udn_black.net_worker-1",
-                    "type": "ovs-interface",
-                    "state": "ignore",
-                    "controller": "br-int",
-                    "patch": {
-                        "peer": "patch-br-ex_cluster_udn_black.net_worker-1-to-br-int"
-                    }
-                },
-                {
-                    "name": "patch-br-int-to-br-ex_cluster_udn_blue.net_worker-1",
-                    "type": "ovs-interface",
-                    "state": "ignore",
-                    "controller": "br-int",
-                    "patch": {
-                        "peer": "patch-br-ex_cluster_udn_blue.net_worker-1-to-br-int"
-                    }
-                },
-                {
-                    "name": "patch-br-int-to-br-ex_cluster_udn_green.net_worker-1",
-                    "type": "ovs-interface",
-                    "state": "ignore",
-                    "controller": "br-int",
-                    "patch": {
-                        "peer": "patch-br-ex_cluster_udn_green.net_worker-1-to-br-int"
-                    }
-                },
-                {
-                    "name": "patch-br-int-to-br-ex_cluster_udn_orange.net_worker-1",
-                    "type": "ovs-interface",
-                    "state": "ignore",
-                    "controller": "br-int",
-                    "patch": {
-                        "peer": "patch-br-ex_cluster_udn_orange.net_worker-1-to-br-int"
-                    }
-                },
-                {
-                    "name": "patch-br-int-to-br-ex_cluster_udn_purple.net_worker-1",
-                    "type": "ovs-interface",
-                    "state": "ignore",
-                    "controller": "br-int",
-                    "patch": {
-                        "peer": "patch-br-ex_cluster_udn_purple.net_worker-1-to-br-int"
-                    }
-                },
-                {
-                    "name": "patch-br-int-to-br-ex_cluster_udn_red.net_worker-1",
-                    "type": "ovs-interface",
-                    "state": "ignore",
-                    "controller": "br-int",
-                    "patch": {
-                        "peer": "patch-br-ex_cluster_udn_red.net_worker-1-to-br-int"
-                    }
-                },
-                {
-                    "name": "patch-br-int-to-br-ex_worker-1",
-                    "type": "ovs-interface",
-                    "state": "ignore",
-                    "controller": "br-int",
-                    "patch": {
-                        "peer": "patch-br-ex_worker-1-to-br-int"
-                    }
-                },
-                {
-                    "name": "patch-br-int-to-cluster_udn_vlan.1924_ovn_localnet_port",
-                    "type": "ovs-interface",
-                    "state": "ignore",
-                    "controller": "br-int",
-                    "patch": {
-                        "peer": "patch-cluster_udn_vlan.1924_ovn_localnet_port-to-br-int"
-                    }
-                },
-                {
-                    "name": "patch-cluster_udn_vlan.1924_ovn_localnet_port-to-br-int",
-                    "type": "ovs-interface",
-                    "state": "ignore",
-                    "controller": "br-vmdata",
-                    "patch": {
-                        "peer": "patch-br-int-to-cluster_udn_vlan.1924_ovn_localnet_port"
-                    }
-                },
-                {
-                    "name": "purple-net",
-                    "type": "vrf",
-                    "state": "up",
+                    "accept-all-mac-addresses": false,
+                    "ethtool": {
+                        "feature": {
+                            "highdma": true,
+                            "rx-checksum": true,
+                            "rx-gro": true,
+                            "rx-gro-list": false,
+                            "rx-udp-gro-forwarding": false,
+                            "tx-checksum-ip-generic": true,
+                            "tx-checksum-sctp": true,
+                            "tx-generic-segmentation": true,
+                            "tx-gso-list": true,
+                            "tx-nocache-copy": false,
+                            "tx-scatter-gather-fraglist": true,
+                            "tx-sctp-segmentation": true,
+                            "tx-tcp-ecn-segmentation": true,
+                            "tx-tcp-mangleid-segmentation": true,
+                            "tx-tcp-segmentation": true,
+                            "tx-tcp6-segmentation": true,
+                            "tx-udp-segmentation": true
+                        }
+                    },
+                    "ipv4": {
+                        "enabled": false,
+                        "forwarding": true
+                    },
+                    "ipv6": {
+                        "enabled": false
+                    },
+                    "mac-address": "02:00:00:00:00:0d",
+                    "max-mtu": 65575,
+                    "min-mtu": 1280,
                     "mtu": 65575,
-                    "mac-address": "02:00:00:00:01:0F",
+                    "name": "purple-net",
+                    "state": "up",
+                    "type": "vrf",
                     "vrf": {
                         "port": [
-                            "ovn-k8s-mp28"
+                            "ovn-k8s-mp28",
+                            "svl2-purple-net"
                         ],
-                        "route-table-id": 1028
+                        "route-table-id": 2739
                     }
                 },
                 {
-                    "name": "red-net",
-                    "type": "vrf",
-                    "state": "up",
+                    "accept-all-mac-addresses": false,
+                    "ethtool": {
+                        "feature": {
+                            "highdma": true,
+                            "rx-checksum": true,
+                            "rx-gro": true,
+                            "rx-gro-list": false,
+                            "rx-udp-gro-forwarding": false,
+                            "tx-checksum-ip-generic": true,
+                            "tx-checksum-sctp": true,
+                            "tx-generic-segmentation": true,
+                            "tx-gso-list": true,
+                            "tx-nocache-copy": false,
+                            "tx-scatter-gather-fraglist": true,
+                            "tx-sctp-segmentation": true,
+                            "tx-tcp-ecn-segmentation": true,
+                            "tx-tcp-mangleid-segmentation": true,
+                            "tx-tcp-segmentation": true,
+                            "tx-tcp6-segmentation": true,
+                            "tx-udp-segmentation": true
+                        }
+                    },
+                    "ipv4": {
+                        "enabled": false,
+                        "forwarding": true
+                    },
+                    "ipv6": {
+                        "enabled": false
+                    },
+                    "mac-address": "02:00:00:00:00:0e",
+                    "max-mtu": 65575,
+                    "min-mtu": 1280,
                     "mtu": 65575,
-                    "mac-address": "02:00:00:00:01:0B",
+                    "name": "red-net",
+                    "state": "ignore",
+                    "type": "vrf",
                     "vrf": {
                         "port": [
                             "ovn-k8s-mp12"
                         ],
-                        "route-table-id": 1012
+                        "route-table-id": 1014
+                    }
+                },
+                {
+                    "accept-all-mac-addresses": false,
+                    "controller": "purple-net",
+                    "ethtool": {
+                        "feature": {
+                            "highdma": true,
+                            "rx-gro": true,
+                            "rx-gro-list": false,
+                            "rx-udp-gro-forwarding": false,
+                            "tx-checksum-fcoe-crc": false,
+                            "tx-checksum-ip-generic": true,
+                            "tx-checksum-sctp": false,
+                            "tx-fcoe-segmentation": false,
+                            "tx-generic-segmentation": true,
+                            "tx-gre-csum-segmentation": true,
+                            "tx-gre-segmentation": true,
+                            "tx-gso-list": true,
+                            "tx-ipxip4-segmentation": true,
+                            "tx-ipxip6-segmentation": true,
+                            "tx-nocache-copy": false,
+                            "tx-scatter-gather-fraglist": true,
+                            "tx-sctp-segmentation": true,
+                            "tx-tcp-ecn-segmentation": true,
+                            "tx-tcp-mangleid-segmentation": true,
+                            "tx-tcp-segmentation": true,
+                            "tx-tcp6-segmentation": true,
+                            "tx-udp-segmentation": true,
+                            "tx-udp_tnl-csum-segmentation": true,
+                            "tx-udp_tnl-segmentation": true
+                        }
+                    },
+                    "ipv4": {
+                        "enabled": false,
+                        "forwarding": true
+                    },
+                    "ipv6": {
+                        "address": [
+                            {
+                                "ip": "fe80::3",
+                                "prefix-length": 64,
+                                "protocol": "kernel_ll"
+                            }
+                        ],
+                        "enabled": true
+                    },
+                    "mac-address": "02:00:00:00:00:03",
+                    "max-mtu": 65535,
+                    "mtu": 1400,
+                    "name": "svl2-purple-net",
+                    "state": "down",
+                    "type": "vlan",
+                    "vlan": {
+                        "base-iface": "evbr.bec79cb6",
+                        "id": 3,
+                        "loose-binding": false,
+                        "protocol": "802.1q",
+                        "registration-protocol": "none",
+                        "reorder-headers": true
                     }
                 }
             ],
-            "ovn": {
-                "bridge-mappings": [
-                    {
-                        "bridge": "br-ex",
-                        "localnet": "physnet"
-                    },
-                    {
-                        "bridge": "br-vmdata",
-                        "localnet": "physnet-vmdata"
-                    }
-                ]
-            },
             "routes": {
                 "running": [
                     {
-                        "destination": "172.30.0.0/16",
-                        "next-hop-address": "10.131.0.1",
-                        "next-hop-interface": "ovn-k8s-mp0",
-                        "table-id": 7,
-                        "state": "ignore"
-                    },
-                    {
-                        "destination": "0.0.0.0/0",
-                        "next-hop-address": "192.0.2.1",
+                        "destination": "fd02::/112",
+                        "metric": 1024,
+                        "mtu": 8900,
+                        "next-hop-address": "fd69::4",
                         "next-hop-interface": "br-ex",
-                        "table-id": 5775,
-                        "vrf-name": "example-p-cudn",
-                        "mtu": 1400
+                        "source": "fd69::2",
+                        "table-id": 1025,
+                        "vrf-name": "green-net"
                     },
                     {
-                        "destination": "169.254.0.3/32",
-                        "next-hop-address": "10.1.2.1",
-                        "next-hop-interface": "ovn-k8s-mp3",
-                        "table-id": 5775,
+                        "destination": "fd69::26/128",
+                        "metric": 1024,
+                        "mtu": 8900,
+                        "next-hop-address": "::",
+                        "next-hop-interface": "ovn-k8s-mp14",
                         "state": "ignore",
-                        "vrf-name": "example-p-cudn"
+                        "table-id": 1025,
+                        "vrf-name": "green-net"
                     },
                     {
-                        "destination": "169.254.0.16/32",
-                        "next-hop-address": "0.0.0.0",
-                        "next-hop-interface": "ovn-k8s-mp3",
-                        "table-id": 5775,
+                        "destination": "fd02::/112",
+                        "metric": 1024,
+                        "mtu": 1400,
+                        "next-hop-address": "fd69::4",
+                        "next-hop-interface": "br-ex",
+                        "source": "fd69::2",
+                        "table-id": 2739,
+                        "vrf-name": "purple-net"
+                    },
+                    {
+                        "destination": "fd69::42/128",
+                        "metric": 1024,
+                        "mtu": 1400,
+                        "next-hop-address": "::",
+                        "next-hop-interface": "ovn-k8s-mp28",
                         "state": "ignore",
-                        "vrf-name": "example-p-cudn",
-                        "mtu": 1400
+                        "table-id": 2739,
+                        "vrf-name": "purple-net"
                     },
                     {
-                        "destination": "172.30.0.0/16",
-                        "next-hop-address": "169.254.0.4",
+                        "destination": "fd02::/112",
+                        "metric": 1024,
+                        "mtu": 8900,
+                        "next-hop-address": "fd69::4",
                         "next-hop-interface": "br-ex",
-                        "table-id": 5775,
-                        "vrf-name": "example-p-cudn",
-                        "mtu": 1400
-                    },
-                    {
-                        "destination": "10.128.0.0/14",
-                        "next-hop-address": "10.131.0.1",
-                        "next-hop-interface": "ovn-k8s-mp0",
-                        "table-id": 254,
-                        "state": "ignore"
-                    },
-                    {
-                        "destination": "169.254.0.1/32",
-                        "next-hop-address": "0.0.0.0",
-                        "next-hop-interface": "br-ex",
-                        "table-id": 254
-                    },
-                    {
-                        "destination": "169.254.0.3/32",
-                        "next-hop-address": "10.131.0.1",
-                        "next-hop-interface": "ovn-k8s-mp0",
-                        "table-id": 254,
-                        "state": "ignore"
-                    },
-                    {
-                        "destination": "172.30.0.0/16",
-                        "next-hop-address": "169.254.0.4",
-                        "next-hop-interface": "br-ex",
-                        "table-id": 254,
-                        "mtu": 1400
-                    },
-                    {
-                        "destination": "0.0.0.0/0",
-                        "next-hop-address": "192.0.2.1",
-                        "next-hop-interface": "br-ex",
-                        "table-id": 254,
-                        "metric": 48
-                    },
-                    {
-                        "destination": "0.0.0.0/0",
-                        "next-hop-address": "192.0.2.1",
-                        "next-hop-interface": "br-ex",
-                        "table-id": 2109,
-                        "vrf-name": "mp5-udn-vrf",
-                        "mtu": 1400
-                    },
-                    {
-                        "destination": "169.254.0.3/32",
-                        "next-hop-address": "10.65.0.1",
-                        "next-hop-interface": "ovn-k8s-mp5",
-                        "table-id": 2109,
-                        "state": "ignore",
-                        "vrf-name": "mp5-udn-vrf"
-                    },
-                    {
-                        "destination": "169.254.0.20/32",
-                        "next-hop-address": "0.0.0.0",
-                        "next-hop-interface": "ovn-k8s-mp5",
-                        "table-id": 2109,
-                        "state": "ignore",
-                        "vrf-name": "mp5-udn-vrf",
-                        "mtu": 1400
-                    },
-                    {
-                        "destination": "172.30.0.0/16",
-                        "next-hop-address": "169.254.0.4",
-                        "next-hop-interface": "br-ex",
-                        "table-id": 2109,
-                        "vrf-name": "mp5-udn-vrf",
-                        "mtu": 1400
-                    },
-                    {
-                        "destination": "0.0.0.0/0",
-                        "next-hop-address": "192.0.2.1",
-                        "next-hop-interface": "br-ex",
-                        "table-id": 1016,
-                        "vrf-name": "blue-net",
-                        "mtu": 1400
-                    },
-                    {
-                        "destination": "169.254.0.3/32",
-                        "next-hop-address": "10.56.0.1",
-                        "next-hop-interface": "ovn-k8s-mp16",
-                        "table-id": 1016,
-                        "state": "ignore",
-                        "vrf-name": "blue-net"
-                    },
-                    {
-                        "destination": "169.254.0.26/32",
-                        "next-hop-address": "0.0.0.0",
-                        "next-hop-interface": "ovn-k8s-mp16",
-                        "table-id": 1016,
-                        "state": "ignore",
-                        "vrf-name": "blue-net",
-                        "mtu": 1400
-                    },
-                    {
-                        "destination": "172.30.0.0/16",
-                        "next-hop-address": "169.254.0.4",
-                        "next-hop-interface": "br-ex",
-                        "table-id": 1016,
-                        "vrf-name": "blue-net",
-                        "mtu": 1400
-                    },
-                    {
-                        "destination": "0.0.0.0/0",
-                        "next-hop-address": "192.0.2.1",
-                        "next-hop-interface": "br-ex",
-                        "table-id": 1012,
-                        "vrf-name": "red-net",
-                        "mtu": 1400
-                    },
-                    {
-                        "destination": "169.254.0.3/32",
-                        "next-hop-address": "10.56.2.1",
-                        "next-hop-interface": "ovn-k8s-mp12",
-                        "table-id": 1012,
-                        "state": "ignore",
+                        "source": "fd69::2",
+                        "table-id": 1014,
                         "vrf-name": "red-net"
                     },
                     {
-                        "destination": "169.254.0.22/32",
-                        "next-hop-address": "0.0.0.0",
+                        "destination": "fd69::22/128",
+                        "metric": 1024,
+                        "mtu": 8900,
+                        "next-hop-address": "::",
                         "next-hop-interface": "ovn-k8s-mp12",
-                        "table-id": 1012,
                         "state": "ignore",
-                        "vrf-name": "red-net",
-                        "mtu": 1400
+                        "table-id": 1014,
+                        "vrf-name": "red-net"
                     },
                     {
-                        "destination": "172.30.0.0/16",
-                        "next-hop-address": "169.254.0.4",
+                        "destination": "fd02::/112",
+                        "metric": 1024,
+                        "mtu": 8900,
+                        "next-hop-address": "fd69::4",
                         "next-hop-interface": "br-ex",
-                        "table-id": 1012,
-                        "vrf-name": "red-net",
-                        "mtu": 1400
-                    },
-                    {
-                        "destination": "0.0.0.0/0",
-                        "next-hop-address": "192.0.2.1",
-                        "next-hop-interface": "br-ex",
-                        "table-id": 1013,
-                        "vrf-name": "orange-net",
-                        "mtu": 1400
-                    },
-                    {
-                        "destination": "169.254.0.3/32",
-                        "next-hop-address": "10.56.8.1",
-                        "next-hop-interface": "ovn-k8s-mp13",
-                        "table-id": 1013,
-                        "state": "ignore",
-                        "vrf-name": "orange-net"
-                    },
-                    {
-                        "destination": "169.254.0.23/32",
-                        "next-hop-address": "0.0.0.0",
-                        "next-hop-interface": "ovn-k8s-mp13",
-                        "table-id": 1013,
-                        "state": "ignore",
-                        "vrf-name": "orange-net",
-                        "mtu": 1400
-                    },
-                    {
-                        "destination": "172.30.0.0/16",
-                        "next-hop-address": "169.254.0.4",
-                        "next-hop-interface": "br-ex",
-                        "table-id": 1013,
-                        "vrf-name": "orange-net",
-                        "mtu": 1400
-                    },
-                    {
-                        "destination": "0.0.0.0/0",
-                        "next-hop-address": "192.0.2.1",
-                        "next-hop-interface": "br-ex",
-                        "table-id": 1002,
-                        "vrf-name": "black-net",
-                        "mtu": 1400
-                    },
-                    {
-                        "destination": "169.254.0.3/32",
-                        "next-hop-address": "10.56.10.1",
-                        "next-hop-interface": "ovn-k8s-mp2",
-                        "table-id": 1002,
-                        "state": "ignore",
+                        "source": "fd69::2",
+                        "table-id": 1015,
                         "vrf-name": "black-net"
                     },
                     {
-                        "destination": "169.254.0.12/32",
-                        "next-hop-address": "0.0.0.0",
+                        "destination": "fd69::e/128",
+                        "metric": 1024,
+                        "mtu": 8900,
+                        "next-hop-address": "::",
                         "next-hop-interface": "ovn-k8s-mp2",
-                        "table-id": 1002,
                         "state": "ignore",
-                        "vrf-name": "black-net",
-                        "mtu": 1400
+                        "table-id": 1015,
+                        "vrf-name": "black-net"
                     },
                     {
-                        "destination": "172.30.0.0/16",
-                        "next-hop-address": "169.254.0.4",
+                        "destination": "fd02::/112",
+                        "metric": 1024,
+                        "mtu": 8900,
+                        "next-hop-address": "fd69::4",
                         "next-hop-interface": "br-ex",
-                        "table-id": 1002,
-                        "vrf-name": "black-net",
-                        "mtu": 1400
+                        "source": "fd69::2",
+                        "table-id": 1017,
+                        "vrf-name": "orange-net"
+                    },
+                    {
+                        "destination": "fd69::24/128",
+                        "metric": 1024,
+                        "mtu": 8900,
+                        "next-hop-address": "::",
+                        "next-hop-interface": "ovn-k8s-mp13",
+                        "state": "ignore",
+                        "table-id": 1017,
+                        "vrf-name": "orange-net"
+                    },
+                    {
+                        "destination": "fd02::/112",
+                        "metric": 1024,
+                        "mtu": 8900,
+                        "next-hop-address": "fd69::4",
+                        "next-hop-interface": "br-ex",
+                        "source": "fd69::2",
+                        "table-id": 1018,
+                        "vrf-name": "blue-net"
+                    },
+                    {
+                        "destination": "fd69::2a/128",
+                        "metric": 1024,
+                        "mtu": 8900,
+                        "next-hop-address": "::",
+                        "next-hop-interface": "ovn-k8s-mp16",
+                        "state": "ignore",
+                        "table-id": 1018,
+                        "vrf-name": "blue-net"
                     },
                     {
                         "destination": "0.0.0.0/0",
+                        "mtu": 8900,
                         "next-hop-address": "192.0.2.1",
                         "next-hop-interface": "br-ex",
-                        "table-id": 1014,
-                        "vrf-name": "green-net",
-                        "mtu": 1400
+                        "table-id": 1025,
+                        "vrf-name": "green-net"
+                    },
+                    {
+                        "destination": "10.56.4.0/23",
+                        "next-hop-address": "10.56.4.1",
+                        "next-hop-interface": "ovn-k8s-mp14",
+                        "state": "ignore",
+                        "table-id": 1025,
+                        "vrf-name": "green-net"
                     },
                     {
                         "destination": "169.254.0.3/32",
                         "next-hop-address": "10.56.4.1",
                         "next-hop-interface": "ovn-k8s-mp14",
-                        "table-id": 1014,
                         "state": "ignore",
+                        "table-id": 1025,
                         "vrf-name": "green-net"
                     },
                     {
-                        "destination": "169.254.0.24/32",
+                        "destination": "169.254.0.38/32",
+                        "mtu": 8900,
                         "next-hop-address": "0.0.0.0",
                         "next-hop-interface": "ovn-k8s-mp14",
-                        "table-id": 1014,
                         "state": "ignore",
-                        "vrf-name": "green-net",
-                        "mtu": 1400
+                        "table-id": 1025,
+                        "vrf-name": "green-net"
                     },
                     {
                         "destination": "172.30.0.0/16",
+                        "mtu": 8900,
                         "next-hop-address": "169.254.0.4",
                         "next-hop-interface": "br-ex",
-                        "table-id": 1014,
-                        "vrf-name": "green-net",
-                        "mtu": 1400
-                    },
-                    {
-                        "destination": "0.0.0.0/0",
-                        "next-hop-address": "192.0.2.1",
-                        "next-hop-interface": "br-ex",
-                        "table-id": 1028,
-                        "vrf-name": "purple-net",
-                        "mtu": 1400
+                        "source": "169.254.0.2",
+                        "table-id": 1025,
+                        "vrf-name": "green-net"
                     },
                     {
                         "destination": "169.254.0.3/32",
                         "next-hop-address": "10.56.12.1",
                         "next-hop-interface": "ovn-k8s-mp28",
-                        "table-id": 1028,
                         "state": "ignore",
+                        "table-id": 2739,
                         "vrf-name": "purple-net"
                     },
                     {
-                        "destination": "169.254.0.38/32",
+                        "destination": "169.254.0.66/32",
+                        "mtu": 1400,
                         "next-hop-address": "0.0.0.0",
                         "next-hop-interface": "ovn-k8s-mp28",
-                        "table-id": 1028,
                         "state": "ignore",
-                        "vrf-name": "purple-net",
-                        "mtu": 1400
+                        "table-id": 2739,
+                        "vrf-name": "purple-net"
                     },
                     {
                         "destination": "172.30.0.0/16",
+                        "mtu": 1400,
                         "next-hop-address": "169.254.0.4",
                         "next-hop-interface": "br-ex",
-                        "table-id": 1028,
-                        "vrf-name": "purple-net",
-                        "mtu": 1400
-                    }
-                ],
-                "config": [
-                    {
-                        "destination": "172.30.0.0/16",
-                        "next-hop-address": "10.131.0.1",
-                        "next-hop-interface": "ovn-k8s-mp0",
-                        "table-id": 7,
-                        "state": "ignore"
-                    },
-                    {
-                        "destination": "10.128.0.0/14",
-                        "next-hop-address": "10.131.0.1",
-                        "next-hop-interface": "ovn-k8s-mp0",
-                        "table-id": 254,
-                        "state": "ignore"
-                    },
-                    {
-                        "destination": "169.254.0.1/32",
-                        "next-hop-address": "0.0.0.0",
-                        "next-hop-interface": "br-ex",
-                        "table-id": 254
+                        "source": "169.254.0.2",
+                        "table-id": 2739,
+                        "vrf-name": "purple-net"
                     },
                     {
                         "destination": "169.254.0.3/32",
-                        "next-hop-address": "10.131.0.1",
-                        "next-hop-interface": "ovn-k8s-mp0",
-                        "table-id": 254,
-                        "state": "ignore"
+                        "next-hop-address": "10.56.2.1",
+                        "next-hop-interface": "ovn-k8s-mp12",
+                        "state": "ignore",
+                        "table-id": 1014,
+                        "vrf-name": "red-net"
+                    },
+                    {
+                        "destination": "169.254.0.34/32",
+                        "mtu": 8900,
+                        "next-hop-address": "0.0.0.0",
+                        "next-hop-interface": "ovn-k8s-mp12",
+                        "state": "ignore",
+                        "table-id": 1014,
+                        "vrf-name": "red-net"
                     },
                     {
                         "destination": "172.30.0.0/16",
+                        "mtu": 8900,
                         "next-hop-address": "169.254.0.4",
                         "next-hop-interface": "br-ex",
-                        "table-id": 254,
-                        "mtu": 1400
+                        "source": "169.254.0.2",
+                        "table-id": 1014,
+                        "vrf-name": "red-net"
+                    },
+                    {
+                        "destination": "169.254.0.3/32",
+                        "next-hop-address": "10.56.10.1",
+                        "next-hop-interface": "ovn-k8s-mp2",
+                        "state": "ignore",
+                        "table-id": 1015,
+                        "vrf-name": "black-net"
+                    },
+                    {
+                        "destination": "169.254.0.14/32",
+                        "mtu": 8900,
+                        "next-hop-address": "0.0.0.0",
+                        "next-hop-interface": "ovn-k8s-mp2",
+                        "state": "ignore",
+                        "table-id": 1015,
+                        "vrf-name": "black-net"
+                    },
+                    {
+                        "destination": "172.30.0.0/16",
+                        "mtu": 8900,
+                        "next-hop-address": "169.254.0.4",
+                        "next-hop-interface": "br-ex",
+                        "source": "169.254.0.2",
+                        "table-id": 1015,
+                        "vrf-name": "black-net"
+                    },
+                    {
+                        "destination": "10.56.8.0/23",
+                        "next-hop-address": "10.56.8.1",
+                        "next-hop-interface": "ovn-k8s-mp13",
+                        "state": "ignore",
+                        "table-id": 1017,
+                        "vrf-name": "orange-net"
+                    },
+                    {
+                        "destination": "169.254.0.3/32",
+                        "next-hop-address": "10.56.8.1",
+                        "next-hop-interface": "ovn-k8s-mp13",
+                        "state": "ignore",
+                        "table-id": 1017,
+                        "vrf-name": "orange-net"
+                    },
+                    {
+                        "destination": "169.254.0.36/32",
+                        "mtu": 8900,
+                        "next-hop-address": "0.0.0.0",
+                        "next-hop-interface": "ovn-k8s-mp13",
+                        "state": "ignore",
+                        "table-id": 1017,
+                        "vrf-name": "orange-net"
+                    },
+                    {
+                        "destination": "172.30.0.0/16",
+                        "mtu": 8900,
+                        "next-hop-address": "169.254.0.4",
+                        "next-hop-interface": "br-ex",
+                        "source": "169.254.0.2",
+                        "table-id": 1017,
+                        "vrf-name": "orange-net"
+                    },
+                    {
+                        "destination": "169.254.0.3/32",
+                        "next-hop-address": "10.56.0.1",
+                        "next-hop-interface": "ovn-k8s-mp16",
+                        "state": "ignore",
+                        "table-id": 1018,
+                        "vrf-name": "blue-net"
+                    },
+                    {
+                        "destination": "169.254.0.42/32",
+                        "mtu": 8900,
+                        "next-hop-address": "0.0.0.0",
+                        "next-hop-interface": "ovn-k8s-mp16",
+                        "state": "ignore",
+                        "table-id": 1018,
+                        "vrf-name": "blue-net"
+                    },
+                    {
+                        "destination": "172.30.0.0/16",
+                        "mtu": 8900,
+                        "next-hop-address": "169.254.0.4",
+                        "next-hop-interface": "br-ex",
+                        "source": "169.254.0.2",
+                        "table-id": 1018,
+                        "vrf-name": "blue-net"
                     }
                 ]
             }

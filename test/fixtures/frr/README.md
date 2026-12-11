@@ -17,11 +17,10 @@ NodeNetworkState of its `worker-1` (`src/components/bgpTesting.ts` loads them to
 the session state for the tests).
 
 `mixed-vrf-lite-leaked-evpn.json` is rendered with `test/fixtures/nns/bgp-mixed-vrfs.json`, the
-NodeNetworkState of its `worker-1`: one VRF interface per network (named for it, port
-`ovn-k8s-mp<network ID>`) and a route table for each. `src/components/bgpTesting.ts` loads them
-(`loadMixedFrrCapture`, `loadMixedVtysh`, `loadMixedNns`), and `src/components/bgpFixtures.mixed.test.ts`
-checks that the files agree with each other and carry nothing of the real cluster. It does not
-assert what the model makes of them.
+NodeNetworkState of its `worker-1`, a filtered capture (see below). `src/components/bgpTesting.ts` loads
+them (`loadMixedFrrCapture`, `loadMixedVtysh`, `loadMixedNns`), and
+`src/components/bgpFixtures.mixed.test.ts` checks that the files agree with each other and carry
+nothing of the real cluster. It does not assert what the model makes of them.
 
 The first pair was taken read-only (`oc get ... -o json`, `oc exec ... vtysh -c 'show ...'`) from an
 OpenShift 5.0 cluster running FRR 10.4.3.
@@ -72,23 +71,39 @@ the `k8s.ovn.org/route-advertisements` one. It is interesting because a second F
 contributes neighbours and prefixes to the same default-VRF router and the same session as the
 generated `green-net` object.
 
-**Hand-written, derived to agree with the captured objects:** the NodeNetworkState
-(`bgp-mixed-vrfs.json`: the non-VRF parts of `bgp-two-primary-vrfs.json`, one VRF per network with
-port `ovn-k8s-mp<network ID>` from the NADs, route-table IDs 1000 plus the network ID, masquerade
-routes `169.254.0.<network ID + 10>`, `br-ex` at 192.0.2.231 to agree with FRR's router ID).
-Replace it with a capture when a cluster is at hand:
-
-```bash
-oc get nodenetworkstate <node> -o yaml
-```
+**Also a capture, but filtered:** the NodeNetworkState (`bgp-mixed-vrfs.json`) was read from the
+node's `status.currentState` through a filter that kept the six networks' VRFs, the ports they list
+that exist as interfaces, `bond0`, `br-ex` (the OVS bridge and its OVS interface), the vxlan device
+with its linux-bridge, `ovn-k8s-mp0`, and only routes outside the main (254) and local (255)
+tables. It was then trimmed to the six networks: 22 interfaces (six VRFs, their six `ovn-k8s-mp*`
+management ports, three VLAN sub-interfaces of `bond0` that are the VRF-lite uplinks, the EVPN
+network's SVI, `bond0`, both `br-ex` entries, the vxlan device and its bridge, and `ovn-k8s-mp0`)
+and the 33 routes in those six VRFs' tables; the node's other VRFs and route tables, and the other
+networks' `br-ex` patch ports, were dropped. Real route-table IDs, VLAN IDs and states are kept
+(`red-net`'s VRF, the management ports and `ovn-k8s-mp0` are `ignore`; the SVI is `down` while its
+session is Established; `red-net` has no VLAN uplink port, which matches its `Active` session).
+Named only in port lists, with no interface object: the bond's two member NICs, `bond0.3` and the
+patch ports (on `br-ex`), and `ovl2-purple-net` (on the vxlan's bridge). No stub interface was
+added for any of them. Nothing in the mixed fixture is hand-written. The capture holds no `ovn`
+section (OVN bridge mappings) and no main-table routes.
 
 Sanitization of this capture, beyond the rules below: the node became `worker-1` and the
 session objects `worker-1-aaaaa` to `-fffff`, owned by pod `frr-k8s-aaaaa`; the default-VRF
 node network moved to 192.0.2.0/24 with the last octet kept (peers .1 and .160, VTEP .99,
 EgressIPs .230 and .231, router ID .231); the per-VRF peer addresses became 198.51.100.1, .5,
-.9 and .13 (TEST-NET-2); the EVPN peer's host name became `evpn-peer` and the vxlan device
-`evx4.<hex>` became `evx4.00000000`; the lab's own labels were dropped, the `network: <name>`
-labels kept. Kept on purpose: the network names, ASNs 64510, 64512 and 64513, the pod subnets
+.9 and .13 (TEST-NET-2); the EVPN peer's host name became `evpn-peer`; the lab's own labels were dropped, the `network: <name>`
+labels kept; every real MAC address became a locally administered `02:00:00:00:00:NN` (numbered
+in order of first appearance, one fake per real MAC) and each link-local IPv6 address derived from
+a MAC became `fe80::NN` with the same number; the node's one global IPv6 address moved into
+2001:db8::/32 with its host part kept. The NodeNetworkState's three per-VRF uplink /30s follow the same TEST-NET-2 mapping as the
+peers (the real third octet picks the 198.51.100.0/30, .4/30, .8/30 or .12/30 block, the host part
+and the /30 length are kept, so each uplink still holds its network's peer); the bond's member NICs
+became `eno1` and `eno2`; `lldp` data, `profile-name`, `identifier` fields, `ovs-db` external IDs
+other than `ovn-installed` and `k8s.ovn.org/network` (they named the node or carried timestamps),
+and the other networks' bridge ports were removed. The vxlan device and its bridge keep their
+suffix: it is the first 8 hex digits of sha256 of the VTEP's name (`purple-net-vtep`), which
+OVN-Kubernetes derives and the EVPN device matching needs, so it says nothing of the lab. The one MAC-shaped value left is the IEEE bridge group address a linux-bridge
+reports as `group-addr`, a protocol constant. Kept on purpose: the network names, ASNs 64510, 64512 and 64513, the pod subnets
 (10.56.x), the 100.65 and 100.88 join and transit subnets, the network IDs and tunnel keys, VNI 300, route target
 64513:300, `vid` 3 and the VTEP name. The node selectors followed the node name, and the
 MetalLB object's name (`metallb-<node>`) with it.

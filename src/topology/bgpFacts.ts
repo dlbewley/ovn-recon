@@ -6,6 +6,7 @@ import {
     bestBgpPath, bgpPeerRuntimes, bgpVrfRuntime, formatUptime, isLearnedBgpRoute, NodeRoutingRuntime,
 } from '../components/nodeRouting';
 import type { BgpPeerRuntime, BgpVrfRuntime, FrrBgpResponse } from '../types';
+import { VrfEvpn, vtepPrefixNote } from './evpn';
 import type { Fact, FactItem, ResourceRef } from './types';
 
 /**
@@ -111,7 +112,7 @@ const routesLearnedItems = (vrf: BgpVrfRuntime | undefined): FactItem[] =>
         return { text: route.prefix, ...(detail ? { detail: `(${detail})` } : {}) };
     });
 
-export const vrfBgpFacts = (bgp: VrfBgp | undefined, runtime?: NodeRoutingRuntime): Fact[] => {
+export const vrfBgpFacts = (bgp: VrfBgp | undefined, runtime?: NodeRoutingRuntime, evpn?: VrfEvpn): Fact[] => {
     if (!bgp) return [];
     const frr = runtime?.bgp;
     const vrfRuntime = bgpVrfRuntime(frr, bgp.vrfName);
@@ -162,7 +163,10 @@ export const vrfBgpFacts = (bgp: VrfBgp | undefined, runtime?: NodeRoutingRuntim
             ? [(bgp.evpn
                 ? {
                     label: 'Underlay Prefixes',
-                    value: bgp.underlayPrefixes.map((prefix): FactItem => ({ text: prefix })),
+                    value: bgp.underlayPrefixes.map((prefix): FactItem => {
+                        const note = vtepPrefixNote(prefix, evpn);
+                        return { text: prefix, ...(note ? { detail: note } : {}) };
+                    }),
                     provenance: 'declared',
                     hint: 'What the generated FRRConfiguration\'s default-VRF router originates for an EVPN network: '
                         + 'the underlay the tunnels run over (the VTEP\'s address), not this network\'s subnets. '

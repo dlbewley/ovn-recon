@@ -378,6 +378,11 @@ export interface VrfBgp {
      * VTEP's address), not the network's own. Empty unless `evpn`.
      */
     underlayPrefixes: string[];
+    /**
+     * The VNIs the raw section of an EVPN network's generated configuration declares
+     * (parseRawEvpnVnis). Empty unless `evpn`, and when the raw section names none.
+     */
+    rawEvpn: RawEvpnVni[];
     peers: BgpPeer[];
     health: BgpHealth;
     /** The node's frr-k8s pod: the owner of its BGPSessionStates. */
@@ -435,6 +440,42 @@ const healthOf = (configurations: SourceStatus, sessions: SourceStatus, advertis
     if (peers.some((peer) => peer.session && (peer.bgpStatus !== ESTABLISHED || peer.bfdStatus === 'down'))) return 'down';
     if (peers.length === 0 || peers.some((peer) => !peer.session)) return 'unknown';
     return 'established';
+};
+
+/** One `vni N` block of a raw `address-family l2vpn evpn` stanza. */
+export interface RawEvpnVni {
+    vni: number;
+    importTargets: string[];
+    exportTargets: string[];
+}
+
+/**
+ * The VNIs a raw FRR configuration declares for EVPN (ovn-recon-az0.8): `vni N` and
+ * the `route-target import|export|both X` lines under it, inside `address-family
+ * l2vpn evpn`. Nothing else in the text is interpreted.
+ */
+export const parseRawEvpnVnis = (rawConfig: string | undefined): RawEvpnVni[] => {
+    const vnis: RawEvpnVni[] = [];
+    let inFamily = false;
+    let current: RawEvpnVni | undefined;
+    (rawConfig || '').split('\n').map((line) => line.trim()).forEach((line) => {
+        if (/^address-family\s+l2vpn\s+evpn$/.test(line)) { inFamily = true; current = undefined; return; }
+        if (line === 'exit-address-family') { inFamily = false; current = undefined; return; }
+        if (!inFamily) return;
+        if (line === 'exit-vni') { current = undefined; return; }
+        const vni = /^vni\s+(\d+)$/.exec(line);
+        if (vni) {
+            current = { vni: Number(vni[1]), importTargets: [], exportTargets: [] };
+            vnis.push(current);
+            return;
+        }
+        const target = /^route-target\s+(import|export|both)\s+(\S+)$/.exec(line);
+        if (target && current) {
+            if (target[1] !== 'export') current.importTargets.push(target[2]);
+            if (target[1] !== 'import') current.exportTargets.push(target[2]);
+        }
+    });
+    return vnis;
 };
 
 /**
@@ -550,6 +591,7 @@ export const vrfBgp = (
         leaked: !viaEvpn && peers.length > 0 && peers.every((peer) => peer.sessionVrf !== vrfName),
         evpn: viaEvpn,
         underlayPrefixes: [...underlayPrefixes].sort(),
+        rawEvpn: configs.filter(evpnOnly).flatMap((config) => parseRawEvpnVnis(config.spec?.raw?.rawConfig)),
         prefixes: [...new Set(peers.flatMap((peer) => peer.prefixes))],
         egressIps: [...egressIps.values()],
         peers,
