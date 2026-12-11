@@ -95,6 +95,24 @@ export const bgpNodeInput = (options: BgpNodeOptions = {}): GraphContextInput & 
     };
 };
 
+/**
+ * The second capture (ovn-recon-az0.13): three shapes side by side on worker-1, an
+ * OpenShift 5 cluster: VRF-lite (blue, red, orange, black), leaked with EgressIP
+ * (green) and an EVPN MAC-VRF (purple). Fixture checks only; see
+ * test/fixtures/frr/README.md.
+ */
+/* eslint-disable @typescript-eslint/no-explicit-any */
+export interface MixedFrrCapture extends FrrCapture {
+    vteps: Array<Record<string, any>>;
+}
+
+export const MIXED_VRF_NAMES = ['blue-net', 'red-net', 'orange-net', 'black-net', 'green-net', 'purple-net'];
+
+export const loadMixedFrrCapture = (): MixedFrrCapture => read<MixedFrrCapture>('frr', 'mixed-vrf-lite-leaked-evpn.json');
+export const loadMixedVtysh = (): Record<string, any> => read<Record<string, any>>('frr', 'mixed-vrf-lite-leaked-evpn.vtysh.json');
+export const loadMixedNns = (): NodeNetworkState => read<NodeNetworkState>('nns', 'bgp-mixed-vrfs.json');
+/* eslint-enable @typescript-eslint/no-explicit-any */
+
 const readCollectorFixture = <T>(...segments: string[]): T =>
     JSON.parse(fs.readFileSync(path.join(process.cwd(), 'collector', 'fixtures', ...segments), 'utf-8')) as T;
 
