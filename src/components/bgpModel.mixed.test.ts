@@ -4,8 +4,10 @@ import { vrfBgpFacts } from '../topology/bgpFacts';
 import type { Fact, FactItem } from '../topology/types';
 import { bgpSessionNotEstablished } from '../insights/rules/bgpSessionNotEstablished';
 import { physicalContext } from '../insights/testing';
-import { isEvpnNetwork, networkBgpSummary } from './bgpModel';
-import { mixedNodeInput, MixedNodeOptions } from './bgpTesting';
+import type { BgpAdvertisedRoute, FrrBgpResponse } from '../types';
+import { isEvpnNetwork, networkBgpSummary, vrfBgp } from './bgpModel';
+import { MIXED_VRF_NAMES, mixedNodeInput, MixedNodeOptions } from './bgpTesting';
+import type { NodeRoutingRuntime } from './nodeRouting';
 
 /**
  * The BGP model over the mixed capture (ovn-recon-az0.13): VRF-lite, leaked and EVPN
@@ -117,5 +119,113 @@ describe('the unicast shapes of the same capture', () => {
 
     it('fires the session finding for the VRF-lite VRF whose session is Active, and no other', () => {
         expect(findingSubjects()).toEqual(['vrf:red-net']);
+    });
+});
+
+describe('the leaked network\'s EgressIPs (ovn-recon-az0.9)', () => {
+    const GREEN_EGRESS_IPS = ['192.0.2.230/32', '192.0.2.231/32'];
+
+    /** FRR's answer for worker-1, advertising to the leaked network's peer what `advertised` lists. */
+    const runtimeAdvertising = (advertised: string[]): NodeRoutingRuntime => ({
+        bgp: {
+            metadata: {} as FrrBgpResponse['metadata'],
+            warnings: [],
+            available: true,
+            vrfs: [{
+                name: 'default',
+                peers: [{
+                    address: '192.0.2.1', addressFamily: 'ipv4Unicast', remoteAs: 64510, localAs: 64512,
+                    state: 'Established', advertised: advertised.map((prefix) => ({ prefix } as BgpAdvertisedRoute)),
+                }],
+                routes: [],
+                totalRoutes: 0,
+            }],
+        },
+    });
+
+    it('keeps them apart from the network\'s own prefix', () => {
+        const bgp = bgpOf('green-net')!;
+        expect(bgp.prefixes).toEqual(['10.56.4.0/24']);
+        expect(bgp.egressIps).toEqual(GREEN_EGRESS_IPS.map((prefix) => ({
+            prefix, interface: 'br-ex', routeAdvertisement: 'green-net', sharedWith: [],
+        })));
+        expect(bgp.peers.map((peer) => [peer.address, peer.prefixes, peer.egressIpPrefixes]))
+            .toEqual([['192.0.2.1', ['10.56.4.0/24'], GREEN_EGRESS_IPS]]);
+    });
+
+    it('are claimed by no other VRF', () => {
+        MIXED_VRF_NAMES.filter((name) => name !== 'green-net').forEach((name) => {
+            expect([name, bgpOf(name)!.egressIps]).toEqual([name, []]);
+        });
+    });
+
+    it('leave the other VRFs\' prefixes as they were', () => {
+        expect(['blue-net', 'red-net', 'orange-net', 'black-net', 'purple-net'].map((name) => bgpOf(name)!.prefixes))
+            .toEqual([['10.56.0.0/23'], ['10.56.2.0/23'], ['10.56.8.0/24'], ['10.56.10.0/23'], []]);
+    });
+
+    it('do not take the MetalLB FRRConfiguration\'s prefixes on the same router and peer', () => {
+        const bgp = bgpOf('green-net')!;
+        const all = [...bgp.prefixes, ...bgp.egressIps.map((entry) => entry.prefix)];
+        expect(all).not.toContain('10.56.6.0/24');
+        expect(all).not.toContain('10.56.7.0/24');
+        expect(bgp.generated.map((entry) => entry.name)).not.toContain('metallb-worker-1');
+    });
+
+    it('are not told apart when the RouteAdvertisements does not advertise EgressIP', () => {
+        const bgp = bgpOf('green-net', {
+            vary: (capture) => {
+                capture.routeAdvertisements.find((ra) => ra.metadata?.name === 'green-net')!.spec!.advertisements = ['PodNetwork'];
+            },
+        })!;
+        expect(bgp.egressIps).toEqual([]);
+        expect(bgp.prefixes).toEqual(['10.56.4.0/24']);
+    });
+
+    it('are not told apart without the node\'s host interfaces', () => {
+        const input = mixedNodeInput();
+        const bgp = vrfBgp({ vrfName: 'green-net', node: 'worker-1', network: { kind: 'cudn', name: 'green-net' } }, input, input.bgp)!;
+        expect(bgp.egressIps).toEqual([]);
+        expect(bgp.prefixes).toEqual(['10.56.4.0/24']);
+    });
+
+    it('say so when the RouteAdvertisements also advertises another network', () => {
+        const bgp = bgpOf('green-net', {
+            vary: (capture) => {
+                const nad = capture.networkAttachmentDefinitions.find((entry) => entry.metadata?.name === 'blue-net')!;
+                nad.metadata!.annotations!['k8s.ovn.org/route-advertisements'] = '["blue-net","green-net"]';
+            },
+        })!;
+        expect(bgp.egressIps.map((entry) => entry.sharedWith)).toEqual([['blue-net'], ['blue-net']]);
+        expect(texts(byLabel(vrfBgpFacts(bgp), 'EgressIP Prefixes'))).toEqual(GREEN_EGRESS_IPS);
+        expect((byLabel(vrfBgpFacts(bgp), 'EgressIP Prefixes')?.value as FactItem[])[0].detail)
+            .toMatch(/RouteAdvertisements green-net also advertises blue-net, so which network's EgressIP this is cannot be told/);
+    });
+
+    it('have their own row in the drawer', () => {
+        const facts = vrfBgpFacts(bgpOf('green-net'));
+        expect(texts(byLabel(facts, 'Prefixes Advertised'))).toEqual(['10.56.4.0/24']);
+        const row = byLabel(facts, 'EgressIP Prefixes')!;
+        expect(row.provenance).toBe('inferred');
+        expect(row.hint).toMatch(/advertises EgressIP/);
+        expect((row.value as FactItem[]).map((item) => [item.text, item.detail]))
+            .toEqual(GREEN_EGRESS_IPS.map((prefix) => [prefix, '(on br-ex\'s subnet)']));
+        expect(byLabel(vrfBgpFacts(bgpOf('blue-net')), 'EgressIP Prefixes')).toBeUndefined();
+        expect(byLabel(vrfBgpFacts(bgpOf('purple-net')), 'EgressIP Prefixes')).toBeUndefined();
+    });
+
+    it('are checked against what FRR sent, as the network\'s prefixes are', () => {
+        const facts = vrfBgpFacts(bgpOf('green-net'), runtimeAdvertising(['10.56.4.0/24', '192.0.2.230/32']));
+        expect((byLabel(facts, 'Prefixes Sent')?.value as FactItem[]).map((item) => [item.text, item.detail])).toEqual([
+            ['10.56.4.0/24', '(sent to 192.0.2.1)'],
+            ['192.0.2.230/32', '(EgressIP; sent to 192.0.2.1)'],
+            ['192.0.2.231/32', '(EgressIP; not sent to any peer)'],
+        ]);
+    });
+
+    it('leave the network summary as it was', () => {
+        const input = mixedNodeInput();
+        expect(networkBgpSummary({ kind: 'cudn', name: 'green-net' }, input, input.bgp)!.text).toBe(
+            'Advertised by RouteAdvertisements green-net to peer 192.0.2.1 (AS 64510): 1 of 1 node established.');
     });
 });

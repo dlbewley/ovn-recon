@@ -1,5 +1,5 @@
 import {
-    advertisementDetail, bgpHealthText, BgpPeer, describeSource, FRR_NAMESPACE, VrfBgp,
+    advertisementDetail, bgpHealthText, BgpPeer, describeSource, EgressIpPrefix, FRR_NAMESPACE, VrfBgp,
 } from '../components/bgpModel';
 import { networkCidr, parsePrefix } from '../components/ipPrefix';
 import {
@@ -72,15 +72,32 @@ export const peerRuntimeText = (entries: BgpPeerRuntime[]): string => {
  * Each configured prefix with the peers FRR says it sent it to. A prefix FRR sent to
  * no peer says so: configured and not sent is the gap this row exists to show.
  */
-const prefixesSentItems = (bgp: VrfBgp, frr: FrrBgpResponse): FactItem[] =>
-    bgp.prefixes.map((prefix): FactItem => {
-        const wanted = canonical(prefix);
-        const to = bgp.peers
-            .filter((peer) => peerRuntimes(peer, frr)
-                .some((entry) => entry.advertised.some((route) => canonical(route.prefix) === wanted)))
-            .map((peer) => peer.address);
-        return { text: prefix, detail: to.length > 0 ? `(sent to ${to.join(', ')})` : '(not sent to any peer)' };
-    });
+const sentTo = (bgp: VrfBgp, frr: FrrBgpResponse, prefix: string): string => {
+    const wanted = canonical(prefix);
+    const to = bgp.peers
+        .filter((peer) => peerRuntimes(peer, frr)
+            .some((entry) => entry.advertised.some((route) => canonical(route.prefix) === wanted)))
+        .map((peer) => peer.address);
+    return to.length > 0 ? `sent to ${to.join(', ')}` : 'not sent to any peer';
+};
+
+/** The network's prefixes, then its EgressIPs (ovn-recon-az0.9), each with where FRR sent it. */
+const prefixesSentItems = (bgp: VrfBgp, frr: FrrBgpResponse): FactItem[] => [
+    ...bgp.prefixes.map((prefix): FactItem => ({ text: prefix, detail: `(${sentTo(bgp, frr, prefix)})` })),
+    ...bgp.egressIps.map((entry): FactItem => ({ text: entry.prefix, detail: `(EgressIP; ${sentTo(bgp, frr, entry.prefix)})` })),
+];
+
+/**
+ * An EgressIP prefix: the host interface whose subnet holds it and, where the
+ * RouteAdvertisements also advertises other networks, that its network cannot be told.
+ */
+const egressIpItem = (entry: EgressIpPrefix): FactItem => ({
+    text: entry.prefix,
+    detail: entry.sharedWith.length > 0
+        ? `(on ${entry.interface}'s subnet; RouteAdvertisements ${entry.routeAdvertisement} also advertises `
+            + `${entry.sharedWith.join(', ')}, so which network's EgressIP this is cannot be told)`
+        : `(on ${entry.interface}'s subnet)`,
+});
 
 /** The routes in this VRF's BGP table that FRR learned rather than originated. */
 const routesLearnedItems = (vrf: BgpVrfRuntime | undefined): FactItem[] =>
@@ -158,10 +175,22 @@ export const vrfBgpFacts = (bgp: VrfBgp | undefined, runtime?: NodeRoutingRuntim
                     value: bgp.prefixes.map((prefix): FactItem => ({ text: prefix })),
                     provenance: 'declared',
                     hint: 'What the generated FRRConfiguration tells FRR to advertise: the prefixes its router originates '
-                        + 'that each neighbour\'s toAdvertise filter allows, narrowed to this network\'s subnets. '
+                        + 'that each neighbour\'s toAdvertise filter allows, narrowed to this network\'s subnets '
+                        + '(EgressIPs, where the router originates any, have a row of their own). '
                         + 'Configured, not counted: whether the peer received them is not in the object.',
                     emptyText: 'None configured.'
                 } as Fact),
+            ...(!bgp.evpn && bgp.egressIps.length > 0
+                ? [{
+                    label: 'EgressIP Prefixes',
+                    value: bgp.egressIps.map(egressIpItem),
+                    provenance: 'inferred',
+                    hint: 'Host prefixes the same router originates beside the network\'s own, in a FRRConfiguration '
+                        + 'generated for a RouteAdvertisements that advertises EgressIP: each lies in the subnet of a host '
+                        + 'interface of this node (its NodeNetworkState), so it is an EgressIP assigned to this node. '
+                        + 'Told from the addresses, not from the EgressIP objects, which are not read. Configured, not counted.'
+                } as Fact]
+                : []),
             {
                 label: 'Peers',
                 value: bgp.peers.map((peer): FactItem => {
@@ -179,7 +208,7 @@ export const vrfBgpFacts = (bgp: VrfBgp | undefined, runtime?: NodeRoutingRuntim
                 emptyText: 'The router naming this VRF has no neighbours.'
             } as Fact]
             : []),
-        ...(frr && configurationsVisible && bgp.advertised && bgp.prefixes.length > 0
+        ...(frr && configurationsVisible && bgp.advertised && (bgp.prefixes.length > 0 || bgp.egressIps.length > 0)
             ? [{
                 label: 'Prefixes Sent',
                 value: prefixesSentItems(bgp, frr),
