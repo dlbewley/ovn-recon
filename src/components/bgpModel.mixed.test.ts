@@ -229,3 +229,64 @@ describe('the leaked network\'s EgressIPs (ovn-recon-az0.9)', () => {
             'Advertised by RouteAdvertisements green-net to peer 192.0.2.1 (AS 64510): 1 of 1 node established.');
     });
 });
+
+describe('the rest of the generated configuration in the drawer (ovn-recon-az0.10)', () => {
+    const factsOf = (vrfName: string, options: MixedNodeOptions = {}) => vrfBgpFacts(bgpOf(vrfName, options));
+    const details = (fact: Fact | undefined): (string | undefined)[] => (fact?.value as FactItem[]).map((item) => item.detail);
+
+    it('shows the import of the default VRF into the leaked network\'s VRF', () => {
+        expect(bgpOf('green-net')!.importsInto).toEqual(['default']);
+        expect(byLabel(factsOf('green-net'), 'Routes Imported')?.value).toBe(
+            'The routes of the default VRF are imported into green-net (import vrf): '
+            + 'this is how what the peer advertises reaches this VRF.');
+    });
+
+    it.each(['blue-net', 'red-net', 'orange-net', 'black-net', 'purple-net'])('%s imports nothing', (name) => {
+        expect(bgpOf(name)!.importsInto).toEqual([]);
+        expect(byLabel(factsOf(name), 'Routes Imported')).toBeUndefined();
+    });
+
+    it('shows targetVRF beside each RouteAdvertisements, as written', () => {
+        expect(details(byLabel(factsOf('blue-net'), 'Route Advertisements')))
+            .toEqual(['(Accepted; advertises PodNetwork; targetVRF auto)']);
+        expect(details(byLabel(factsOf('green-net'), 'Route Advertisements')))
+            .toEqual(['(Accepted; advertises PodNetwork, EgressIP; targetVRF not set)']);
+        expect(details(byLabel(factsOf('purple-net'), 'Route Advertisements')))
+            .toEqual(['(Accepted; advertises PodNetwork; targetVRF auto)']);
+    });
+
+    it('shows what each peer may teach the router', () => {
+        expect(texts(byLabel(factsOf('blue-net'), 'Accepted From Peers'))).toEqual(['198.51.100.1: all routes']);
+        expect(texts(byLabel(factsOf('green-net'), 'Accepted From Peers'))).toEqual(['192.0.2.1: all routes']);
+        expect(texts(byLabel(factsOf('purple-net'), 'Accepted From Peers')))
+            .toEqual(['192.0.2.160: 192.0.2.99/32 (ge 32, le 32)']);
+    });
+
+    it('says nothing is accepted from a neighbour with no toReceive', () => {
+        const facts = factsOf('blue-net', {
+            vary: (capture) => capture.frrConfigurations.forEach((config) => (config.spec?.bgp?.routers ?? [])
+                .forEach((router) => (router.neighbors ?? []).forEach((neighbor) => { delete neighbor.toReceive; }))),
+        });
+        expect(texts(byLabel(facts, 'Accepted From Peers'))).toEqual(['198.51.100.1: nothing']);
+    });
+
+    it('carries the raw configuration verbatim, for an expander', () => {
+        const [item] = byLabel(factsOf('blue-net'), 'Raw Configuration')?.value as FactItem[];
+        expect(item.text).toMatch(/^ovnk-generated-\S+: 6 lines$/);
+        expect(item.code).toBe([
+            'router bgp 64512 vrf blue-net',
+            ' address-family ipv4 unicast',
+            '  neighbor 198.51.100.1 allowas-in origin',
+            ' exit-address-family',
+            'exit',
+            '!',
+        ].join('\n'));
+    });
+
+    it('has no raw configuration row for a configuration without one', () => {
+        const facts = factsOf('blue-net', {
+            vary: (capture) => capture.frrConfigurations.forEach((config) => { if (config.spec?.raw) delete config.spec.raw; }),
+        });
+        expect(byLabel(facts, 'Raw Configuration')).toBeUndefined();
+    });
+});

@@ -66,9 +66,9 @@ describe('a VRF on a node', () => {
         expect(bgp.health).toBe('established');
         expect(bgp.localAsn).toBe(65002);
         expect(bgp.prefixes).toEqual(['10.65.0.0/24']);
-        expect(bgp.generated).toEqual([{
+        expect(bgp.generated).toEqual([expect.objectContaining({
             name: 'ovnk-generated-7hmsh', namespace: 'openshift-frr-k8s', routeAdvertisement: 'default', source: 'edge-router',
-        }]);
+        })]);
         expect(bgp.frrPod).toEqual({ namespace: 'openshift-frr-k8s', name: 'frr-k8s-aaaaa' });
     });
 
@@ -179,7 +179,7 @@ describe('the VRF drawer\'s BGP section', () => {
         expect(texts(byLabel(facts, 'Peers'))).toEqual(['192.0.2.1 (AS 65001): Established']);
         expect(byLabel(facts, 'Session VRF')?.value).toContain('runs in the default VRF');
         expect(byLabel(facts, 'Route Advertisements')?.value).toEqual([{
-            text: 'default', detail: '(Accepted; advertises PodNetwork)',
+            text: 'default', detail: '(Accepted; advertises PodNetwork; targetVRF not set)',
             ref: { apiVersion: 'k8s.ovn.org/v1', kind: 'RouteAdvertisements', name: 'default' },
         }]);
         expect(byLabel(facts, 'FRRConfiguration')?.value).toEqual([

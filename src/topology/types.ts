@@ -110,6 +110,11 @@ export interface FactItem {
      * (ovn-recon-1tw.2). Plain text where nothing can be selected.
      */
     node?: string;
+    /**
+     * Text shown as written, in a monospace block behind an expander that `text`
+     * labels (a raw configuration). Closed until opened.
+     */
+    code?: string;
 }
 
 /**

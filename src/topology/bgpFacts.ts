@@ -210,7 +210,31 @@ export const vrfBgpFacts = (bgp: VrfBgp | undefined, runtime?: NodeRoutingRuntim
                             + 'been up, and how many times it went down.'
                         : ''),
                 emptyText: 'The router naming this VRF has no neighbours.'
-            } as Fact]
+            } as Fact,
+            ...(bgp.peers.length > 0
+                ? [{
+                    label: 'Accepted From Peers',
+                    value: bgp.peers.map((peer): FactItem => ({
+                        text: `${peer.address}: ${peer.accepts.mode === 'all'
+                            ? 'all routes'
+                            : peer.accepts.mode === 'none' ? 'nothing' : peer.accepts.prefixes.join(', ')}`
+                    })),
+                    provenance: 'declared',
+                    hint: 'Each neighbour\'s toReceive.allowed in the generated FRRConfiguration: what this router keeps of '
+                        + 'what the peer advertises. "all" keeps everything, a filter keeps the listed prefixes within '
+                        + 'their ge and le lengths, and with neither FRR-K8s keeps nothing. Configured, not counted.'
+                } as Fact]
+                : []),
+            ...(bgp.importsInto.length > 0
+                ? [{
+                    label: 'Routes Imported',
+                    value: `The routes of ${bgp.importsInto.map((name) => (name === 'default' ? 'the default VRF' : `VRF ${name}`)).join(', ')} `
+                        + `are imported into ${bgp.vrfName} (import vrf): this is how what the peer advertises reaches this VRF.`,
+                    provenance: 'declared',
+                    hint: 'A router of the generated FRRConfiguration runs in this VRF and lists the other under imports. '
+                        + 'It is the return half of the leak: the default-VRF router imports this VRF to advertise it.'
+                } as Fact]
+                : [])]
             : []),
         ...(frr && configurationsVisible && bgp.advertised && (bgp.prefixes.length > 0 || bgp.egressIps.length > 0)
             ? [{
@@ -275,6 +299,19 @@ export const vrfBgpFacts = (bgp: VrfBgp | undefined, runtime?: NodeRoutingRuntim
                 provenance: 'declared',
                 hint: 'OVN-Kubernetes writes one FRRConfiguration per RouteAdvertisements, selected FRRConfiguration and node; '
                     + 'its k8s.ovn.org/route-advertisements annotation names all three.'
+            } as Fact]
+            : []),
+        ...(bgp.generated.some((config) => config.rawConfig)
+            ? [{
+                label: 'Raw Configuration',
+                value: bgp.generated.filter((config) => config.rawConfig).map((config): FactItem => {
+                    const lines = config.rawConfig!.trimEnd().split('\n').length;
+                    return { text: `${config.name}: ${lines} ${lines === 1 ? 'line' : 'lines'}`, code: config.rawConfig!.trimEnd() };
+                }),
+                provenance: 'declared',
+                hint: 'spec.raw.rawConfig of the generated FRRConfiguration: FRR configuration appended as written to what '
+                    + 'FRR-K8s renders from the rest of the object. Shown as it is and not interpreted here, apart from '
+                    + 'the VNI lines the EVPN section compares.'
             } as Fact]
             : []),
         ...(bgp.frrPod

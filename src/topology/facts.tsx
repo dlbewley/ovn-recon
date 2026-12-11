@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { Button } from '@patternfly/react-core';
+import { Button, ExpandableSection } from '@patternfly/react-core';
 
 import {
     CopyValue, FactRow, FactRows, InferredLabel, InfoPopover, isCopyableAddress, ValueList, WideFactRow
@@ -51,7 +51,24 @@ const itemTarget = (item: FactItem): LinkTarget | undefined => {
     return item.href ? { type: 'path', path: item.href } : undefined;
 };
 
+/** Verbatim text behind an expander (FactItem.code); closed until opened. */
+const CodeItem: React.FC<{ item: FactItem }> = ({ item }) => {
+    const [open, setOpen] = React.useState(false);
+    return (
+        <ExpandableSection toggleText={item.text} isExpanded={open} onToggle={(_event, expanded) => setOpen(expanded)}>
+            <pre
+                data-testid="fact-item-code"
+                style={{ fontSize: '0.85em', overflowX: 'auto', whiteSpace: 'pre', margin: 0 }}
+            >
+                {item.code}
+            </pre>
+            {item.detail && <div style={{ ...subtle, fontSize: '0.9em' }}>{item.detail}</div>}
+        </ExpandableSection>
+    );
+};
+
 const renderItem = (item: FactItem, hooks: FactRenderHooks) => {
+    if (item.code !== undefined) return <CodeItem item={item} />;
     const target = itemTarget(item);
     // A node of this graph moves the selection; it needs no page of the console.
     const selectNode = item.node ? hooks.selectNode?.(item.node) : undefined;

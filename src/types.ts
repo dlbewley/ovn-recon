@@ -376,6 +376,11 @@ export interface RouteAdvertisements extends K8sResourceCommon {
     spec?: {
         /** What is advertised for the selected networks: `PodNetwork`, `EgressIP`. */
         advertisements?: string[];
+        /**
+         * Where the session runs: `auto` puts it in the network's own VRF (VRF-lite);
+         * empty or absent leaks the network's routes into the default VRF.
+         */
+        targetVRF?: string;
         /** The nodes that advertise; empty or absent selects every node. */
         nodeSelector?: {
             matchLabels?: { [key: string]: string };
@@ -407,7 +412,7 @@ export interface FrrNeighbor {
     address?: string;
     asn?: number;
     toAdvertise?: { allowed?: { mode?: string; prefixes?: string[] } };
-    toReceive?: { allowed?: { mode?: string; prefixes?: { prefix?: string }[] } };
+    toReceive?: { allowed?: { mode?: string; prefixes?: { prefix?: string; ge?: number; le?: number }[] } };
 }
 
 export interface FrrRouter {
