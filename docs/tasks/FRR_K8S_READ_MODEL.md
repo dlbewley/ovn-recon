@@ -197,6 +197,22 @@ other five networks' configs have neither. A FRRConfiguration created by MetalLB
 default-VRF router and the peer of a generated object: its prefixes and its `filtered` neighbour
 policy sit beside the generated router's, for the same BGPSessionState.
 
+On the node (NodeNetworkState, `test/fixtures/nns/bgp-mixed-vrfs.json`, a capture filtered to the
+six networks) the VTEP address and the advertised EgressIPs are addresses of the `br-ex` OVS
+interface: the VTEP address as the node's address with its prefix length, each EgressIP as a /32
+beside it. Observed:
+
+- A VRF-lite network's VRF lists a VLAN sub-interface of the uplink bond (`bond0.<vid>`, controlled
+  by the VRF) beside its `ovn-k8s-mp<network ID>` management port. The sub-interface carries a /30
+  shared with the peer: the node holds one host address and the peer's address in the BGP
+  neighbour is the other. The one VRF-lite network whose VRF has no such port is the one whose
+  session was not Established.
+- The EVPN network's VRF lists an SVI named for the network (`svl2-<network>`) beside its management
+  port. The SVI is a VLAN on the VXLAN's linux-bridge, and its VLAN ID is the NAD's
+  `evpn.macVRF.vid`. It can be `down` while the BGP session is Established. The bridge lists the
+  `vxlan` device, whose `local` is the VTEP address.
+- Management ports are `ignore` in nmstate and belong to `br-int`; a VRF itself can be `ignore`.
+
 ## Permissions
 
 A plain authenticated user can list none of the three kinds. `cluster-reader` grants

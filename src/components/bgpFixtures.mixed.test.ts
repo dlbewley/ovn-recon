@@ -30,6 +30,13 @@ const FORBIDDEN: Array<[string, RegExp]> = [
     ['real peer network', new RegExp(`${dots('10', '99')}\\.`)],
 ];
 
+// Any MAC address must be a locally administered fake: 02:00:00:00:00:xx.
+const MAC_PATTERN = new RegExp(`\\b(?:[0-9a-f]{2}:){5}[0-9a-f]{2}\\b`, 'gi');
+const FAKE_MAC = new RegExp(['^02', '00', '00', '00', '00', '[0-9a-f]{2}$'].join(':'), 'i');
+// The one other MAC-shaped value: the IEEE bridge group address a linux-bridge reports as group-addr.
+// It is a protocol constant, not a host.
+const BRIDGE_GROUP_ADDRESS = ['01', '80', 'c2', '00', '00', '00'].join(':');
+
 // Untyped on purpose: the fixtures carry fields (targetVRF, raw, evpn) the plugin's types do not name.
 const capture: Record<string, any[]> = loadMixedFrrCapture() as any;
 const isGenerated = (c: any): boolean => Boolean(c.metadata?.labels?.['k8s.ovn.org/route-advertisements']);
@@ -261,23 +268,112 @@ describe('mixed vtysh answers', () => {
 
 describe('mixed NodeNetworkState', () => {
     const interfaces = nns.status!.currentState!.interfaces as any[];
+    const routes = nns.status!.currentState!.routes!.running as any[];
+    const vrfOf = (name: string): any => interfaces.find((i) => i.name === name && i.type === 'vrf');
+    const networkId = (name: string): string =>
+        capture.networkAttachmentDefinitions.find((n) => n.metadata!.name === name)!.metadata!.annotations!['k8s.ovn.org/network-id'];
+    const addressesOf = (iface: any): string[] => (iface.ipv4?.address ?? []).map((a: any) => `${a.ip}/${a['prefix-length']}`);
 
-    it.each(MIXED_VRF_NAMES)('%s: a VRF interface with its ovn-k8s-mp port and a route table', (name) => {
-        const vrf = interfaces.find((i) => i.name === name && i.type === 'vrf');
+    it.each(MIXED_VRF_NAMES)('%s: a VRF interface listing its ovn-k8s-mp port, with a route-table-id', (name) => {
+        const vrf = vrfOf(name);
         expect(vrf).toBeDefined();
-        const [port] = vrf.vrf.port;
-        expect(port).toMatch(/^ovn-k8s-mp\d+$/);
-        expect(interfaces.some((i) => i.name === port)).toBe(true);
-        const routes = (nns.status!.currentState!.routes!.running as any[]).filter((r) => r['vrf-name'] === name);
-        expect(routes.length).toBeGreaterThan(0);
-        routes.forEach((route) => expect(route['table-id']).toBe(vrf.vrf['route-table-id']));
+        expect(vrf.vrf.port).toContain(`ovn-k8s-mp${networkId(name)}`);
+        expect(typeof vrf.vrf['route-table-id']).toBe('number');
+        expect(interfaces.some((i) => i.name === `ovn-k8s-mp${networkId(name)}`)).toBe(true);
     });
 
-    it('matches the NADs\' network IDs through the port name', () => {
-        capture.networkAttachmentDefinitions.forEach((nad) => {
-            const vrf = interfaces.find((i) => i.name === nad.metadata!.name && i.type === 'vrf');
-            expect(vrf.vrf.port).toEqual([`ovn-k8s-mp${nad.metadata!.annotations!['k8s.ovn.org/network-id']}`]);
+    it('keeps only routes in the six VRFs\' tables', () => {
+        const tables = MIXED_VRF_NAMES.map((name) => vrfOf(name).vrf['route-table-id']);
+        expect(new Set(tables).size).toBe(6);
+        expect(routes.length).toBeGreaterThan(0);
+        routes.forEach((route) => expect(tables).toContain(route['table-id']));
+        MIXED_VRF_NAMES.forEach((name) => {
+            const own = routes.filter((r) => r['vrf-name'] === name);
+            expect(own.length).toBeGreaterThan(0);
+            own.forEach((route) => expect(route['table-id']).toBe(vrfOf(name).vrf['route-table-id']));
         });
+    });
+
+    it('br-ex carries the VTEP address and both EgressIP /32s, and the vxlan\'s local is the VTEP address', () => {
+        const vtepAddress: string = capture.vteps[0].spec.cidrs[0].split('/')[0];
+        const [forward] = routersOf(generatedFor('green-net'));
+        const egressIps: string[] = forward.prefixes.filter((prefix: string) => prefix.endsWith('/32'));
+        expect(egressIps).toHaveLength(2);
+        const brEx = interfaces.find((i) => i.name === 'br-ex' && i.type === 'ovs-interface');
+        expect(brEx).toBeDefined();
+        const held = addressesOf(brEx);
+        expect(brEx.ipv4.address.map((a: any) => a.ip)).toContain(vtepAddress);
+        egressIps.forEach((prefix) => expect(held).toContain(prefix));
+        const vxlan = interfaces.find((i) => i.type === 'vxlan');
+        expect(vxlan).toBeDefined();
+        expect(vxlan.vxlan.local).toBe(vtepAddress);
+        expect(vxlan.name).toMatch(/^evx4\.0{8}$/);
+        expect(vxlan.controller).toMatch(/\.0{8}$/);
+        expect(interfaces.some((i) => i.name === 'br-ex' && i.type === 'ovs-bridge')).toBe(true);
+    });
+
+    it('every port a colour VRF lists is an interface; all but the management port are controlled by that VRF', () => {
+        MIXED_VRF_NAMES.forEach((name) => {
+            const ports: string[] = vrfOf(name).vrf.port;
+            expect(ports.length).toBeGreaterThan(0);
+            ports.forEach((port) => {
+                const iface = interfaces.find((i) => i.name === port);
+                expect({ vrf: name, port, found: iface !== undefined }).toEqual({ vrf: name, port, found: true });
+                // The management port belongs to br-int as an OVS port; the VLAN uplink and the SVI to the VRF.
+                expect(iface.controller).toBe(port.startsWith('ovn-k8s-mp') ? 'br-int' : name);
+            });
+        });
+    });
+
+    it('each VRF-lite uplink is a VLAN on bond0 whose /30 holds the peer of that network\'s generated object', () => {
+        const ipv4 = (address: string): number => address.split('.').reduce((acc, octet) => acc * 256 + Number(octet), 0);
+        const inside = (cidr: string, address: string): boolean => {
+            const [network, length] = cidr.split('/');
+            const size = 2 ** (32 - Number(length));
+            return Math.floor(ipv4(address) / size) === Math.floor(ipv4(network) / size);
+        };
+        const uplinks = ['blue-net', 'red-net', 'orange-net', 'black-net'].flatMap((name) => {
+            const port = (vrfOf(name).vrf.port as string[]).find((p) => /^bond0\.\d+$/.test(p));
+            return port ? [{ name, uplink: interfaces.find((i) => i.name === port) }] : [];
+        });
+        expect(uplinks).toHaveLength(3);
+        uplinks.forEach(({ name, uplink }) => {
+            expect(uplink.type).toBe('vlan');
+            expect(uplink.vlan['base-iface']).toBe('bond0');
+            expect(uplink.name).toBe(`bond0.${uplink.vlan.id}`);
+            expect(uplink.ipv4.address).toHaveLength(1);
+            const [{ ip, 'prefix-length': length }] = uplink.ipv4.address;
+            expect(length).toBe(30);
+            const [router] = routersOf(generatedFor(name));
+            const peer: string = router.neighbors[0].address;
+            expect(inside(`${ip}/${length}`, peer)).toBe(true);
+            expect(peer).not.toBe(ip);
+        });
+        expect(interfaces.find((i) => i.name === 'bond0')?.type).toBe('bond');
+    });
+
+    it('purple: the SVI is a VLAN on the vxlan\'s bridge, its ID is the NAD\'s vid, and the bridge lists the vxlan', () => {
+        const config = JSON.parse(
+            capture.networkAttachmentDefinitions.find((n) => n.metadata!.name === 'purple-net')!.spec!.config as string);
+        const svi = interfaces.find((i) => i.type === 'vlan' && i.controller === 'purple-net');
+        expect(svi).toBeDefined();
+        expect(vrfOf('purple-net').vrf.port).toContain(svi.name);
+        expect(svi.vlan.id).toBe(config.evpn.macVRF.vid);
+        const vxlan = interfaces.find((i) => i.type === 'vxlan');
+        expect(svi.vlan['base-iface']).toBe(vxlan.controller);
+        const bridge = interfaces.find((i) => i.name === vxlan.controller);
+        expect(bridge.type).toBe('linux-bridge');
+        expect(bridge.bridge.port.map((p: any) => p.name)).toContain(vxlan.name);
+    });
+
+    it('exactly one VRF-lite VRF lacks a VLAN uplink port, and its session is the one that is not Established', () => {
+        const vrfLite = ['blue-net', 'red-net', 'orange-net', 'black-net'];
+        const withoutUplink = vrfLite.filter((name) => !vrfOf(name).vrf.port.some((port: string) => /^[a-z0-9]+\.\d+$/.test(port)));
+        expect(withoutUplink).toHaveLength(1);
+        const notEstablished = capture.bgpSessionStates
+            .filter((s) => s.status!.bgpStatus !== 'Established')
+            .map((s) => s.metadata!.labels!['frrk8s.metallb.io/vrf']);
+        expect(notEstablished).toEqual(withoutUplink);
     });
 });
 
@@ -287,5 +383,8 @@ describe('sanitisation', () => {
         FORBIDDEN.forEach(([what, pattern]) => {
             expect({ what, found: pattern.test(text) }).toEqual({ what, found: false });
         });
+        const realMacs = (text.match(MAC_PATTERN) ?? [])
+            .filter((mac) => !FAKE_MAC.test(mac) && mac.toLowerCase() !== BRIDGE_GROUP_ADDRESS);
+        expect({ what: 'MAC address outside 02:00:00:00:00:xx', found: realMacs }).toEqual({ what: 'MAC address outside 02:00:00:00:00:xx', found: [] });
     });
 });
