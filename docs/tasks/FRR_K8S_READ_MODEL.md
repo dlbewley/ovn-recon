@@ -171,6 +171,25 @@ Watching is therefore enough for "what are we advertising, for which network, an
 session up". Counts actually sent, anything learned, and uptime need the collector to run
 `vtysh` in the node's frr-k8s pod, as it already execs into `openshift-frr-k8s`.
 
+## EVPN shape and the reverse-import router
+
+Observed on a second cluster (OpenShift 5, fixture `test/fixtures/frr/mixed-vrf-lite-leaked-evpn.json`),
+facts only. **The leaked shape with EgressIP** (`green-net`, `targetVRF: ""`, advertisements
+`PodNetwork` and `EgressIP`): the generated object has two routers. The first is in the default
+VRF, with `imports: [{vrf: green-net}]`, the peer, and `prefixes` of the pod subnet plus one /32
+per EgressIP, the same list as the neighbour's `toAdvertise`. The second has `vrf: green-net`,
+`imports: [{vrf: default}]` and no neighbours (it leaks the default VRF's routes back into the
+network's VRF). The session is in the default VRF. **The EVPN MAC-VRF shape** (`purple-net`, CUDN
+`transport: EVPN`, `evpn.macVRF` `{vni: 300, routeTarget: 64513:300}`, `evpn.vtep` naming a `VTEP`
+object whose `spec.cidrs` is one /32): the generated object has a single default-VRF router with
+no `vrf` and no `imports`, whose only prefix, and only `toAdvertise` prefix, is the VTEP's /32
+(`toReceive` is that /32 with `ge: 32, le: 32`). The network's VNI and route target appear only
+in `spec.raw.rawConfig`, in an `address-family l2vpn evpn` stanza (`neighbor <peer> activate`,
+`advertise-all-vni`, `vni 300` with `route-target import` and `export`). The router names no
+network and the RouteAdvertisements still has `targetVRF: auto`. The BGPSessionState is in the
+default VRF (empty `vrf` label), and the per-VNI state is only in vtysh (`show bgp l2vpn evpn
+summary json`, `show evpn vni json`, where `tenantVrf` is the network's VRF).
+
 ## Permissions
 
 A plain authenticated user can list none of the three kinds. `cluster-reader` grants

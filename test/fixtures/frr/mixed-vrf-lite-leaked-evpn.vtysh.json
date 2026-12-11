@@ -1,0 +1,58 @@
+{
+  "show bgp l2vpn evpn summary json": {
+    "routerId": "192.0.2.231",
+    "as": 64512,
+    "vrfId": 0,
+    "vrfName": "default",
+    "tableVersion": 0,
+    "ribCount": 3,
+    "ribMemory": 384,
+    "peerCount": 1,
+    "peerMemory": 24072,
+    "peers": {
+      "192.0.2.160": {
+        "hostname": "evpn-peer",
+        "softwareVersion": "n/a",
+        "remoteAs": 64513,
+        "localAs": 64512,
+        "version": 4,
+        "msgRcvd": 120,
+        "msgSent": 121,
+        "tableVersion": 34,
+        "outq": 0,
+        "inq": 0,
+        "peerUptime": "01:41:15",
+        "peerUptimeMsec": 6075000,
+        "peerUptimeEstablishedEpoch": 1796940963,
+        "pfxRcd": 1,
+        "pfxSnt": 6,
+        "state": "Established",
+        "peerState": "OK",
+        "connectionsEstablished": 1,
+        "connectionsDropped": 0,
+        "idType": "ipv4"
+      }
+    },
+    "failedPeers": 0,
+    "displayedPeers": 1,
+    "totalPeers": 1,
+    "dynamicPeers": 0,
+    "bestPath": {
+      "multiPathRelax": "false"
+    }
+  },
+  "show evpn vni json": {
+    "300": {
+      "vni": 300,
+      "type": "L2",
+      "vxlanIf": "evx4.00000000",
+      "numMacs": 2,
+      "numArpNd": 5,
+      "numRemoteVteps": 1,
+      "tenantVrf": "purple-net",
+      "remoteVteps": [
+        "192.0.2.160"
+      ]
+    }
+  }
+}

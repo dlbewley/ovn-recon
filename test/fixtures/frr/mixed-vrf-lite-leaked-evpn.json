@@ -1,0 +1,1522 @@
+{
+  "routeAdvertisements": [
+    {
+      "apiVersion": "k8s.ovn.org/v1",
+      "kind": "RouteAdvertisements",
+      "metadata": {
+        "name": "blue-net",
+        "labels": {
+          "network": "blue-net"
+        }
+      },
+      "spec": {
+        "advertisements": [
+          "PodNetwork"
+        ],
+        "frrConfigurationSelector": {
+          "matchLabels": {
+            "network": "blue-net"
+          }
+        },
+        "networkSelectors": [
+          {
+            "clusterUserDefinedNetworkSelector": {
+              "networkSelector": {
+                "matchLabels": {
+                  "network": "blue-net"
+                }
+              }
+            },
+            "networkSelectionType": "ClusterUserDefinedNetworks"
+          }
+        ],
+        "nodeSelector": {},
+        "targetVRF": "auto"
+      },
+      "status": {
+        "conditions": [
+          {
+            "lastTransitionTime": "2026-01-01T00:00:00Z",
+            "message": "ovn-kubernetes cluster-manager validated the resource and requested the necessary configuration changes",
+            "observedGeneration": 1,
+            "reason": "Accepted",
+            "status": "True",
+            "type": "Accepted"
+          }
+        ],
+        "status": "Accepted"
+      }
+    },
+    {
+      "apiVersion": "k8s.ovn.org/v1",
+      "kind": "RouteAdvertisements",
+      "metadata": {
+        "name": "red-net",
+        "labels": {
+          "network": "red-net"
+        }
+      },
+      "spec": {
+        "advertisements": [
+          "PodNetwork"
+        ],
+        "frrConfigurationSelector": {
+          "matchLabels": {
+            "network": "red-net"
+          }
+        },
+        "networkSelectors": [
+          {
+            "clusterUserDefinedNetworkSelector": {
+              "networkSelector": {
+                "matchLabels": {
+                  "network": "red-net"
+                }
+              }
+            },
+            "networkSelectionType": "ClusterUserDefinedNetworks"
+          }
+        ],
+        "nodeSelector": {},
+        "targetVRF": "auto"
+      },
+      "status": {
+        "conditions": [
+          {
+            "lastTransitionTime": "2026-01-01T00:00:00Z",
+            "message": "ovn-kubernetes cluster-manager validated the resource and requested the necessary configuration changes",
+            "observedGeneration": 1,
+            "reason": "Accepted",
+            "status": "True",
+            "type": "Accepted"
+          }
+        ],
+        "status": "Accepted"
+      }
+    },
+    {
+      "apiVersion": "k8s.ovn.org/v1",
+      "kind": "RouteAdvertisements",
+      "metadata": {
+        "name": "orange-net",
+        "labels": {
+          "network": "orange-net"
+        }
+      },
+      "spec": {
+        "advertisements": [
+          "PodNetwork"
+        ],
+        "frrConfigurationSelector": {
+          "matchLabels": {
+            "network": "orange-net"
+          }
+        },
+        "networkSelectors": [
+          {
+            "clusterUserDefinedNetworkSelector": {
+              "networkSelector": {
+                "matchLabels": {
+                  "network": "orange-net"
+                }
+              }
+            },
+            "networkSelectionType": "ClusterUserDefinedNetworks"
+          }
+        ],
+        "nodeSelector": {},
+        "targetVRF": "auto"
+      },
+      "status": {
+        "conditions": [
+          {
+            "lastTransitionTime": "2026-01-01T00:00:00Z",
+            "message": "ovn-kubernetes cluster-manager validated the resource and requested the necessary configuration changes",
+            "observedGeneration": 1,
+            "reason": "Accepted",
+            "status": "True",
+            "type": "Accepted"
+          }
+        ],
+        "status": "Accepted"
+      }
+    },
+    {
+      "apiVersion": "k8s.ovn.org/v1",
+      "kind": "RouteAdvertisements",
+      "metadata": {
+        "name": "black-net",
+        "labels": {
+          "network": "black-net"
+        }
+      },
+      "spec": {
+        "advertisements": [
+          "PodNetwork"
+        ],
+        "frrConfigurationSelector": {
+          "matchLabels": {
+            "network": "black-net"
+          }
+        },
+        "networkSelectors": [
+          {
+            "clusterUserDefinedNetworkSelector": {
+              "networkSelector": {
+                "matchLabels": {
+                  "network": "black-net"
+                }
+              }
+            },
+            "networkSelectionType": "ClusterUserDefinedNetworks"
+          }
+        ],
+        "nodeSelector": {},
+        "targetVRF": "auto"
+      },
+      "status": {
+        "conditions": [
+          {
+            "lastTransitionTime": "2026-01-01T00:00:00Z",
+            "message": "ovn-kubernetes cluster-manager validated the resource and requested the necessary configuration changes",
+            "observedGeneration": 1,
+            "reason": "Accepted",
+            "status": "True",
+            "type": "Accepted"
+          }
+        ],
+        "status": "Accepted"
+      }
+    },
+    {
+      "apiVersion": "k8s.ovn.org/v1",
+      "kind": "RouteAdvertisements",
+      "metadata": {
+        "name": "green-net",
+        "labels": {
+          "network": "green-net"
+        }
+      },
+      "spec": {
+        "advertisements": [
+          "PodNetwork",
+          "EgressIP"
+        ],
+        "frrConfigurationSelector": {
+          "matchLabels": {
+            "network": "green-net"
+          }
+        },
+        "networkSelectors": [
+          {
+            "clusterUserDefinedNetworkSelector": {
+              "networkSelector": {
+                "matchLabels": {
+                  "network": "green-net"
+                }
+              }
+            },
+            "networkSelectionType": "ClusterUserDefinedNetworks"
+          }
+        ],
+        "nodeSelector": {},
+        "targetVRF": ""
+      },
+      "status": {
+        "conditions": [
+          {
+            "lastTransitionTime": "2026-01-01T00:00:00Z",
+            "message": "ovn-kubernetes cluster-manager validated the resource and requested the necessary configuration changes",
+            "observedGeneration": 1,
+            "reason": "Accepted",
+            "status": "True",
+            "type": "Accepted"
+          }
+        ],
+        "status": "Accepted"
+      }
+    },
+    {
+      "apiVersion": "k8s.ovn.org/v1",
+      "kind": "RouteAdvertisements",
+      "metadata": {
+        "name": "purple-net",
+        "labels": {
+          "network": "purple-net"
+        }
+      },
+      "spec": {
+        "advertisements": [
+          "PodNetwork"
+        ],
+        "frrConfigurationSelector": {
+          "matchLabels": {
+            "network": "purple-net"
+          }
+        },
+        "networkSelectors": [
+          {
+            "clusterUserDefinedNetworkSelector": {
+              "networkSelector": {
+                "matchLabels": {
+                  "network": "purple-net"
+                }
+              }
+            },
+            "networkSelectionType": "ClusterUserDefinedNetworks"
+          }
+        ],
+        "nodeSelector": {},
+        "targetVRF": "auto"
+      },
+      "status": {
+        "conditions": [
+          {
+            "lastTransitionTime": "2026-01-01T00:00:00Z",
+            "message": "ovn-kubernetes cluster-manager validated the resource and requested the necessary configuration changes",
+            "observedGeneration": 1,
+            "reason": "Accepted",
+            "status": "True",
+            "type": "Accepted"
+          }
+        ],
+        "status": "Accepted"
+      }
+    }
+  ],
+  "clusterUserDefinedNetworks": [
+    {
+      "apiVersion": "k8s.ovn.org/v1",
+      "kind": "ClusterUserDefinedNetwork",
+      "metadata": {
+        "name": "blue-net",
+        "labels": {
+          "network": "blue-net"
+        }
+      },
+      "spec": {
+        "namespaceSelector": {
+          "matchLabels": {
+            "network": "blue-net"
+          }
+        },
+        "network": {
+          "layer2": {
+            "ipam": {
+              "lifecycle": "Persistent"
+            },
+            "role": "Primary",
+            "subnets": [
+              "10.56.0.0/23"
+            ]
+          },
+          "topology": "Layer2"
+        }
+      },
+      "status": {
+        "conditions": [
+          {
+            "lastTransitionTime": "2026-01-01T00:00:00Z",
+            "message": "NetworkAttachmentDefinition has been created in following namespaces: [project-blue]",
+            "reason": "NetworkAttachmentDefinitionCreated",
+            "status": "True",
+            "type": "NetworkCreated"
+          },
+          {
+            "lastTransitionTime": "2026-01-01T00:00:00Z",
+            "message": "Network allocation succeeded for all synced nodes.",
+            "reason": "NetworkAllocationSucceeded",
+            "status": "True",
+            "type": "NetworkAllocationSucceeded"
+          }
+        ]
+      }
+    },
+    {
+      "apiVersion": "k8s.ovn.org/v1",
+      "kind": "ClusterUserDefinedNetwork",
+      "metadata": {
+        "name": "red-net",
+        "labels": {
+          "network": "red-net"
+        }
+      },
+      "spec": {
+        "namespaceSelector": {
+          "matchLabels": {
+            "network": "red-net"
+          }
+        },
+        "network": {
+          "layer2": {
+            "ipam": {
+              "lifecycle": "Persistent"
+            },
+            "role": "Primary",
+            "subnets": [
+              "10.56.2.0/23"
+            ]
+          },
+          "topology": "Layer2"
+        }
+      },
+      "status": {
+        "conditions": [
+          {
+            "lastTransitionTime": "2026-01-01T00:00:00Z",
+            "message": "NetworkAttachmentDefinition has been created in following namespaces: [project-red]",
+            "reason": "NetworkAttachmentDefinitionCreated",
+            "status": "True",
+            "type": "NetworkCreated"
+          },
+          {
+            "lastTransitionTime": "2026-01-01T00:00:00Z",
+            "message": "Network allocation succeeded for all synced nodes.",
+            "reason": "NetworkAllocationSucceeded",
+            "status": "True",
+            "type": "NetworkAllocationSucceeded"
+          }
+        ]
+      }
+    },
+    {
+      "apiVersion": "k8s.ovn.org/v1",
+      "kind": "ClusterUserDefinedNetwork",
+      "metadata": {
+        "name": "orange-net",
+        "labels": {
+          "network": "orange-net"
+        }
+      },
+      "spec": {
+        "namespaceSelector": {
+          "matchLabels": {
+            "network": "orange-net"
+          }
+        },
+        "network": {
+          "layer2": {
+            "ipam": {
+              "lifecycle": "Persistent"
+            },
+            "role": "Primary",
+            "subnets": [
+              "10.56.8.0/24"
+            ]
+          },
+          "topology": "Layer2"
+        }
+      },
+      "status": {
+        "conditions": [
+          {
+            "lastTransitionTime": "2026-01-01T00:00:00Z",
+            "message": "NetworkAttachmentDefinition has been created in following namespaces: [project-orange]",
+            "reason": "NetworkAttachmentDefinitionCreated",
+            "status": "True",
+            "type": "NetworkCreated"
+          },
+          {
+            "lastTransitionTime": "2026-01-01T00:00:00Z",
+            "message": "Network allocation succeeded for all synced nodes.",
+            "reason": "NetworkAllocationSucceeded",
+            "status": "True",
+            "type": "NetworkAllocationSucceeded"
+          }
+        ]
+      }
+    },
+    {
+      "apiVersion": "k8s.ovn.org/v1",
+      "kind": "ClusterUserDefinedNetwork",
+      "metadata": {
+        "name": "black-net",
+        "labels": {
+          "network": "black-net"
+        }
+      },
+      "spec": {
+        "namespaceSelector": {
+          "matchLabels": {
+            "network": "black-net"
+          }
+        },
+        "network": {
+          "layer2": {
+            "ipam": {
+              "lifecycle": "Persistent"
+            },
+            "role": "Primary",
+            "subnets": [
+              "10.56.10.0/23"
+            ]
+          },
+          "topology": "Layer2"
+        }
+      },
+      "status": {
+        "conditions": [
+          {
+            "lastTransitionTime": "2026-01-01T00:00:00Z",
+            "message": "NetworkAttachmentDefinition has been created in following namespaces: [project-black]",
+            "reason": "NetworkAttachmentDefinitionCreated",
+            "status": "True",
+            "type": "NetworkCreated"
+          },
+          {
+            "lastTransitionTime": "2026-01-01T00:00:00Z",
+            "message": "Network allocation succeeded for all synced nodes.",
+            "reason": "NetworkAllocationSucceeded",
+            "status": "True",
+            "type": "NetworkAllocationSucceeded"
+          }
+        ]
+      }
+    },
+    {
+      "apiVersion": "k8s.ovn.org/v1",
+      "kind": "ClusterUserDefinedNetwork",
+      "metadata": {
+        "name": "green-net",
+        "labels": {
+          "network": "green-net"
+        }
+      },
+      "spec": {
+        "namespaceSelector": {
+          "matchLabels": {
+            "network": "green-net"
+          }
+        },
+        "network": {
+          "layer3": {
+            "role": "Primary",
+            "subnets": [
+              {
+                "cidr": "10.56.4.0/23",
+                "hostSubnet": 24
+              }
+            ]
+          },
+          "topology": "Layer3"
+        }
+      },
+      "status": {
+        "conditions": [
+          {
+            "lastTransitionTime": "2026-01-01T00:00:00Z",
+            "message": "NetworkAttachmentDefinition has been created in following namespaces: [project-green]",
+            "reason": "NetworkAttachmentDefinitionCreated",
+            "status": "True",
+            "type": "NetworkCreated"
+          },
+          {
+            "lastTransitionTime": "2026-01-01T00:00:00Z",
+            "message": "Network allocation succeeded for all synced nodes.",
+            "reason": "NetworkAllocationSucceeded",
+            "status": "True",
+            "type": "NetworkAllocationSucceeded"
+          }
+        ]
+      }
+    },
+    {
+      "apiVersion": "k8s.ovn.org/v1",
+      "kind": "ClusterUserDefinedNetwork",
+      "metadata": {
+        "name": "purple-net",
+        "labels": {
+          "network": "purple-net"
+        }
+      },
+      "spec": {
+        "namespaceSelector": {
+          "matchLabels": {
+            "network": "purple-net"
+          }
+        },
+        "network": {
+          "evpn": {
+            "macVRF": {
+              "routeTarget": "64513:300",
+              "vni": 300
+            },
+            "vtep": "purple-net-vtep"
+          },
+          "layer2": {
+            "ipam": {
+              "lifecycle": "Persistent"
+            },
+            "mtu": 1400,
+            "reservedSubnets": [
+              "10.56.13.240/28"
+            ],
+            "role": "Primary",
+            "subnets": [
+              "10.56.12.0/23"
+            ]
+          },
+          "topology": "Layer2",
+          "transport": "EVPN"
+        }
+      },
+      "status": {
+        "conditions": [
+          {
+            "lastTransitionTime": "2026-01-01T00:00:00Z",
+            "message": "Transport has been configured as 'EVPN'.",
+            "reason": "EVPNTransportAccepted",
+            "status": "True",
+            "type": "TransportAccepted"
+          },
+          {
+            "lastTransitionTime": "2026-01-01T00:00:00Z",
+            "message": "NetworkAttachmentDefinition has been created in following namespaces: [project-purple]",
+            "reason": "NetworkAttachmentDefinitionCreated",
+            "status": "True",
+            "type": "NetworkCreated"
+          },
+          {
+            "lastTransitionTime": "2026-01-01T00:00:00Z",
+            "message": "Network allocation succeeded for all synced nodes.",
+            "reason": "NetworkAllocationSucceeded",
+            "status": "True",
+            "type": "NetworkAllocationSucceeded"
+          }
+        ]
+      }
+    }
+  ],
+  "networkAttachmentDefinitions": [
+    {
+      "apiVersion": "k8s.cni.cncf.io/v1",
+      "kind": "NetworkAttachmentDefinition",
+      "metadata": {
+        "name": "blue-net",
+        "namespace": "project-blue",
+        "labels": {
+          "network": "blue-net",
+          "k8s.ovn.org/user-defined-network": ""
+        },
+        "annotations": {
+          "k8s.ovn.org/network-id": "10",
+          "k8s.ovn.org/network-name": "cluster_udn_blue-net",
+          "k8s.ovn.org/route-advertisements": "[\"blue-net\"]"
+        },
+        "ownerReferences": [
+          {
+            "apiVersion": "k8s.ovn.org/v1",
+            "blockOwnerDeletion": true,
+            "controller": true,
+            "kind": "ClusterUserDefinedNetwork",
+            "name": "blue-net"
+          }
+        ]
+      },
+      "spec": {
+        "config": "{\"allowPersistentIPs\":true,\"cniVersion\":\"1.1.0\",\"joinSubnet\":\"100.65.0.0/16,fd99::/64\",\"name\":\"cluster_udn_blue-net\",\"netAttachDefName\":\"project-blue/blue-net\",\"role\":\"primary\",\"subnets\":\"10.56.0.0/23\",\"topology\":\"layer2\",\"transitSubnet\":\"100.88.0.0/16\",\"type\":\"ovn-k8s-cni-overlay\"}"
+      }
+    },
+    {
+      "apiVersion": "k8s.cni.cncf.io/v1",
+      "kind": "NetworkAttachmentDefinition",
+      "metadata": {
+        "name": "red-net",
+        "namespace": "project-red",
+        "labels": {
+          "network": "red-net",
+          "k8s.ovn.org/user-defined-network": ""
+        },
+        "annotations": {
+          "k8s.ovn.org/network-id": "11",
+          "k8s.ovn.org/network-name": "cluster_udn_red-net",
+          "k8s.ovn.org/route-advertisements": "[\"red-net\"]"
+        },
+        "ownerReferences": [
+          {
+            "apiVersion": "k8s.ovn.org/v1",
+            "blockOwnerDeletion": true,
+            "controller": true,
+            "kind": "ClusterUserDefinedNetwork",
+            "name": "red-net"
+          }
+        ]
+      },
+      "spec": {
+        "config": "{\"allowPersistentIPs\":true,\"cniVersion\":\"1.1.0\",\"joinSubnet\":\"100.65.0.0/16,fd99::/64\",\"name\":\"cluster_udn_red-net\",\"netAttachDefName\":\"project-red/red-net\",\"role\":\"primary\",\"subnets\":\"10.56.2.0/23\",\"topology\":\"layer2\",\"transitSubnet\":\"100.88.0.0/16\",\"type\":\"ovn-k8s-cni-overlay\"}"
+      }
+    },
+    {
+      "apiVersion": "k8s.cni.cncf.io/v1",
+      "kind": "NetworkAttachmentDefinition",
+      "metadata": {
+        "name": "orange-net",
+        "namespace": "project-orange",
+        "labels": {
+          "network": "orange-net",
+          "k8s.ovn.org/user-defined-network": ""
+        },
+        "annotations": {
+          "k8s.ovn.org/network-id": "12",
+          "k8s.ovn.org/network-name": "cluster_udn_orange-net",
+          "k8s.ovn.org/route-advertisements": "[\"orange-net\"]"
+        },
+        "ownerReferences": [
+          {
+            "apiVersion": "k8s.ovn.org/v1",
+            "blockOwnerDeletion": true,
+            "controller": true,
+            "kind": "ClusterUserDefinedNetwork",
+            "name": "orange-net"
+          }
+        ]
+      },
+      "spec": {
+        "config": "{\"allowPersistentIPs\":true,\"cniVersion\":\"1.1.0\",\"joinSubnet\":\"100.65.0.0/16,fd99::/64\",\"name\":\"cluster_udn_orange-net\",\"netAttachDefName\":\"project-orange/orange-net\",\"role\":\"primary\",\"subnets\":\"10.56.8.0/24\",\"topology\":\"layer2\",\"transitSubnet\":\"100.88.0.0/16\",\"type\":\"ovn-k8s-cni-overlay\"}"
+      }
+    },
+    {
+      "apiVersion": "k8s.cni.cncf.io/v1",
+      "kind": "NetworkAttachmentDefinition",
+      "metadata": {
+        "name": "black-net",
+        "namespace": "project-black",
+        "labels": {
+          "network": "black-net",
+          "k8s.ovn.org/user-defined-network": ""
+        },
+        "annotations": {
+          "k8s.ovn.org/network-id": "13",
+          "k8s.ovn.org/network-name": "cluster_udn_black-net",
+          "k8s.ovn.org/route-advertisements": "[\"black-net\"]"
+        },
+        "ownerReferences": [
+          {
+            "apiVersion": "k8s.ovn.org/v1",
+            "blockOwnerDeletion": true,
+            "controller": true,
+            "kind": "ClusterUserDefinedNetwork",
+            "name": "black-net"
+          }
+        ]
+      },
+      "spec": {
+        "config": "{\"allowPersistentIPs\":true,\"cniVersion\":\"1.1.0\",\"joinSubnet\":\"100.65.0.0/16,fd99::/64\",\"name\":\"cluster_udn_black-net\",\"netAttachDefName\":\"project-black/black-net\",\"role\":\"primary\",\"subnets\":\"10.56.10.0/23\",\"topology\":\"layer2\",\"transitSubnet\":\"100.88.0.0/16\",\"type\":\"ovn-k8s-cni-overlay\"}"
+      }
+    },
+    {
+      "apiVersion": "k8s.cni.cncf.io/v1",
+      "kind": "NetworkAttachmentDefinition",
+      "metadata": {
+        "name": "green-net",
+        "namespace": "project-green",
+        "labels": {
+          "network": "green-net",
+          "k8s.ovn.org/user-defined-network": ""
+        },
+        "annotations": {
+          "k8s.ovn.org/network-id": "14",
+          "k8s.ovn.org/network-name": "cluster_udn_green-net",
+          "k8s.ovn.org/route-advertisements": "[\"green-net\"]"
+        },
+        "ownerReferences": [
+          {
+            "apiVersion": "k8s.ovn.org/v1",
+            "blockOwnerDeletion": true,
+            "controller": true,
+            "kind": "ClusterUserDefinedNetwork",
+            "name": "green-net"
+          }
+        ]
+      },
+      "spec": {
+        "config": "{\"cniVersion\":\"1.1.0\",\"joinSubnet\":\"100.65.0.0/16,fd99::/64\",\"name\":\"cluster_udn_green-net\",\"netAttachDefName\":\"project-green/green-net\",\"role\":\"primary\",\"subnets\":\"10.56.4.0/23/24\",\"topology\":\"layer3\",\"transitSubnet\":\"100.88.0.0/16\",\"type\":\"ovn-k8s-cni-overlay\"}"
+      }
+    },
+    {
+      "apiVersion": "k8s.cni.cncf.io/v1",
+      "kind": "NetworkAttachmentDefinition",
+      "metadata": {
+        "name": "purple-net",
+        "namespace": "project-purple",
+        "labels": {
+          "network": "purple-net",
+          "k8s.ovn.org/user-defined-network": ""
+        },
+        "annotations": {
+          "k8s.ovn.org/network-id": "15",
+          "k8s.ovn.org/network-name": "cluster_udn_purple-net",
+          "k8s.ovn.org/route-advertisements": "[\"purple-net\"]"
+        },
+        "ownerReferences": [
+          {
+            "apiVersion": "k8s.ovn.org/v1",
+            "blockOwnerDeletion": true,
+            "controller": true,
+            "kind": "ClusterUserDefinedNetwork",
+            "name": "purple-net"
+          }
+        ]
+      },
+      "spec": {
+        "config": "{\"allowPersistentIPs\":true,\"cniVersion\":\"1.1.0\",\"joinSubnet\":\"100.65.0.0/16,fd99::/64\",\"mtu\":1400,\"name\":\"cluster_udn_purple-net\",\"netAttachDefName\":\"project-purple/purple-net\",\"role\":\"primary\",\"subnets\":\"10.56.12.0/23\",\"topology\":\"layer2\",\"transitSubnet\":\"100.88.0.0/16\",\"type\":\"ovn-k8s-cni-overlay\"}"
+      }
+    }
+  ],
+  "frrConfigurations": [
+    {
+      "apiVersion": "frrk8s.metallb.io/v1beta1",
+      "kind": "FRRConfiguration",
+      "metadata": {
+        "name": "ovnk-generated-j5c5g",
+        "namespace": "openshift-frr-k8s",
+        "labels": {
+          "k8s.ovn.org/route-advertisements": "blue-net"
+        },
+        "annotations": {
+          "k8s.ovn.org/route-advertisements": "blue-net/blue-net/worker-1"
+        },
+        "generateName": "ovnk-generated-"
+      },
+      "spec": {
+        "bgp": {
+          "routers": [
+            {
+              "asn": 64512,
+              "neighbors": [
+                {
+                  "address": "198.51.100.1",
+                  "asn": 64513,
+                  "disableMP": true,
+                  "dualStackAddressFamily": false,
+                  "passwordSecret": {},
+                  "toAdvertise": {
+                    "allowed": {
+                      "mode": "filtered",
+                      "prefixes": [
+                        "10.56.0.0/23"
+                      ]
+                    }
+                  },
+                  "toReceive": {
+                    "allowed": {
+                      "mode": "all"
+                    }
+                  }
+                }
+              ],
+              "prefixes": [
+                "10.56.0.0/23"
+              ],
+              "vrf": "blue-net"
+            }
+          ]
+        },
+        "nodeSelector": {
+          "matchLabels": {
+            "kubernetes.io/hostname": "worker-1"
+          }
+        },
+        "raw": {
+          "priority": 10,
+          "rawConfig": "router bgp 64512 vrf blue-net\n address-family ipv4 unicast\n  neighbor 198.51.100.1 allowas-in origin\n exit-address-family\nexit\n!\n"
+        }
+      }
+    },
+    {
+      "apiVersion": "frrk8s.metallb.io/v1beta1",
+      "kind": "FRRConfiguration",
+      "metadata": {
+        "name": "ovnk-generated-j686b",
+        "namespace": "openshift-frr-k8s",
+        "labels": {
+          "k8s.ovn.org/route-advertisements": "red-net"
+        },
+        "annotations": {
+          "k8s.ovn.org/route-advertisements": "red-net/red-net/worker-1"
+        },
+        "generateName": "ovnk-generated-"
+      },
+      "spec": {
+        "bgp": {
+          "routers": [
+            {
+              "asn": 64512,
+              "neighbors": [
+                {
+                  "address": "198.51.100.5",
+                  "asn": 64513,
+                  "disableMP": true,
+                  "dualStackAddressFamily": false,
+                  "passwordSecret": {},
+                  "toAdvertise": {
+                    "allowed": {
+                      "mode": "filtered",
+                      "prefixes": [
+                        "10.56.2.0/23"
+                      ]
+                    }
+                  },
+                  "toReceive": {
+                    "allowed": {
+                      "mode": "all"
+                    }
+                  }
+                }
+              ],
+              "prefixes": [
+                "10.56.2.0/23"
+              ],
+              "vrf": "red-net"
+            }
+          ]
+        },
+        "nodeSelector": {
+          "matchLabels": {
+            "kubernetes.io/hostname": "worker-1"
+          }
+        },
+        "raw": {
+          "priority": 10,
+          "rawConfig": "router bgp 64512 vrf red-net\n address-family ipv4 unicast\n  neighbor 198.51.100.5 allowas-in origin\n exit-address-family\nexit\n!\n"
+        }
+      }
+    },
+    {
+      "apiVersion": "frrk8s.metallb.io/v1beta1",
+      "kind": "FRRConfiguration",
+      "metadata": {
+        "name": "ovnk-generated-fnjld",
+        "namespace": "openshift-frr-k8s",
+        "labels": {
+          "k8s.ovn.org/route-advertisements": "orange-net"
+        },
+        "annotations": {
+          "k8s.ovn.org/route-advertisements": "orange-net/orange-net/worker-1"
+        },
+        "generateName": "ovnk-generated-"
+      },
+      "spec": {
+        "bgp": {
+          "routers": [
+            {
+              "asn": 64512,
+              "neighbors": [
+                {
+                  "address": "198.51.100.9",
+                  "asn": 64513,
+                  "disableMP": true,
+                  "dualStackAddressFamily": false,
+                  "passwordSecret": {},
+                  "toAdvertise": {
+                    "allowed": {
+                      "mode": "filtered",
+                      "prefixes": [
+                        "10.56.8.0/24"
+                      ]
+                    }
+                  },
+                  "toReceive": {
+                    "allowed": {
+                      "mode": "all"
+                    }
+                  }
+                }
+              ],
+              "prefixes": [
+                "10.56.8.0/24"
+              ],
+              "vrf": "orange-net"
+            }
+          ]
+        },
+        "nodeSelector": {
+          "matchLabels": {
+            "kubernetes.io/hostname": "worker-1"
+          }
+        },
+        "raw": {
+          "priority": 10,
+          "rawConfig": "router bgp 64512 vrf orange-net\n address-family ipv4 unicast\n  neighbor 198.51.100.9 allowas-in origin\n exit-address-family\nexit\n!\n"
+        }
+      }
+    },
+    {
+      "apiVersion": "frrk8s.metallb.io/v1beta1",
+      "kind": "FRRConfiguration",
+      "metadata": {
+        "name": "ovnk-generated-mzglp",
+        "namespace": "openshift-frr-k8s",
+        "labels": {
+          "k8s.ovn.org/route-advertisements": "black-net"
+        },
+        "annotations": {
+          "k8s.ovn.org/route-advertisements": "black-net/black-net/worker-1"
+        },
+        "generateName": "ovnk-generated-"
+      },
+      "spec": {
+        "bgp": {
+          "routers": [
+            {
+              "asn": 64512,
+              "neighbors": [
+                {
+                  "address": "198.51.100.13",
+                  "asn": 64513,
+                  "disableMP": true,
+                  "dualStackAddressFamily": false,
+                  "passwordSecret": {},
+                  "toAdvertise": {
+                    "allowed": {
+                      "mode": "filtered",
+                      "prefixes": [
+                        "10.56.10.0/23"
+                      ]
+                    }
+                  },
+                  "toReceive": {
+                    "allowed": {
+                      "mode": "all"
+                    }
+                  }
+                }
+              ],
+              "prefixes": [
+                "10.56.10.0/23"
+              ],
+              "vrf": "black-net"
+            }
+          ]
+        },
+        "nodeSelector": {
+          "matchLabels": {
+            "kubernetes.io/hostname": "worker-1"
+          }
+        },
+        "raw": {
+          "priority": 10,
+          "rawConfig": "router bgp 64512 vrf black-net\n address-family ipv4 unicast\n  neighbor 198.51.100.13 allowas-in origin\n exit-address-family\nexit\n!\n"
+        }
+      }
+    },
+    {
+      "apiVersion": "frrk8s.metallb.io/v1beta1",
+      "kind": "FRRConfiguration",
+      "metadata": {
+        "name": "ovnk-generated-8qnsk",
+        "namespace": "openshift-frr-k8s",
+        "labels": {
+          "k8s.ovn.org/route-advertisements": "green-net"
+        },
+        "annotations": {
+          "k8s.ovn.org/route-advertisements": "green-net/green-net/worker-1"
+        },
+        "generateName": "ovnk-generated-"
+      },
+      "spec": {
+        "bgp": {
+          "routers": [
+            {
+              "asn": 64512,
+              "imports": [
+                {
+                  "vrf": "green-net"
+                }
+              ],
+              "neighbors": [
+                {
+                  "address": "192.0.2.1",
+                  "asn": 64510,
+                  "disableMP": true,
+                  "dualStackAddressFamily": false,
+                  "passwordSecret": {},
+                  "toAdvertise": {
+                    "allowed": {
+                      "mode": "filtered",
+                      "prefixes": [
+                        "10.56.4.0/24",
+                        "192.0.2.230/32",
+                        "192.0.2.231/32"
+                      ]
+                    }
+                  },
+                  "toReceive": {
+                    "allowed": {
+                      "mode": "all"
+                    }
+                  }
+                }
+              ],
+              "prefixes": [
+                "10.56.4.0/24",
+                "192.0.2.230/32",
+                "192.0.2.231/32"
+              ]
+            },
+            {
+              "asn": 64512,
+              "imports": [
+                {
+                  "vrf": "default"
+                }
+              ],
+              "vrf": "green-net"
+            }
+          ]
+        },
+        "nodeSelector": {
+          "matchLabels": {
+            "kubernetes.io/hostname": "worker-1"
+          }
+        },
+        "raw": {
+          "priority": 10,
+          "rawConfig": "router bgp 64512\n address-family ipv4 unicast\n  neighbor 192.0.2.1 allowas-in origin\n exit-address-family\nexit\n!\n"
+        }
+      }
+    },
+    {
+      "apiVersion": "frrk8s.metallb.io/v1beta1",
+      "kind": "FRRConfiguration",
+      "metadata": {
+        "name": "ovnk-generated-47npq",
+        "namespace": "openshift-frr-k8s",
+        "labels": {
+          "k8s.ovn.org/route-advertisements": "purple-net"
+        },
+        "annotations": {
+          "k8s.ovn.org/route-advertisements": "purple-net/purple-net/worker-1"
+        },
+        "generateName": "ovnk-generated-"
+      },
+      "spec": {
+        "bgp": {
+          "routers": [
+            {
+              "asn": 64512,
+              "neighbors": [
+                {
+                  "address": "192.0.2.160",
+                  "asn": 64513,
+                  "disableMP": false,
+                  "dualStackAddressFamily": false,
+                  "passwordSecret": {},
+                  "toAdvertise": {
+                    "allowed": {
+                      "mode": "filtered",
+                      "prefixes": [
+                        "192.0.2.99/32"
+                      ]
+                    }
+                  },
+                  "toReceive": {
+                    "allowed": {
+                      "mode": "filtered",
+                      "prefixes": [
+                        {
+                          "ge": 32,
+                          "le": 32,
+                          "prefix": "192.0.2.99/32"
+                        }
+                      ]
+                    }
+                  }
+                }
+              ],
+              "prefixes": [
+                "192.0.2.99/32"
+              ]
+            }
+          ]
+        },
+        "nodeSelector": {
+          "matchLabels": {
+            "kubernetes.io/hostname": "worker-1"
+          }
+        },
+        "raw": {
+          "priority": 10,
+          "rawConfig": "router bgp 64512\n address-family ipv4 unicast\n  neighbor 192.0.2.160 allowas-in origin\n exit-address-family\n address-family l2vpn evpn\n  neighbor 192.0.2.160 activate\n  neighbor 192.0.2.160 allowas-in origin\n  advertise-all-vni\n  vni 300\n   route-target import 64513:300\n   route-target export 64513:300\n  exit-vni\n exit-address-family\nexit\n!\n"
+        }
+      }
+    },
+    {
+      "apiVersion": "frrk8s.metallb.io/v1beta1",
+      "kind": "FRRConfiguration",
+      "metadata": {
+        "name": "blue-net",
+        "namespace": "openshift-frr-k8s",
+        "labels": {
+          "network": "blue-net"
+        }
+      },
+      "spec": {
+        "bgp": {
+          "routers": [
+            {
+              "asn": 64512,
+              "vrf": "blue-net",
+              "neighbors": [
+                {
+                  "address": "198.51.100.1",
+                  "asn": 64513,
+                  "disableMP": true,
+                  "dualStackAddressFamily": false
+                }
+              ]
+            }
+          ]
+        },
+        "nodeSelector": {}
+      }
+    },
+    {
+      "apiVersion": "frrk8s.metallb.io/v1beta1",
+      "kind": "FRRConfiguration",
+      "metadata": {
+        "name": "red-net",
+        "namespace": "openshift-frr-k8s",
+        "labels": {
+          "network": "red-net"
+        }
+      },
+      "spec": {
+        "bgp": {
+          "routers": [
+            {
+              "asn": 64512,
+              "vrf": "red-net",
+              "neighbors": [
+                {
+                  "address": "198.51.100.5",
+                  "asn": 64513,
+                  "disableMP": true,
+                  "dualStackAddressFamily": false
+                }
+              ]
+            }
+          ]
+        },
+        "nodeSelector": {}
+      }
+    },
+    {
+      "apiVersion": "frrk8s.metallb.io/v1beta1",
+      "kind": "FRRConfiguration",
+      "metadata": {
+        "name": "orange-net",
+        "namespace": "openshift-frr-k8s",
+        "labels": {
+          "network": "orange-net"
+        }
+      },
+      "spec": {
+        "bgp": {
+          "routers": [
+            {
+              "asn": 64512,
+              "vrf": "orange-net",
+              "neighbors": [
+                {
+                  "address": "198.51.100.9",
+                  "asn": 64513,
+                  "disableMP": true,
+                  "dualStackAddressFamily": false
+                }
+              ]
+            }
+          ]
+        },
+        "nodeSelector": {}
+      }
+    },
+    {
+      "apiVersion": "frrk8s.metallb.io/v1beta1",
+      "kind": "FRRConfiguration",
+      "metadata": {
+        "name": "black-net",
+        "namespace": "openshift-frr-k8s",
+        "labels": {
+          "network": "black-net"
+        }
+      },
+      "spec": {
+        "bgp": {
+          "routers": [
+            {
+              "asn": 64512,
+              "vrf": "black-net",
+              "neighbors": [
+                {
+                  "address": "198.51.100.13",
+                  "asn": 64513,
+                  "disableMP": true,
+                  "dualStackAddressFamily": false
+                }
+              ]
+            }
+          ]
+        },
+        "nodeSelector": {}
+      }
+    },
+    {
+      "apiVersion": "frrk8s.metallb.io/v1beta1",
+      "kind": "FRRConfiguration",
+      "metadata": {
+        "name": "green-net",
+        "namespace": "openshift-frr-k8s",
+        "labels": {
+          "network": "green-net"
+        }
+      },
+      "spec": {
+        "bgp": {
+          "routers": [
+            {
+              "asn": 64512,
+              "neighbors": [
+                {
+                  "address": "192.0.2.1",
+                  "asn": 64510,
+                  "disableMP": true,
+                  "dualStackAddressFamily": false
+                }
+              ]
+            }
+          ]
+        },
+        "nodeSelector": {}
+      }
+    },
+    {
+      "apiVersion": "frrk8s.metallb.io/v1beta1",
+      "kind": "FRRConfiguration",
+      "metadata": {
+        "name": "purple-net",
+        "namespace": "openshift-frr-k8s",
+        "labels": {
+          "network": "purple-net"
+        }
+      },
+      "spec": {
+        "bgp": {
+          "routers": [
+            {
+              "asn": 64512,
+              "neighbors": [
+                {
+                  "address": "192.0.2.160",
+                  "asn": 64513,
+                  "disableMP": false,
+                  "dualStackAddressFamily": false
+                }
+              ]
+            }
+          ]
+        },
+        "nodeSelector": {}
+      }
+    }
+  ],
+  "bgpSessionStates": [
+    {
+      "apiVersion": "frrk8s.metallb.io/v1beta1",
+      "kind": "BGPSessionState",
+      "metadata": {
+        "name": "worker-1-aaaaa",
+        "namespace": "openshift-frr-k8s",
+        "labels": {
+          "frrk8s.metallb.io/node": "worker-1",
+          "frrk8s.metallb.io/peer": "198.51.100.1",
+          "frrk8s.metallb.io/vrf": "blue-net"
+        },
+        "ownerReferences": [
+          {
+            "apiVersion": "v1",
+            "kind": "Pod",
+            "name": "frr-k8s-aaaaa"
+          }
+        ],
+        "generateName": "worker-1-"
+      },
+      "spec": {},
+      "status": {
+        "bfdStatus": "N/A",
+        "bgpStatus": "Established",
+        "node": "worker-1",
+        "peer": "198.51.100.1"
+      }
+    },
+    {
+      "apiVersion": "frrk8s.metallb.io/v1beta1",
+      "kind": "BGPSessionState",
+      "metadata": {
+        "name": "worker-1-bbbbb",
+        "namespace": "openshift-frr-k8s",
+        "labels": {
+          "frrk8s.metallb.io/node": "worker-1",
+          "frrk8s.metallb.io/peer": "198.51.100.5",
+          "frrk8s.metallb.io/vrf": "red-net"
+        },
+        "ownerReferences": [
+          {
+            "apiVersion": "v1",
+            "kind": "Pod",
+            "name": "frr-k8s-aaaaa"
+          }
+        ],
+        "generateName": "worker-1-"
+      },
+      "spec": {},
+      "status": {
+        "bfdStatus": "N/A",
+        "bgpStatus": "Active",
+        "node": "worker-1",
+        "peer": "198.51.100.5"
+      }
+    },
+    {
+      "apiVersion": "frrk8s.metallb.io/v1beta1",
+      "kind": "BGPSessionState",
+      "metadata": {
+        "name": "worker-1-ccccc",
+        "namespace": "openshift-frr-k8s",
+        "labels": {
+          "frrk8s.metallb.io/node": "worker-1",
+          "frrk8s.metallb.io/peer": "192.0.2.1",
+          "frrk8s.metallb.io/vrf": ""
+        },
+        "ownerReferences": [
+          {
+            "apiVersion": "v1",
+            "kind": "Pod",
+            "name": "frr-k8s-aaaaa"
+          }
+        ],
+        "generateName": "worker-1-"
+      },
+      "spec": {},
+      "status": {
+        "bfdStatus": "N/A",
+        "bgpStatus": "Established",
+        "node": "worker-1",
+        "peer": "192.0.2.1"
+      }
+    },
+    {
+      "apiVersion": "frrk8s.metallb.io/v1beta1",
+      "kind": "BGPSessionState",
+      "metadata": {
+        "name": "worker-1-ddddd",
+        "namespace": "openshift-frr-k8s",
+        "labels": {
+          "frrk8s.metallb.io/node": "worker-1",
+          "frrk8s.metallb.io/peer": "198.51.100.9",
+          "frrk8s.metallb.io/vrf": "orange-net"
+        },
+        "ownerReferences": [
+          {
+            "apiVersion": "v1",
+            "kind": "Pod",
+            "name": "frr-k8s-aaaaa"
+          }
+        ],
+        "generateName": "worker-1-"
+      },
+      "spec": {},
+      "status": {
+        "bfdStatus": "N/A",
+        "bgpStatus": "Established",
+        "node": "worker-1",
+        "peer": "198.51.100.9"
+      }
+    },
+    {
+      "apiVersion": "frrk8s.metallb.io/v1beta1",
+      "kind": "BGPSessionState",
+      "metadata": {
+        "name": "worker-1-eeeee",
+        "namespace": "openshift-frr-k8s",
+        "labels": {
+          "frrk8s.metallb.io/node": "worker-1",
+          "frrk8s.metallb.io/peer": "192.0.2.160",
+          "frrk8s.metallb.io/vrf": ""
+        },
+        "ownerReferences": [
+          {
+            "apiVersion": "v1",
+            "kind": "Pod",
+            "name": "frr-k8s-aaaaa"
+          }
+        ],
+        "generateName": "worker-1-"
+      },
+      "spec": {},
+      "status": {
+        "bfdStatus": "N/A",
+        "bgpStatus": "Established",
+        "node": "worker-1",
+        "peer": "192.0.2.160"
+      }
+    },
+    {
+      "apiVersion": "frrk8s.metallb.io/v1beta1",
+      "kind": "BGPSessionState",
+      "metadata": {
+        "name": "worker-1-fffff",
+        "namespace": "openshift-frr-k8s",
+        "labels": {
+          "frrk8s.metallb.io/node": "worker-1",
+          "frrk8s.metallb.io/peer": "198.51.100.13",
+          "frrk8s.metallb.io/vrf": "black-net"
+        },
+        "ownerReferences": [
+          {
+            "apiVersion": "v1",
+            "kind": "Pod",
+            "name": "frr-k8s-aaaaa"
+          }
+        ],
+        "generateName": "worker-1-"
+      },
+      "spec": {},
+      "status": {
+        "bfdStatus": "N/A",
+        "bgpStatus": "Established",
+        "node": "worker-1",
+        "peer": "198.51.100.13"
+      }
+    }
+  ],
+  "vteps": [
+    {
+      "apiVersion": "k8s.ovn.org/v1",
+      "kind": "VTEP",
+      "metadata": {
+        "name": "purple-net-vtep",
+        "labels": {
+          "network": "purple-net"
+        }
+      },
+      "spec": {
+        "cidrs": [
+          "192.0.2.99/32"
+        ],
+        "mode": "Unmanaged"
+      },
+      "status": {
+        "conditions": [
+          {
+            "lastTransitionTime": "2026-01-01T00:00:00Z",
+            "message": "VTEP allocation succeeded",
+            "reason": "Allocated",
+            "status": "True",
+            "type": "Accepted"
+          }
+        ]
+      }
+    }
+  ]
+}
