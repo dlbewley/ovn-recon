@@ -3,13 +3,14 @@ import type {
     ClusterUserDefinedNetwork,
     FRRConfiguration,
     FrrRouter,
+    Interface,
     NetworkAttachmentDefinition,
     RouteAdvertisements,
     UserDefinedNetwork,
 } from '../types';
 import { subnetCidrs } from '../topology/subnets';
 import type { Source, SourceStatus } from './cnoConfigModel';
-import { parsePrefix, prefixContains } from './ipPrefix';
+import { networkCidr, parsePrefix, prefixContains } from './ipPrefix';
 import { routeAdvertisementSelectsCudn } from './nodeVisualizationSelectors';
 
 /**
@@ -27,6 +28,10 @@ import { routeAdvertisementSelectsCudn } from './nodeVisualizationSelectors';
  *   session                          the BGPSessionState with that node, that peer and
  *                                    the VRF of the router holding the neighbour
  *                                    (absent for the default VRF)
+ *   EgressIP prefixes                a host prefix the router originates for a
+ *                                    RouteAdvertisements that advertises EgressIP,
+ *                                    inside a subnet of a host interface of the node
+ *                                    (ovn-recon-az0.9)
  *
  * Nothing here asks the collector: prefix counts and learned routes are ovn-recon-az0.4.
  */
@@ -35,6 +40,7 @@ export const FRR_NAMESPACE = 'openshift-frr-k8s';
 /** On a NAD: a JSON list of names. On a generated FRRConfiguration: a label (the name) and an annotation (`<ra>/<source>/<node>`). */
 export const ROUTE_ADVERTISEMENTS_KEY = 'k8s.ovn.org/route-advertisements';
 const NETWORK_ID_KEY = 'k8s.ovn.org/network-id';
+const EGRESS_IP = 'EgressIP';
 const HOSTNAME_LABEL = 'kubernetes.io/hostname';
 const GENERATED_PREFIX = 'ovnk-generated-';
 const ESTABLISHED = 'Established';
@@ -125,6 +131,28 @@ export const advertisementDetail = (
     return parts.length > 0 ? { detail: `(${parts.join('; ')})` } : {};
 };
 
+/**
+ * The networks a RouteAdvertisements advertises, as `routeAdvertisementsForNetwork`
+ * reads each CUDN and UDN (`name`, or `namespace/name` for a UDN), plus "the default
+ * network" when it selects it.
+ */
+export const networksOfRouteAdvertisement = (name: string, inputs: BgpNetworkInputs): string[] => {
+    const covers = (network: NetworkIdentity) =>
+        routeAdvertisementsForNetwork(network, inputs).some((entry) => entry.name === name);
+    const networks = [
+        ...inputs.cudns.map((cudn): NetworkIdentity => ({ kind: 'cudn', name: cudn.metadata?.name || '' })),
+        ...inputs.udns.map((udn): NetworkIdentity => ({
+            kind: 'udn', name: udn.metadata?.name || '', namespace: udn.metadata?.namespace,
+        })),
+    ].filter((network) => network.name && covers(network))
+        .map((network) => (network.kind === 'udn' ? `${network.namespace}/${network.name}` : network.name));
+    const ra = inputs.routeAdvertisements.find((entry) => entry.metadata?.name === name);
+    if ((ra?.spec?.networkSelectors ?? []).some((selector) => selector?.networkSelectionType === 'DefaultNetwork')) {
+        networks.push('the default network');
+    }
+    return networks.sort();
+};
+
 /** The RouteAdvertisements that advertise a network: the NAD annotation, else the selectors. */
 export const routeAdvertisementsForNetwork = (
     network: NetworkIdentity, inputs: BgpNetworkInputs,
@@ -206,6 +234,53 @@ export const isGeneratedFrrConfiguration = (config: FRRConfiguration): boolean =
     Boolean(config.metadata?.labels?.[ROUTE_ADVERTISEMENTS_KEY])
     || (config.metadata?.name || '').startsWith(GENERATED_PREFIX);
 
+// --- Host addresses ----------------------------------------------------------------
+
+/** A subnet a host interface of the node holds an address in. */
+export interface HostSubnet {
+    /** In CIDR form: `192.0.2.0/24`. */
+    cidr: string;
+    interface: string;
+}
+
+const LINK_LOCAL = ['169.254.0.0/16', 'fe80::/10'].map((cidr) => parsePrefix(cidr)!);
+
+/**
+ * The subnets of the node's host interfaces, from its NodeNetworkState: where an
+ * EgressIP (or any other address of the host) can live. Loopback, VRFs and what is
+ * enslaved to them, OVN's management ports (`ovn-k8s-mp*`, which hold pod subnets)
+ * and link-local addresses (the masquerade subnet among them) are left out.
+ */
+export const hostSubnetsOf = (interfaces: Interface[]): HostSubnet[] => {
+    const vrfs = new Set(interfaces.filter((iface) => iface.type === 'vrf').map((iface) => iface.name));
+    const subnets: HostSubnet[] = [];
+    interfaces.forEach((iface) => {
+        if (!iface?.name || iface.type === 'loopback' || iface.type === 'vrf' || iface.name.startsWith('ovn-k8s-mp')) return;
+        if (vrfs.has(iface.controller || '') || vrfs.has(iface.master || '')) return;
+        const ipv6 = (iface as { ipv6?: { address?: { ip?: string; 'prefix-length'?: number }[] } }).ipv6;
+        [...(iface.ipv4?.address ?? []), ...(ipv6?.address ?? [])].forEach((entry) => {
+            if (!entry?.ip || entry['prefix-length'] === undefined) return;
+            const parsed = parsePrefix(`${entry.ip}/${entry['prefix-length']}`);
+            if (!parsed || LINK_LOCAL.some((range) => prefixContains(range, parsed))) return;
+            const cidr = networkCidr(parsed);
+            if (!subnets.some((known) => known.cidr === cidr && known.interface === iface.name)) {
+                subnets.push({ cidr, interface: iface.name });
+            }
+        });
+    });
+    return subnets;
+};
+
+/** The host interface whose subnet holds a host prefix (/32 or /128); undefined for anything wider. */
+const hostInterfaceFor = (prefix: string, hostSubnets: HostSubnet[]): string | undefined => {
+    const parsed = parsePrefix(prefix);
+    if (!parsed || parsed.length !== (parsed.family === 4 ? 32 : 128)) return undefined;
+    return hostSubnets.find((subnet) => {
+        const outer = parsePrefix(subnet.cidr);
+        return outer !== null && prefixContains(outer, parsed);
+    })?.interface;
+};
+
 /** The node a generated FRRConfiguration is for. */
 export const frrConfigurationNode = (config: FRRConfiguration): string | undefined =>
     config.spec?.nodeSelector?.matchLabels?.[HOSTNAME_LABEL];
@@ -231,6 +306,8 @@ export interface BgpPeer {
     asn?: number;
     /** Prefixes this router is configured to advertise to the peer for the VRF. */
     prefixes: string[];
+    /** EgressIP prefixes it is configured to advertise to the peer (see VrfBgp.egressIps). */
+    egressIpPrefixes: string[];
     /** The VRF the session runs in; undefined is the default VRF. */
     sessionVrf?: string;
     /** The BGPSessionState, when the sessions are visible and one exists. */
@@ -249,6 +326,22 @@ export interface BgpPeer {
  *   not-configured  FRRConfigurations are visible and none for this node names the VRF
  *   not-visible     the FRRConfigurations or the sessions could not be read
  */
+/** An EgressIP a router naming the VRF originates (ovn-recon-az0.9). */
+export interface EgressIpPrefix {
+    /** As configured: `192.0.2.230/32`. */
+    prefix: string;
+    /** The host interface of the node whose subnet holds the address. */
+    interface: string;
+    /** The RouteAdvertisements the originating configuration was generated for. */
+    routeAdvertisement: string;
+    /**
+     * Other networks that RouteAdvertisements also advertises. When any, the generated
+     * configuration's EgressIPs could be any of theirs: which network this one is for
+     * cannot be told from the watched objects.
+     */
+    sharedWith: string[];
+}
+
 export type BgpHealth = 'established' | 'down' | 'unknown' | 'not-configured' | 'not-visible';
 
 export interface VrfBgp {
@@ -271,8 +364,15 @@ export interface VrfBgp {
      * the default-VRF router, and reachability travels as EVPN routes, not IP prefixes.
      */
     evpn: boolean;
-    /** The union of the peers' prefixes. */
+    /** The union of the peers' prefixes: the network's own. */
     prefixes: string[];
+    /**
+     * EgressIPs the router originates beside the network's own prefixes: host prefixes
+     * inside a subnet of a host interface of this node, in a configuration generated for
+     * a RouteAdvertisements that advertises EgressIP. Kept apart, as `underlayPrefixes`
+     * is for EVPN. Empty for an EVPN VRF, and wherever the host subnets are not known.
+     */
+    egressIps: EgressIpPrefix[];
     /**
      * What an EVPN network's default-VRF router originates: underlay prefixes (the
      * VTEP's address), not the network's own. Empty unless `evpn`.
@@ -289,6 +389,8 @@ export interface VrfBgpQuery {
     node: string;
     /** The Primary network the VRF serves, when one was matched. */
     network?: NetworkIdentity;
+    /** The node's host interface subnets (hostSubnetsOf); without them no EgressIP is told apart. */
+    hostSubnets?: HostSubnet[];
 }
 
 const VRF_LABEL = 'frrk8s.metallb.io/vrf';
@@ -340,7 +442,7 @@ const healthOf = (configurations: SourceStatus, sessions: SourceStatus, advertis
  * RouteAdvertisements advertises its network and no generated FRRConfiguration names it.
  */
 export const vrfBgp = (
-    { vrfName, node, network }: VrfBgpQuery, inputs: BgpNetworkInputs, sources: BgpSources = NO_BGP_SOURCES,
+    { vrfName, node, network, hostSubnets = [] }: VrfBgpQuery, inputs: BgpNetworkInputs, sources: BgpSources = NO_BGP_SOURCES,
 ): VrfBgp | undefined => {
     const configurations = sources.frrConfigurations.status;
     const sessions = sources.bgpSessionStates.status;
@@ -369,11 +471,33 @@ export const vrfBgp = (
     if (routeAdvertisements.length === 0 && configs.length === 0) return undefined;
 
     const subnets = network ? networkSubnets(network, inputs) : [];
+    const parsedSubnets = subnets.map(parsePrefix).filter((subnet): subnet is NonNullable<typeof subnet> => subnet !== null);
+    const insideNetwork = (prefix: string) => {
+        const parsed = parsePrefix(prefix);
+        return parsed !== null && parsedSubnets.some((subnet) => prefixContains(subnet, parsed));
+    };
+    const advertisesEgressIp = (name: string | undefined) => Boolean(name) && (inputs.routeAdvertisements
+        .find((ra) => ra.metadata?.name === name)?.spec?.advertisements ?? []).includes(EGRESS_IP);
+    const egressIps = new Map<string, EgressIpPrefix>();
+    const networkLabel = network ? (network.kind === 'udn' ? `${network.namespace}/${network.name}` : network.name) : '';
     const peers: BgpPeer[] = [];
     let localAsn: number | undefined;
     const underlayPrefixes = new Set<string>();
     configs.forEach((config) => {
         const underlay = evpnOnly(config);
+        const generatedFor = generatedFrom(config).routeAdvertisement;
+        // A host prefix outside the network's subnets, from a configuration generated
+        // for a RouteAdvertisements that advertises EgressIP, is an EgressIP: OVN-Kubernetes
+        // adds those beside the pod subnet (ovn-recon-az0.9).
+        const egressIpOf = (prefix: string): EgressIpPrefix | undefined => {
+            if (underlay || !generatedFor || !advertisesEgressIp(generatedFor) || insideNetwork(prefix)) return undefined;
+            const iface = hostInterfaceFor(prefix, hostSubnets);
+            if (!iface) return undefined;
+            return {
+                prefix, interface: iface, routeAdvertisement: generatedFor,
+                sharedWith: networksOfRouteAdvertisement(generatedFor, inputs).filter((name) => name !== networkLabel),
+            };
+        };
         const routers = underlay
             ? routersOf(config).filter((router) => !router.vrf)
             : routersOf(config).filter((router) => routerNamesVrf(router, vrfName));
@@ -388,11 +512,16 @@ export const vrfBgp = (
                 const session = sessionList.find((entry) =>
                     entry.status?.node === node && entry.status?.peer === address && sessionVrfOf(entry) === (sessionVrf || ''));
                 const bfd = session?.status?.bfdStatus;
+                const configured = underlay ? [] : peerPrefixes(router, neighbor.toAdvertise?.allowed);
+                const egress = configured.map(egressIpOf).filter((entry): entry is EgressIpPrefix => Boolean(entry));
+                egress.forEach((entry) => { if (!egressIps.has(entry.prefix)) egressIps.set(entry.prefix, entry); });
+                const own = configured.filter((prefix) => !egress.some((entry) => entry.prefix === prefix));
                 peers.push({
                     address,
                     asn: neighbor.asn,
                     // An EVPN router's prefixes are the underlay's, never the network's.
-                    prefixes: underlay ? [] : narrowToSubnets(peerPrefixes(router, neighbor.toAdvertise?.allowed), subnets),
+                    prefixes: narrowToSubnets(own, subnets),
+                    egressIpPrefixes: egress.map((entry) => entry.prefix),
                     sessionVrf,
                     session,
                     bgpStatus: session?.status?.bgpStatus,
@@ -422,6 +551,7 @@ export const vrfBgp = (
         evpn: viaEvpn,
         underlayPrefixes: [...underlayPrefixes].sort(),
         prefixes: [...new Set(peers.flatMap((peer) => peer.prefixes))],
+        egressIps: [...egressIps.values()],
         peers,
         health: healthOf(configurations, sessions, advertised, peers),
         frrPod: frrPodOf(sessionList, node),
