@@ -1473,7 +1473,8 @@
         "bfdStatus": "N/A",
         "bgpStatus": "Established",
         "node": "worker-1",
-        "peer": "198.51.100.1"
+        "peer": "198.51.100.1",
+        "vrf": "blue-net"
       }
     },
     {
@@ -1501,7 +1502,8 @@
         "bfdStatus": "N/A",
         "bgpStatus": "Active",
         "node": "worker-1",
-        "peer": "198.51.100.5"
+        "peer": "198.51.100.5",
+        "vrf": "red-net"
       }
     },
     {
@@ -1557,7 +1559,8 @@
         "bfdStatus": "N/A",
         "bgpStatus": "Established",
         "node": "worker-1",
-        "peer": "198.51.100.9"
+        "peer": "198.51.100.9",
+        "vrf": "orange-net"
       }
     },
     {
@@ -1613,7 +1616,8 @@
         "bfdStatus": "N/A",
         "bgpStatus": "Established",
         "node": "worker-1",
-        "peer": "198.51.100.13"
+        "peer": "198.51.100.13",
+        "vrf": "black-net"
       }
     }
   ],

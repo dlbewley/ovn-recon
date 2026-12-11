@@ -142,15 +142,26 @@ export const vrfBgpFacts = (bgp: VrfBgp | undefined, runtime?: NodeRoutingRuntim
             ? [{ label: 'Local ASN', value: String(bgp.localAsn), provenance: 'declared' } as Fact]
             : []),
         ...(configurationsVisible && bgp.advertised
-            ? [{
-                label: 'Prefixes Advertised',
-                value: bgp.prefixes.map((prefix): FactItem => ({ text: prefix })),
-                provenance: 'declared',
-                hint: 'What the generated FRRConfiguration tells FRR to advertise: the prefixes its router originates '
-                    + 'that each neighbour\'s toAdvertise filter allows, narrowed to this network\'s subnets. '
-                    + 'Configured, not counted: whether the peer received them is not in the object.',
-                emptyText: 'None configured.'
-            } as Fact,
+            ? [(bgp.evpn
+                ? {
+                    label: 'Underlay Prefixes',
+                    value: bgp.underlayPrefixes.map((prefix): FactItem => ({ text: prefix })),
+                    provenance: 'declared',
+                    hint: 'What the generated FRRConfiguration\'s default-VRF router originates for an EVPN network: '
+                        + 'the underlay the tunnels run over (the VTEP\'s address), not this network\'s subnets. '
+                        + 'The network\'s own MAC and IP reachability is advertised as EVPN routes on the same session, '
+                        + 'which these objects do not list.',
+                    emptyText: 'None configured.'
+                } as Fact
+                : {
+                    label: 'Prefixes Advertised',
+                    value: bgp.prefixes.map((prefix): FactItem => ({ text: prefix })),
+                    provenance: 'declared',
+                    hint: 'What the generated FRRConfiguration tells FRR to advertise: the prefixes its router originates '
+                        + 'that each neighbour\'s toAdvertise filter allows, narrowed to this network\'s subnets. '
+                        + 'Configured, not counted: whether the peer received them is not in the object.',
+                    emptyText: 'None configured.'
+                } as Fact),
             {
                 label: 'Peers',
                 value: bgp.peers.map((peer): FactItem => {
@@ -194,6 +205,19 @@ export const vrfBgpFacts = (bgp: VrfBgp | undefined, runtime?: NodeRoutingRuntim
                 label: 'Sent and Learned',
                 value: `Not read. ${runtime.bgpProblem}.`,
                 provenance: 'observed'
+            } as Fact]
+            : []),
+        ...(bgp.evpn
+            ? [{
+                label: 'Session VRF',
+                value: `The session runs in the ${sessionVrfs.join(', ')} VRF, not in ${bgp.vrfName}: `
+                    + 'this network is carried over EVPN, and its routes travel on that session as EVPN routes '
+                    + '(address family l2vpn evpn), not as prefixes leaked from the VRF.',
+                provenance: 'declared',
+                hint: 'The generated FRRConfiguration names no VRF for an EVPN network; it is tied to this one by the '
+                    + 'RouteAdvertisements it was generated for (its k8s.ovn.org/route-advertisements label). The EVPN '
+                    + 'part of the configuration is in its raw section. A BGPSessionState says the session is up, not '
+                    + 'that the EVPN address family was negotiated.'
             } as Fact]
             : []),
         ...(bgp.leaked

@@ -61,6 +61,10 @@ and 28 for blue, red, orange, black, green and purple; the `k8s.ovn.org/tunnel-k
 empty on the Layer3 pair; `purple-net`'s `spec.config` carrying the `evpn` block with `vid` and
 `transport: evpn`), the VTEP, and the two vtysh answers.
 
+The four sessions inside a VRF carry `status.vrf`, as the table's VRF column showed; the full
+object captured was a default-VRF one, which has no such field, so that field was written
+from the table and the `frrk8s.metallb.io/vrf` label.
+
 **The MetalLB object:** `metallb-worker-1` is a seventh, non-generated FRRConfiguration that
 MetalLB created: a default-VRF router with the same peer as `green-net`'s, its own prefixes
 (10.56.6.0/24 and 10.56.7.0/24), `filtered` modes, `raw: {}` and neither the `network` label nor
