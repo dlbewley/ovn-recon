@@ -306,6 +306,16 @@ As built (`az0.8`), the VRF drawer's EVPN section (`topology/evpn.ts`):
 - An underlay prefix inside a VTEP CIDR, or equal to the VTEP's address on the node, is
   marked "VTEP address (underlay)" with the interface holding it.
 
+As built (`az0.11`), three more findings on the VRF, each quiet unless FRRConfiguration is read:
+
+- `bgp-vrf-no-uplink`: a VRF-lite router with a neighbour in a VRF that holds only its
+  management port. Both it and `bgp-session-not-established` fire on such a VRF; this one
+  says why.
+- `evpn-vni-mismatch`: the raw `l2vpn evpn` stanza and the network's `evpn` block disagree
+  (`rawEvpnProblems` in `topology/evpn.ts`).
+- `route-advertisement-not-generated`: an Accepted RouteAdvertisements that selects the node
+  (`matchLabels` only; needs the Nodes) with no configuration generated for the VRF.
+
 Later, not in `az0.2`:
 
 - **Peers as nodes.** A `bgp-peer` node (address, ASN) beside the LLDP neighbours, the

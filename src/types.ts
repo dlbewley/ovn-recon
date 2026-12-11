@@ -376,6 +376,11 @@ export interface RouteAdvertisements extends K8sResourceCommon {
     spec?: {
         /** What is advertised for the selected networks: `PodNetwork`, `EgressIP`. */
         advertisements?: string[];
+        /** The nodes that advertise; empty or absent selects every node. */
+        nodeSelector?: {
+            matchLabels?: { [key: string]: string };
+            matchExpressions?: { key: string; operator: string; values?: string[] }[];
+        };
         networkSelectors?: {
             /** `ClusterUserDefinedNetworks`, `DefaultNetwork`, ... */
             networkSelectionType?: string;

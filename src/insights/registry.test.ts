@@ -22,6 +22,9 @@ describe('the rule registry', () => {
             ['nad-bridge-missing', 'warning'],
             ['vrf-port-unmatched', 'warning'],
             ['bgp-session-not-established', 'warning'],
+            ['bgp-vrf-no-uplink', 'warning'],
+            ['evpn-vni-mismatch', 'warning'],
+            ['route-advertisement-not-generated', 'warning'],
             ['ovs-bridge-unbonded-uplinks', 'warning'],
             // ovn-recon-2n6.5. Too-small is info when no primary network needs a pair yet.
             ['masquerade-subnet-too-small', 'warning'],
