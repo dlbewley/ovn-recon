@@ -94,7 +94,9 @@ You can also set collector image fields (`spec.collector.image.repository|tag|pu
 
 The `OvnRecon` spec stays as sparse as you wrote it: the CRD declares no defaults, the
 operator applies them at reconcile time, and the values it actually resolved (images,
-enabled flags, cache backing) are published under `status.effective`:
+enabled flags, cache backing) are published under `status.effective`. The console's
+*Create OvnRecon* form does write out the switches that are on by default, so that they
+show as ticked:
 
 ```bash
 oc get ovnrecon ovn-recon -o jsonpath='{.status.effective}' | jq

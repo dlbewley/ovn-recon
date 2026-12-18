@@ -59,6 +59,7 @@ type MCPSpec struct {
 	// Enabled turns on the collector's MCP endpoint and, when a gateway is
 	// resolved, its registration. Defaults to false. It needs the collector
 	// (spec.collector.enabled), which serves the endpoint.
+	// +operator-sdk:csv:customresourcedefinitions:type=spec,displayName="MCP server"
 	Enabled *bool `json:"enabled,omitempty"`
 
 	// Gateway selects the MCP gateway the endpoint is registered with.
@@ -198,6 +199,7 @@ type ConsolePluginSpec struct {
 	// Enabled auto-registers the plugin in the Console operator configuration.
 	// Defaults to true — the plugin appears in the console without further
 	// action. Set false to deploy the plugin resources without registering.
+	// +operator-sdk:csv:customresourcedefinitions:type=spec,displayName="Show OVN Recon in the console"
 	Enabled *bool `json:"enabled,omitempty"`
 
 	// Image configuration for the plugin container.
@@ -220,11 +222,13 @@ type ConsolePluginIntegrationSpec struct {
 	// ResourceTabs adds an "OVN Recon" tab to the Node,
 	// ClusterUserDefinedNetwork, UserDefinedNetwork and
 	// NetworkAttachmentDefinition details pages. Defaults to false.
+	// +operator-sdk:csv:customresourcedefinitions:type=spec,displayName="OVN Recon tab on resource pages"
 	ResourceTabs *bool `json:"resourceTabs,omitempty"`
 
 	// ResourceActions adds an "Open in OVN Recon" action to the actions menu
 	// of Node, ClusterUserDefinedNetwork, UserDefinedNetwork and
 	// NetworkAttachmentDefinition resources. Defaults to false.
+	// +operator-sdk:csv:customresourcedefinitions:type=spec,displayName="Open in OVN Recon action"
 	ResourceActions *bool `json:"resourceActions,omitempty"`
 }
 
@@ -240,12 +244,14 @@ type ConsolePluginLoggingSpec struct {
 type AccessLogSpec struct {
 	// Enabled logs every HTTP request served by the plugin backend.
 	// Defaults to false.
+	// +operator-sdk:csv:customresourcedefinitions:type=spec,displayName="Access log"
 	Enabled bool `json:"enabled,omitempty"`
 }
 
 type CollectorSpec struct {
 	// Enabled toggles logical topology features backed by the collector service.
 	// Defaults to true; set false to disable the collector and the logical views.
+	// +operator-sdk:csv:customresourcedefinitions:type=spec,displayName="Collector and logical topology views"
 	Enabled *bool `json:"enabled,omitempty"`
 
 	// Image configuration for the OVN collector container image.
@@ -268,6 +274,7 @@ type CollectorSpec struct {
 // SNAPSHOT_STALE) in preference to fixture data.
 type CollectorCacheSpec struct {
 	// Enabled toggles the snapshot cache. Defaults to true.
+	// +operator-sdk:csv:customresourcedefinitions:type=spec,displayName="Snapshot cache"
 	Enabled *bool `json:"enabled,omitempty"`
 
 	// TTLSeconds is how long a cached zone snapshot stays fresh. Defaults to 120.
@@ -298,6 +305,7 @@ type CollectorCacheStorageSpec struct {
 	// previously managed claim. When claimName is empty a default of
 	// "<collector>-cache" is used. Users who need RWX or special claim
 	// settings should pre-create their own claim and set managed false.
+	// +operator-sdk:csv:customresourcedefinitions:type=spec,displayName="Operator-managed volume claim"
 	Managed *bool `json:"managed,omitempty"`
 
 	// Size of the managed claim. Defaults to 1Gi: deliberately generous, the
@@ -320,6 +328,7 @@ type CollectorLoggingSpec struct {
 	// probe command the collector runs. Verbose — each snapshot logs the
 	// full northbound table dumps — so enable only while diagnosing
 	// collection problems. Defaults to false.
+	// +operator-sdk:csv:customresourcedefinitions:type=spec,displayName="Log raw probe output"
 	IncludeProbeOutput bool `json:"includeProbeOutput,omitempty"`
 }
 
