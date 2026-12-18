@@ -15,8 +15,9 @@
 !webpack.config.ts
 !console-extensions.json
 
-# COPY nginx.conf in the final stage
+# COPY nginx.conf and its entrypoint script in the final stage
 !nginx.conf
+!docker-entrypoint.d/25-ovn-recon-collector.sh
 
 # the plugin sources
 !src
