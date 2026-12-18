@@ -128,6 +128,14 @@ To push the image to the registry (requires authentication):
 make push
 ```
 
+The plugin's nginx proxies `/api/v1/` to the collector Service `ovn-recon-collector` (port 8090).
+At start, `docker-entrypoint.d/25-ovn-recon-collector.sh` reads the cluster resolver and the pod's
+namespace domain from `/etc/resolv.conf`, so nginx looks the collector up per request: the plugin
+starts without a collector (its routes answer 502 and the collector views stay hidden), and reaches
+one as soon as the Service exists. `OVN_RECON_NGINX_COLLECTOR_HOST` and
+`OVN_RECON_NGINX_COLLECTOR_PORT` point it elsewhere. Without a cluster resolver or search domain
+(for example under plain `podman run`), the name is resolved once at start, as before.
+
 ## Manual Deployment to OpenShift
 
 For development and testing, you can manually deploy the plugin to an OpenShift cluster.

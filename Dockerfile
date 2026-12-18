@@ -18,7 +18,13 @@ RUN npm run build
 FROM --platform=$TARGETPLATFORM nginx:1.31.10-alpine
 
 # Support running as arbitrary user which belogs to the root group
-RUN chmod g+rwx /var/cache/nginx /var/run /var/log/nginx && \
+# The collector proxy lines nginx.conf includes, in their static form until
+# docker-entrypoint.d/25-ovn-recon-collector.sh rewrites them at start.
+RUN mkdir -p /var/cache/nginx/ovn-recon && \
+    printf 'proxy_pass http://ovn-recon-collector:8090;\n' > /var/cache/nginx/ovn-recon/collector.conf && \
+    printf 'proxy_pass http://ovn-recon-collector:8090/api/v1/;\n' > /var/cache/nginx/ovn-recon/collector-api-v1.conf && \
+    chmod -R g+rwX /var/cache/nginx/ovn-recon && \
+    chmod g+rwx /var/cache/nginx /var/run /var/log/nginx && \
     chgrp -R root /var/cache/nginx && \
     sed -i.bak 's/^user/#user/' /etc/nginx/nginx.conf && \
     addgroup nginx root
@@ -31,6 +37,7 @@ ENV NGINX_ENVSUBST_FILTER=^OVN_RECON_NGINX_
 
 # COPY nginx.conf /etc/nginx/templates/default.conf.template
 COPY nginx.conf /etc/nginx/conf.d/default.conf
+COPY --chmod=0755 docker-entrypoint.d/25-ovn-recon-collector.sh /docker-entrypoint.d/
 
 EXPOSE 9443
 
