@@ -29,6 +29,14 @@ current default across upgrades instead of freezing the value that was current w
 the object was created. To see what the operator actually resolved, read
 [`status.effective`](#effective-configuration-statuseffective).
 
+The exception is an object made with the console's **Create OvnRecon** form. The form
+draws an omitted boolean as an unticked box, so the sample that fills it in writes out the
+switches that default to `true` (`consolePlugin.enabled`, `collector.enabled`,
+`collector.cache.enabled`, `collector.cache.storage.managed`). They start ticked, and
+unticking one turns it off. The created object stores those values and keeps them if a
+later release changes a default; remove the fields, or delete and recreate the object, to
+pick up the new defaults.
+
 | Field | Type | Default | Description |
 |-------|------|---------|-------------|
 | `targetNamespace` | `string` | `ovn-recon` | The namespace where namespaced resources (Deployment, Service) are created. |
