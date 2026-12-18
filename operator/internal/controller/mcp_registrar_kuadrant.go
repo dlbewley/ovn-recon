@@ -305,8 +305,8 @@ func kuadrantPublicEndpoint(listeners []interface{}, publicSection, publicHost s
 			scheme = "https"
 		}
 		port, _, _ := unstructured.NestedInt64(listener, "port")
-		if !strings.Contains(host, ":") && port != 0 &&
-			!(scheme == "http" && port == 80) && !(scheme == "https" && port == 443) {
+		schemeDefault := (scheme == "http" && port == 80) || (scheme == "https" && port == 443)
+		if !strings.Contains(host, ":") && port != 0 && !schemeDefault {
 			host = fmt.Sprintf("%s:%d", host, port)
 		}
 		return scheme + "://" + host + collectorMCPPath
@@ -360,7 +360,7 @@ func DesiredMCPServerRegistration(ovnRecon *reconv1beta1.OvnRecon) *unstructured
 
 func mcpRegistrationLabels(ovnRecon *reconv1beta1.OvnRecon) map[string]string {
 	labels := labelsForOvnRecon(ovnRecon.Name)
-	labels["app.kubernetes.io/component"] = "mcp"
+	labels[componentLabelKey] = "mcp"
 	return labels
 }
 

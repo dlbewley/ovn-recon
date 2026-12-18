@@ -192,7 +192,7 @@ func LoadImageToKindClusterWithName(name string) error {
 	if closeErr := archive.Close(); closeErr != nil {
 		return fmt.Errorf("kind load docker-image failed: %w; close temp archive: %w", err, closeErr)
 	}
-	defer os.Remove(archivePath)
+	defer func() { _ = os.Remove(archivePath) }()
 
 	saveCmd := exec.Command("podman", "save", "-o", archivePath, name)
 	if _, saveErr := Run(saveCmd); saveErr != nil {

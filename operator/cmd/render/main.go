@@ -83,9 +83,9 @@ func main() {
 			exitf("render YAML: %v", err)
 		}
 		if i > 0 {
-			fmt.Fprintln(os.Stdout, "---")
+			fmt.Println("---")
 		}
-		fmt.Fprint(os.Stdout, string(out))
+		fmt.Print(string(out))
 	}
 }
 

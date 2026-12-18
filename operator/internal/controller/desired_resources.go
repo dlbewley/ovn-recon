@@ -30,12 +30,22 @@ import (
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime/schema"
 	"k8s.io/apimachinery/pkg/util/intstr"
-	"k8s.io/utils/pointer"
+	"k8s.io/utils/ptr"
 
 	reconv1beta1 "github.com/dlbewley/ovn-recon-operator/api/v1beta1"
 )
 
 const defaultCollectorRepository = "quay.io/dbewley/ovn-collector"
+
+const (
+	// pluginServingCertSecret is the Secret the service CA writes for the plugin
+	// Service, and the volume that mounts it.
+	pluginServingCertSecret = "plugin-serving-cert"
+	// collectorCacheVolume is the collector's snapshot cache, PVC or EmptyDir.
+	collectorCacheVolume = "snapshot-cache"
+)
+
+var consolePluginGVK = schema.GroupVersionKind{Group: "console.openshift.io", Version: "v1", Kind: "ConsolePlugin"}
 
 var defaultCollectorProbeNamespaces = []string{"openshift-ovn-kubernetes", "openshift-frr-k8s"}
 
@@ -65,9 +75,9 @@ func DesiredDeployment(ovnRecon *reconv1beta1.OvnRecon) *appsv1.Deployment {
 			Replicas: &replicas,
 			Selector: &metav1.LabelSelector{
 				MatchLabels: map[string]string{
-					"app.kubernetes.io/name":      "ovn-recon",
-					"app.kubernetes.io/instance":  ovnRecon.Name,
-					"app.kubernetes.io/component": "plugin",
+					ManagedByLabelKey: ManagedByLabelValue,
+					instanceLabelKey:  ovnRecon.Name,
+					componentLabelKey: componentPlugin,
 				},
 			},
 			Template: corev1.PodTemplateSpec{
@@ -76,7 +86,7 @@ func DesiredDeployment(ovnRecon *reconv1beta1.OvnRecon) *appsv1.Deployment {
 				},
 				Spec: corev1.PodSpec{
 					SecurityContext: &corev1.PodSecurityContext{
-						RunAsNonRoot: pointer.Bool(true),
+						RunAsNonRoot: ptr.To(true),
 						SeccompProfile: &corev1.SeccompProfile{
 							Type: corev1.SeccompProfileTypeRuntimeDefault,
 						},
@@ -101,12 +111,12 @@ func DesiredDeployment(ovnRecon *reconv1beta1.OvnRecon) *appsv1.Deployment {
 						}},
 						ImagePullPolicy: pullPolicy,
 						SecurityContext: &corev1.SecurityContext{
-							AllowPrivilegeEscalation: pointer.Bool(false),
+							AllowPrivilegeEscalation: ptr.To(false),
 							Capabilities: &corev1.Capabilities{
 								Drop: []corev1.Capability{"ALL"},
 							},
-							ReadOnlyRootFilesystem: pointer.Bool(false),
-							RunAsNonRoot:           pointer.Bool(true),
+							ReadOnlyRootFilesystem: ptr.To(false),
+							RunAsNonRoot:           ptr.To(true),
 						},
 						Resources: corev1.ResourceRequirements{
 							Requests: corev1.ResourceList{
@@ -145,17 +155,17 @@ func DesiredDeployment(ovnRecon *reconv1beta1.OvnRecon) *appsv1.Deployment {
 							FailureThreshold:    3,
 						},
 						VolumeMounts: []corev1.VolumeMount{{
-							Name:      "plugin-serving-cert",
+							Name:      pluginServingCertSecret,
 							ReadOnly:  true,
 							MountPath: "/var/serving-cert",
 						}},
 					}},
 					Volumes: []corev1.Volume{{
-						Name: "plugin-serving-cert",
+						Name: pluginServingCertSecret,
 						VolumeSource: corev1.VolumeSource{
 							Secret: &corev1.SecretVolumeSource{
-								SecretName:  "plugin-serving-cert",
-								DefaultMode: pointer.Int32(420),
+								SecretName:  pluginServingCertSecret,
+								DefaultMode: ptr.To[int32](420),
 							},
 						},
 					}},
@@ -331,7 +341,7 @@ func DesiredCollectorCachePVC(ovnRecon *reconv1beta1.OvnRecon) *corev1.Persisten
 	}
 
 	labels := labelsForOvnRecon(ovnRecon.Name)
-	labels["app.kubernetes.io/component"] = "collector-cache"
+	labels[componentLabelKey] = "collector-cache"
 
 	pvc := &corev1.PersistentVolumeClaim{
 		TypeMeta: metav1.TypeMeta{
@@ -389,7 +399,7 @@ func DesiredCollectorDeployment(ovnRecon *reconv1beta1.OvnRecon, cacheStorage *c
 	imageTag := collectorImageTagFor(ovnRecon)
 	name := collectorName(ovnRecon)
 	appLabels := labelsForOvnReconWithVersion(ovnRecon.Name, imageTag)
-	appLabels["app.kubernetes.io/component"] = "collector"
+	appLabels[componentLabelKey] = componentCollector
 	operatorAnnotations := operatorVersionAnnotations()
 
 	pullPolicy := collectorImagePullPolicyFor(ovnRecon)
@@ -424,7 +434,7 @@ func DesiredCollectorDeployment(ovnRecon *reconv1beta1.OvnRecon, cacheStorage *c
 		)
 		volumes = append(volumes, collectorCacheVolumeFor(ovnRecon, cacheStorage.usePVC))
 		volumeMounts = append(volumeMounts, corev1.VolumeMount{
-			Name:      "snapshot-cache",
+			Name:      collectorCacheVolume,
 			MountPath: collectorCacheDir,
 		})
 	}
@@ -445,24 +455,24 @@ func DesiredCollectorDeployment(ovnRecon *reconv1beta1.OvnRecon, cacheStorage *c
 			Strategy: collectorRolloutStrategy(*cacheStorage),
 			Selector: &metav1.LabelSelector{
 				MatchLabels: map[string]string{
-					"app.kubernetes.io/name":      "ovn-recon",
-					"app.kubernetes.io/instance":  ovnRecon.Name,
-					"app.kubernetes.io/component": "collector",
+					ManagedByLabelKey: ManagedByLabelValue,
+					instanceLabelKey:  ovnRecon.Name,
+					componentLabelKey: componentCollector,
 				},
 			},
 			Template: corev1.PodTemplateSpec{
 				ObjectMeta: metav1.ObjectMeta{
 					Labels: map[string]string{
-						"app.kubernetes.io/name":       "ovn-recon",
-						"app.kubernetes.io/instance":   ovnRecon.Name,
+						ManagedByLabelKey:              ManagedByLabelValue,
+						instanceLabelKey:               ovnRecon.Name,
 						"app.kubernetes.io/managed-by": "ovn-recon-operator",
-						"app.kubernetes.io/component":  "collector",
+						componentLabelKey:              componentCollector,
 					},
 				},
 				Spec: corev1.PodSpec{
 					ServiceAccountName: collectorServiceAccountName(ovnRecon),
 					SecurityContext: &corev1.PodSecurityContext{
-						RunAsNonRoot: pointer.Bool(true),
+						RunAsNonRoot: ptr.To(true),
 						SeccompProfile: &corev1.SeccompProfile{
 							Type: corev1.SeccompProfileTypeRuntimeDefault,
 						},
@@ -479,12 +489,12 @@ func DesiredCollectorDeployment(ovnRecon *reconv1beta1.OvnRecon, cacheStorage *c
 							Protocol:      corev1.ProtocolTCP,
 						}},
 						SecurityContext: &corev1.SecurityContext{
-							AllowPrivilegeEscalation: pointer.Bool(false),
+							AllowPrivilegeEscalation: ptr.To(false),
 							Capabilities: &corev1.Capabilities{
 								Drop: []corev1.Capability{"ALL"},
 							},
-							ReadOnlyRootFilesystem: pointer.Bool(false),
-							RunAsNonRoot:           pointer.Bool(true),
+							ReadOnlyRootFilesystem: ptr.To(false),
+							RunAsNonRoot:           ptr.To(true),
 						},
 						Resources: corev1.ResourceRequirements{
 							Requests: corev1.ResourceList{
@@ -533,7 +543,7 @@ func DesiredCollectorService(ovnRecon *reconv1beta1.OvnRecon) *corev1.Service {
 	namespace := targetNamespace(ovnRecon)
 	name := collectorName(ovnRecon)
 	appLabels := labelsForOvnReconWithVersion(ovnRecon.Name, collectorImageTagFor(ovnRecon))
-	appLabels["app.kubernetes.io/component"] = "collector"
+	appLabels[componentLabelKey] = componentCollector
 
 	return &corev1.Service{
 		TypeMeta: metav1.TypeMeta{
@@ -548,9 +558,9 @@ func DesiredCollectorService(ovnRecon *reconv1beta1.OvnRecon) *corev1.Service {
 		},
 		Spec: corev1.ServiceSpec{
 			Selector: map[string]string{
-				"app.kubernetes.io/name":      "ovn-recon",
-				"app.kubernetes.io/instance":  ovnRecon.Name,
-				"app.kubernetes.io/component": "collector",
+				ManagedByLabelKey: ManagedByLabelValue,
+				instanceLabelKey:  ovnRecon.Name,
+				componentLabelKey: componentCollector,
 			},
 			Ports: []corev1.ServicePort{{
 				Port:       8090,
@@ -566,8 +576,8 @@ func DesiredService(ovnRecon *reconv1beta1.OvnRecon) *corev1.Service {
 	namespace := targetNamespace(ovnRecon)
 	appLabels := labelsForOvnReconWithVersion(ovnRecon.Name, imageTagFor(ovnRecon))
 	annotations := mergeStringMap(nil, operatorVersionAnnotations())
-	annotations["service.alpha.openshift.io/serving-cert-secret-name"] = "plugin-serving-cert"
-	annotations["service.beta.openshift.io/serving-cert-secret-name"] = "plugin-serving-cert"
+	annotations["service.alpha.openshift.io/serving-cert-secret-name"] = pluginServingCertSecret
+	annotations["service.beta.openshift.io/serving-cert-secret-name"] = pluginServingCertSecret
 
 	return &corev1.Service{
 		TypeMeta: metav1.TypeMeta{
@@ -582,9 +592,9 @@ func DesiredService(ovnRecon *reconv1beta1.OvnRecon) *corev1.Service {
 		},
 		Spec: corev1.ServiceSpec{
 			Selector: map[string]string{
-				"app.kubernetes.io/name":      "ovn-recon",
-				"app.kubernetes.io/instance":  ovnRecon.Name,
-				"app.kubernetes.io/component": "plugin",
+				ManagedByLabelKey: ManagedByLabelValue,
+				instanceLabelKey:  ovnRecon.Name,
+				componentLabelKey: componentPlugin,
 			},
 			Ports: []corev1.ServicePort{{
 				Port:       9443,
@@ -668,7 +678,7 @@ func collectorCacheTTLSecondsFor(ovnRecon *reconv1beta1.OvnRecon) int32 {
 func collectorCacheVolumeFor(ovnRecon *reconv1beta1.OvnRecon, usePVC bool) corev1.Volume {
 	if usePVC {
 		return corev1.Volume{
-			Name: "snapshot-cache",
+			Name: collectorCacheVolume,
 			VolumeSource: corev1.VolumeSource{
 				PersistentVolumeClaim: &corev1.PersistentVolumeClaimVolumeSource{
 					ClaimName: collectorCacheClaimNameFor(ovnRecon),
@@ -677,7 +687,7 @@ func collectorCacheVolumeFor(ovnRecon *reconv1beta1.OvnRecon, usePVC bool) corev
 		}
 	}
 	return corev1.Volume{
-		Name: "snapshot-cache",
+		Name: collectorCacheVolume,
 		VolumeSource: corev1.VolumeSource{
 			EmptyDir: &corev1.EmptyDirVolumeSource{},
 		},
@@ -715,11 +725,7 @@ func DesiredConsolePlugin(ovnRecon *reconv1beta1.OvnRecon) *unstructured.Unstruc
 	displayName := consolePluginDisplayNameFor(ovnRecon)
 
 	plugin := &unstructured.Unstructured{}
-	plugin.SetGroupVersionKind(schema.GroupVersionKind{
-		Group:   "console.openshift.io",
-		Version: "v1",
-		Kind:    "ConsolePlugin",
-	})
+	plugin.SetGroupVersionKind(consolePluginGVK)
 	plugin.SetName(ovnRecon.Name)
 
 	operatorAnnotations := operatorVersionAnnotations()
