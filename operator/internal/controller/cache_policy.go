@@ -38,6 +38,15 @@ const (
 	ManagedByLabelValue = "ovn-recon"
 )
 
+// The other label keys and component values that Deployment selectors, Service
+// selectors and the NetworkPolicy match pods on.
+const (
+	instanceLabelKey   = "app.kubernetes.io/instance"
+	componentLabelKey  = "app.kubernetes.io/component"
+	componentPlugin    = "plugin"
+	componentCollector = "collector"
+)
+
 // deploymentReadinessBackstop bounds how long a missed Deployment event can
 // leave an OvnRecon reporting a stale Available condition. The watch is the
 // real readiness signal; this only covers the case where it does not arrive.

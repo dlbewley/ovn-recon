@@ -34,7 +34,8 @@ func TestOperatorEventReasonCatalogIsStable(t *testing.T) {
 		case "updateCondition":
 			addReasonFromArg(t, call.Args, 4, reasons)
 		case "recordEvent":
-			addReasonFromArg(t, call.Args, 4, reasons)
+			// (ovnRecon, policy, eventType, reason, message)
+			addReasonFromArg(t, call.Args, 3, reasons)
 		case "reconcileStepFailed":
 			// Failure paths funnel through this helper, which emits the event
 			// and sets the condition from the same reason. Signature:
@@ -98,7 +99,7 @@ func TestOperatorEventReasonCatalogIsStable(t *testing.T) {
 		"ServiceReconcileFailed",
 	}
 
-	var actual []string
+	actual := make([]string, 0, len(reasons))
 	for reason := range reasons {
 		actual = append(actual, reason)
 	}

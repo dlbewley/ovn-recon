@@ -57,6 +57,7 @@ const (
 	defaultImageRepository  = "quay.io/dbewley/ovn-recon"
 	defaultImageTag         = "latest"
 	defaultOperatorLogLevel = "info"
+	developmentVersion      = "dev" // OPERATOR_VERSION of an unreleased build
 	defaultEventMinType     = corev1.EventTypeNormal
 	defaultEventDedupe      = 5 * time.Minute
 )
@@ -208,7 +209,7 @@ func (r *OvnReconReconciler) logMessage(ctx context.Context, policy operatorLogL
 	log.FromContext(ctx).Info(message, args...)
 }
 
-func (r *OvnReconReconciler) recordEvent(ctx context.Context, ovnRecon *reconv1beta1.OvnRecon, policy operatorEventPolicy, eventType, reason, message string) {
+func (r *OvnReconReconciler) recordEvent(ovnRecon *reconv1beta1.OvnRecon, policy operatorEventPolicy, eventType, reason, message string) {
 	if r.Recorder == nil {
 		// Recorder can be nil in unit tests that don't wire manager event recording.
 		return
@@ -292,6 +293,8 @@ func (r *OvnReconReconciler) shouldEmitNormalEvent(ovnRecon *reconv1beta1.OvnRec
 
 // Reconcile is part of the main kubernetes reconciliation loop which aims to
 // move the current state of the cluster closer to the desired state.
+//
+//nolint:gocyclo // One linear sequence of steps, each with its own status and early return.
 func (r *OvnReconReconciler) Reconcile(ctx context.Context, req ctrl.Request) (ctrl.Result, error) {
 	reconcileID := fmt.Sprintf("%d", time.Now().UnixNano())
 	logger := log.FromContext(ctx).WithValues(
@@ -343,7 +346,7 @@ func (r *OvnReconReconciler) Reconcile(ctx context.Context, req ctrl.Request) (c
 	isPrimary := primary == nil || (ovnRecon.Namespace == primary.Namespace && ovnRecon.Name == primary.Name)
 	if !isPrimary {
 		nonPrimaryCtx := withReconcilePhase(ctx, "primary-check")
-		r.recordEvent(nonPrimaryCtx, ovnRecon, eventPolicy, corev1.EventTypeWarning, "NotPrimary", "Another OvnRecon instance is already active")
+		r.recordEvent(ovnRecon, eventPolicy, corev1.EventTypeWarning, "NotPrimary", "Another OvnRecon instance is already active")
 		r.updateCondition(nonPrimaryCtx, ovnRecon, "Available", metav1.ConditionFalse, "NotPrimary", "Another OvnRecon instance is already active")
 		r.updateCondition(nonPrimaryCtx, ovnRecon, "PluginEnabled", metav1.ConditionFalse, "NotPrimary", "Another OvnRecon instance is already active")
 		r.logMessage(nonPrimaryCtx, policy, operatorLogLevelInfo, "Skipping reconcile for non-primary OvnRecon", "primary", ovnReconRef(primary))
@@ -371,12 +374,12 @@ func (r *OvnReconReconciler) Reconcile(ctx context.Context, req ctrl.Request) (c
 	namespaceCtx := withReconcilePhase(ctx, "namespace-check")
 	if err := r.ensureTargetNamespaceExists(namespaceCtx, ovnRecon); err != nil {
 		log.FromContext(namespaceCtx).Error(err, "Target namespace does not exist")
-		r.recordEvent(namespaceCtx, ovnRecon, eventPolicy, corev1.EventTypeWarning, "NamespaceNotFound", err.Error())
+		r.recordEvent(ovnRecon, eventPolicy, corev1.EventTypeWarning, "NamespaceNotFound", err.Error())
 		r.updateCondition(namespaceCtx, ovnRecon, "NamespaceReady", metav1.ConditionFalse, "NamespaceNotFound", err.Error())
 		return reconcile.Result{RequeueAfter: time.Minute}, nil
 	}
 	if r.updateCondition(namespaceCtx, ovnRecon, "NamespaceReady", metav1.ConditionTrue, "NamespaceFound", "Target namespace exists") {
-		r.recordEvent(namespaceCtx, ovnRecon, eventPolicy, corev1.EventTypeNormal, "NamespaceFound", "Target namespace exists")
+		r.recordEvent(ovnRecon, eventPolicy, corev1.EventTypeNormal, "NamespaceFound", "Target namespace exists")
 	}
 
 	// 1. Reconcile Deployment
@@ -394,7 +397,7 @@ func (r *OvnReconReconciler) Reconcile(ctx context.Context, req ctrl.Request) (c
 			"Failed to reconcile Service", "ServiceReconcileFailed", "ServiceReady")
 	}
 	if r.updateCondition(serviceCtx, ovnRecon, "ServiceReady", metav1.ConditionTrue, "ServiceReady", "Service is ready") {
-		r.recordEvent(serviceCtx, ovnRecon, eventPolicy, corev1.EventTypeNormal, "ServiceReady", "Service is ready")
+		r.recordEvent(ovnRecon, eventPolicy, corev1.EventTypeNormal, "ServiceReady", "Service is ready")
 	}
 	r.logMessage(serviceCtx, policy, operatorLogLevelTrace, "Service reconciled")
 
@@ -442,7 +445,7 @@ func (r *OvnReconReconciler) Reconcile(ctx context.Context, req ctrl.Request) (c
 		cacheStorage = &storage
 
 		if r.updateCondition(collectorServiceCtx, ovnRecon, "CollectorReady", metav1.ConditionTrue, "CollectorReady", "Collector resources are reconciled") {
-			r.recordEvent(collectorServiceCtx, ovnRecon, eventPolicy, corev1.EventTypeNormal, "CollectorReady", "Collector resources are reconciled")
+			r.recordEvent(ovnRecon, eventPolicy, corev1.EventTypeNormal, "CollectorReady", "Collector resources are reconciled")
 		}
 	} else {
 		collectorDeleteCtx := withReconcilePhase(ctx, "delete-collector-deployment")
@@ -456,7 +459,7 @@ func (r *OvnReconReconciler) Reconcile(ctx context.Context, req ctrl.Request) (c
 			return reconcile.Result{}, err
 		}
 		if r.updateCondition(collectorRBACDeleteCtx, ovnRecon, "CollectorReady", metav1.ConditionFalse, "CollectorFeatureDisabled", "Collector feature gate is disabled") {
-			r.recordEvent(collectorRBACDeleteCtx, ovnRecon, eventPolicy, corev1.EventTypeNormal, "CollectorFeatureDisabled", "Collector feature gate is disabled")
+			r.recordEvent(ovnRecon, eventPolicy, corev1.EventTypeNormal, "CollectorFeatureDisabled", "Collector feature gate is disabled")
 		}
 	}
 
@@ -475,7 +478,7 @@ func (r *OvnReconReconciler) Reconcile(ctx context.Context, req ctrl.Request) (c
 			"Failed to reconcile ConsolePlugin", "ConsolePluginReconcileFailed", "ConsolePluginReady")
 	}
 	if r.updateCondition(consolePluginCtx, ovnRecon, "ConsolePluginReady", metav1.ConditionTrue, "ConsolePluginReady", "ConsolePlugin is ready") {
-		r.recordEvent(consolePluginCtx, ovnRecon, eventPolicy, corev1.EventTypeNormal, "ConsolePluginReady", "ConsolePlugin is ready")
+		r.recordEvent(ovnRecon, eventPolicy, corev1.EventTypeNormal, "ConsolePluginReady", "ConsolePlugin is ready")
 	}
 
 	// Check deployment status after the service is in place.
@@ -488,7 +491,7 @@ func (r *OvnReconReconciler) Reconcile(ctx context.Context, req ctrl.Request) (c
 
 	if deploymentReady {
 		if r.updateCondition(deploymentStatusCtx, ovnRecon, "Available", metav1.ConditionTrue, "DeploymentReady", "Deployment is ready") {
-			r.recordEvent(deploymentStatusCtx, ovnRecon, eventPolicy, corev1.EventTypeNormal, "DeploymentReady", "Deployment is ready")
+			r.recordEvent(ovnRecon, eventPolicy, corev1.EventTypeNormal, "DeploymentReady", "Deployment is ready")
 		}
 	} else {
 		r.updateCondition(deploymentStatusCtx, ovnRecon, "Available", metav1.ConditionFalse, "DeploymentNotReady", "Deployment is not ready")
@@ -503,7 +506,7 @@ func (r *OvnReconReconciler) Reconcile(ctx context.Context, req ctrl.Request) (c
 		enabled, err := r.reconcileConsoleOperator(consoleOperatorCtx, ovnRecon)
 		if err != nil {
 			log.FromContext(consoleOperatorCtx).Error(err, "Failed to auto-enable plugin in Console operator")
-			r.recordEvent(consoleOperatorCtx, ovnRecon, eventPolicy, corev1.EventTypeWarning, "ConsoleOperatorUpdateFailed", err.Error())
+			r.recordEvent(ovnRecon, eventPolicy, corev1.EventTypeWarning, "ConsoleOperatorUpdateFailed", err.Error())
 			// Retry on conflict
 			if errors.IsConflict(err) {
 				return reconcile.Result{Requeue: true}, nil
@@ -512,17 +515,17 @@ func (r *OvnReconReconciler) Reconcile(ctx context.Context, req ctrl.Request) (c
 		}
 		if enabled {
 			if r.updateCondition(consoleOperatorCtx, ovnRecon, "PluginEnabled", metav1.ConditionTrue, "PluginEnabled", "Plugin is enabled in Console operator") {
-				r.recordEvent(consoleOperatorCtx, ovnRecon, eventPolicy, corev1.EventTypeNormal, "PluginEnabled", "Plugin is enabled in Console operator")
+				r.recordEvent(ovnRecon, eventPolicy, corev1.EventTypeNormal, "PluginEnabled", "Plugin is enabled in Console operator")
 			}
 		} else {
 			if r.updateCondition(consoleOperatorCtx, ovnRecon, "PluginEnabled", metav1.ConditionFalse, "PluginEnabling", "Plugin is being enabled in Console operator") {
-				r.recordEvent(consoleOperatorCtx, ovnRecon, eventPolicy, corev1.EventTypeNormal, "PluginEnabling", "Plugin is being enabled in Console operator")
+				r.recordEvent(ovnRecon, eventPolicy, corev1.EventTypeNormal, "PluginEnabling", "Plugin is being enabled in Console operator")
 			}
 		}
 	} else {
 		pluginDisabledCtx := withReconcilePhase(ctx, "plugin-disabled")
 		if r.updateCondition(pluginDisabledCtx, ovnRecon, "PluginEnabled", metav1.ConditionFalse, "PluginDisabled", "Plugin is disabled") {
-			r.recordEvent(pluginDisabledCtx, ovnRecon, eventPolicy, corev1.EventTypeNormal, "PluginDisabled", "Plugin is disabled")
+			r.recordEvent(ovnRecon, eventPolicy, corev1.EventTypeNormal, "PluginDisabled", "Plugin is disabled")
 		}
 	}
 	r.logMessage(withReconcilePhase(ctx, "complete"), policy, operatorLogLevelDebug, "Reconcile completed successfully")
@@ -645,7 +648,7 @@ func (r *OvnReconReconciler) reconcileCollectorDeployment(ctx context.Context, o
 	cacheStorage := ResolveCollectorCacheStorage(ovnRecon, cachePVC, scViable, time.Now())
 	if cacheStorage.fallbackReason != "" {
 		log.FromContext(ctx).Info("collector cache falling back to EmptyDir", "reason", cacheStorage.fallbackReason)
-		r.recordEvent(ctx, ovnRecon, eventPolicy, corev1.EventTypeWarning, "CollectorCacheFallback", cacheStorage.fallbackReason)
+		r.recordEvent(ovnRecon, eventPolicy, corev1.EventTypeWarning, "CollectorCacheFallback", cacheStorage.fallbackReason)
 	}
 
 	_, err = controllerutil.CreateOrUpdate(ctx, r.Client, deployment, func() error {
@@ -681,8 +684,8 @@ func (r *OvnReconReconciler) reconcileManagedCachePVC(ctx context.Context, ovnRe
 			}
 			return err
 		}
-		if pvc.Labels["app.kubernetes.io/component"] != "collector-cache" ||
-			pvc.Labels["app.kubernetes.io/instance"] != ovnRecon.Name {
+		if pvc.Labels[componentLabelKey] != "collector-cache" ||
+			pvc.Labels[instanceLabelKey] != ovnRecon.Name {
 			return nil
 		}
 		if err := r.Delete(ctx, pvc); err != nil && !errors.IsNotFound(err) {
@@ -994,7 +997,7 @@ func (r *OvnReconReconciler) reconcileRequestsForManagedDeployment(_ context.Con
 	if labels[ManagedByLabelKey] != ManagedByLabelValue {
 		return nil
 	}
-	instance := strings.TrimSpace(labels["app.kubernetes.io/instance"])
+	instance := strings.TrimSpace(labels[instanceLabelKey])
 	if instance == "" {
 		return nil
 	}
@@ -1067,7 +1070,7 @@ func labelsForOvnRecon(name string) map[string]string {
 		// Must stay in sync with ManagedResourceSelector: this pair is the
 		// cache filter for managed Deployments and Services.
 		ManagedByLabelKey:              ManagedByLabelValue,
-		"app.kubernetes.io/instance":   name,
+		instanceLabelKey:               name,
 		"app.kubernetes.io/managed-by": "ovn-recon-operator",
 	}
 }
@@ -1084,9 +1087,13 @@ func labelsForOvnReconWithVersion(name, version string) map[string]string {
 			labels["app.kubernetes.io/version"] = validVersion
 		}
 	}
-	labels["app.kubernetes.io/component"] = "plugin"
+	labels[componentLabelKey] = componentPlugin
 	labels["app.kubernetes.io/part-of"] = "openshift-console-plugin"
 	return labels
+}
+
+func isASCIIAlphanumeric(r rune) bool {
+	return (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9')
 }
 
 func sanitizeLabelValue(value string) string {
@@ -1099,7 +1106,7 @@ func sanitizeLabelValue(value string) string {
 	// Filter invalid chars
 	var clean []rune
 	for _, r := range value {
-		if (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || (r >= '0' && r <= '9') || r == '-' || r == '_' || r == '.' {
+		if isASCIIAlphanumeric(r) || r == '-' || r == '_' || r == '.' {
 			clean = append(clean, r)
 		} else {
 			clean = append(clean, '-')
@@ -1111,7 +1118,7 @@ func sanitizeLabelValue(value string) string {
 	// Trim non-alphanumeric from start
 	for len(val) > 0 {
 		first := val[0]
-		if !((first >= 'a' && first <= 'z') || (first >= 'A' && first <= 'Z') || (first >= '0' && first <= '9')) {
+		if !isASCIIAlphanumeric(rune(first)) {
 			val = val[1:]
 		} else {
 			break
@@ -1121,7 +1128,7 @@ func sanitizeLabelValue(value string) string {
 	// Trim non-alphanumeric from end
 	for len(val) > 0 {
 		last := val[len(val)-1]
-		if !((last >= 'a' && last <= 'z') || (last >= 'A' && last <= 'Z') || (last >= '0' && last <= '9')) {
+		if !isASCIIAlphanumeric(rune(last)) {
 			val = val[:len(val)-1]
 		} else {
 			break
@@ -1177,7 +1184,7 @@ func imageTagFor(ovnRecon *reconv1beta1.OvnRecon) string {
 
 func normalizedOperatorVersion(raw string) string {
 	version := strings.TrimSpace(raw)
-	if version == "" || version == "dev" {
+	if version == "" || version == developmentVersion {
 		return ""
 	}
 	if !strings.Contains(version, ":") {
@@ -1191,7 +1198,7 @@ func normalizedOperatorVersion(raw string) string {
 		return ""
 	}
 	leading = strings.TrimSpace(leading)
-	if leading == "" || leading == "dev" {
+	if leading == "" || leading == developmentVersion {
 		return ""
 	}
 	return leading
@@ -1200,7 +1207,7 @@ func normalizedOperatorVersion(raw string) string {
 func operatorVersionAnnotations() map[string]string {
 	version := normalizedOperatorVersion(os.Getenv("OPERATOR_VERSION"))
 	if version == "" {
-		version = "dev"
+		version = developmentVersion
 	}
 	return map[string]string{
 		"ovnrecon.bewley.net/operator-version": version,
@@ -1210,11 +1217,7 @@ func operatorVersionAnnotations() map[string]string {
 func (r *OvnReconReconciler) reconcileConsolePlugin(ctx context.Context, ovnRecon *reconv1beta1.OvnRecon) error {
 	operatorAnnotations := operatorVersionAnnotations()
 	plugin := &unstructured.Unstructured{}
-	plugin.SetGroupVersionKind(schema.GroupVersionKind{
-		Group:   "console.openshift.io",
-		Version: "v1",
-		Kind:    "ConsolePlugin",
-	})
+	plugin.SetGroupVersionKind(consolePluginGVK)
 	plugin.SetName(ovnRecon.Name)
 
 	_, err := controllerutil.CreateOrUpdate(ctx, r.Client, plugin, func() error {
@@ -1322,7 +1325,7 @@ func (r *OvnReconReconciler) checkDeploymentReady(ctx context.Context, ovnRecon 
 }
 
 func (r *OvnReconReconciler) handleDeletion(ctx context.Context, ovnRecon *reconv1beta1.OvnRecon) (reconcile.Result, error) {
-	log := log.FromContext(ctx)
+	logger := log.FromContext(ctx)
 
 	if controllerutil.ContainsFinalizer(ovnRecon, finalizerName) {
 		// Managed resources now carry owner references, but the finalizer still
@@ -1330,34 +1333,30 @@ func (r *OvnReconReconciler) handleDeletion(ctx context.Context, ovnRecon *recon
 		// unordered, and removePluginFromConsole below must run before the
 		// ConsolePlugin is removed. GC is the backstop for when this never runs.
 		if _, err := r.unregisterMCP(ctx, ovnRecon, nil); err != nil {
-			log.Error(err, "Failed to remove MCP gateway registration")
+			logger.Error(err, "Failed to remove MCP gateway registration")
 			return reconcile.Result{}, err
 		}
 		if err := r.deleteNamespacedResources(ctx, ovnRecon); err != nil {
-			log.Error(err, "Failed to delete namespaced resources")
+			logger.Error(err, "Failed to delete namespaced resources")
 			return reconcile.Result{}, err
 		}
 
 		// Remove plugin from Console operator
 		if consolePluginEnabledFor(ovnRecon) {
 			if err := r.removePluginFromConsole(ctx, ovnRecon); err != nil {
-				log.Error(err, "Failed to remove plugin from Console operator")
+				logger.Error(err, "Failed to remove plugin from Console operator")
 				return reconcile.Result{}, err
 			}
 		}
 
 		// Delete ConsolePlugin
 		plugin := &unstructured.Unstructured{}
-		plugin.SetGroupVersionKind(schema.GroupVersionKind{
-			Group:   "console.openshift.io",
-			Version: "v1",
-			Kind:    "ConsolePlugin",
-		})
+		plugin.SetGroupVersionKind(consolePluginGVK)
 		plugin.SetName(ovnRecon.Name)
 
 		if err := r.Get(ctx, client.ObjectKey{Name: ovnRecon.Name}, plugin); err == nil {
 			if err := r.Delete(ctx, plugin); err != nil && !errors.IsNotFound(err) {
-				log.Error(err, "Failed to delete ConsolePlugin")
+				logger.Error(err, "Failed to delete ConsolePlugin")
 				return reconcile.Result{}, err
 			}
 		}
@@ -1526,7 +1525,7 @@ func (r *OvnReconReconciler) reconcileStepFailed(
 	}
 
 	log.FromContext(ctx).Error(err, message)
-	r.recordEvent(ctx, ovnRecon, eventPolicy, corev1.EventTypeWarning, reason, err.Error())
+	r.recordEvent(ovnRecon, eventPolicy, corev1.EventTypeWarning, reason, err.Error())
 	if conditionType != "" {
 		r.updateCondition(ctx, ovnRecon, conditionType, metav1.ConditionFalse, reason, err.Error())
 	}

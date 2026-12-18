@@ -104,8 +104,9 @@ func TestCollectorNetworkPolicyAdmitsOnlyThePluginByDefault(t *testing.T) {
 
 func TestCollectorNetworkPolicyAdmitsGatewayNamespaces(t *testing.T) {
 	policy := DesiredCollectorNetworkPolicy(mcpCR(), []string{"mcp-system", "gateway-system", "mcp-system", ""})
-	var namespaces []string
-	for _, source := range policy.Spec.Ingress[0].From[1:] {
+	gateways := policy.Spec.Ingress[0].From[1:]
+	namespaces := make([]string, 0, len(gateways))
+	for _, source := range gateways {
 		if source.PodSelector != nil {
 			t.Fatalf("a gateway is admitted by namespace only, got %+v", source)
 		}

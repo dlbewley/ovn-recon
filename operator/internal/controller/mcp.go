@@ -209,15 +209,15 @@ func collectorNetworkPolicyName(ovnRecon *reconv1beta1.OvnRecon) string {
 // nothing to do with MCP.
 func DesiredCollectorNetworkPolicy(ovnRecon *reconv1beta1.OvnRecon, gatewayNamespaces []string) *networkingv1.NetworkPolicy {
 	appLabels := labelsForOvnRecon(ovnRecon.Name)
-	appLabels["app.kubernetes.io/component"] = "collector"
+	appLabels[componentLabelKey] = componentCollector
 
 	tcp := corev1.ProtocolTCP
 	port := intstr.FromInt32(collectorPort)
 	peers := []networkingv1.NetworkPolicyPeer{{
 		PodSelector: &metav1.LabelSelector{MatchLabels: map[string]string{
-			"app.kubernetes.io/name":      "ovn-recon",
-			"app.kubernetes.io/instance":  ovnRecon.Name,
-			"app.kubernetes.io/component": "plugin",
+			ManagedByLabelKey: ManagedByLabelValue,
+			instanceLabelKey:  ovnRecon.Name,
+			componentLabelKey: componentPlugin,
 		}},
 	}}
 	for _, namespace := range sortedUnique(gatewayNamespaces) {
@@ -246,9 +246,9 @@ func DesiredCollectorNetworkPolicy(ovnRecon *reconv1beta1.OvnRecon, gatewayNames
 		},
 		Spec: networkingv1.NetworkPolicySpec{
 			PodSelector: metav1.LabelSelector{MatchLabels: map[string]string{
-				"app.kubernetes.io/name":      "ovn-recon",
-				"app.kubernetes.io/instance":  ovnRecon.Name,
-				"app.kubernetes.io/component": "collector",
+				ManagedByLabelKey: ManagedByLabelValue,
+				instanceLabelKey:  ovnRecon.Name,
+				componentLabelKey: componentCollector,
 			}},
 			PolicyTypes: []networkingv1.PolicyType{networkingv1.PolicyTypeIngress},
 			Ingress: []networkingv1.NetworkPolicyIngressRule{{
@@ -533,6 +533,6 @@ func (r *OvnReconReconciler) publishMCP(ctx context.Context, ovnRecon *reconv1be
 	// A new reason is always worth an event; the same reason again is only
 	// worth one when a failure changed its message.
 	if changed && (previousReason != outcome.reason || outcome.eventType == corev1.EventTypeWarning) {
-		r.recordEvent(ctx, ovnRecon, eventPolicy, outcome.eventType, outcome.reason, outcome.message)
+		r.recordEvent(ovnRecon, eventPolicy, outcome.eventType, outcome.reason, outcome.message)
 	}
 }

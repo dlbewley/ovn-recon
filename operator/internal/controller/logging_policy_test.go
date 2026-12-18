@@ -1,7 +1,6 @@
 package controller
 
 import (
-	"context"
 	"testing"
 	"time"
 
@@ -208,7 +207,7 @@ func TestRecordEventHonorsMinTypeAndWarningAlways(t *testing.T) {
 	}
 
 	// Normal should be filtered when minType is Warning.
-	r.recordEvent(context.Background(), ovnRecon, policy, corev1.EventTypeNormal, "ServiceReady", "Service is ready")
+	r.recordEvent(ovnRecon, policy, corev1.EventTypeNormal, "ServiceReady", "Service is ready")
 	select {
 	case event := <-recorder.Events:
 		t.Fatalf("expected no Normal event, got %q", event)
@@ -216,7 +215,7 @@ func TestRecordEventHonorsMinTypeAndWarningAlways(t *testing.T) {
 	}
 
 	// Warnings should always emit even when minType is Warning.
-	r.recordEvent(context.Background(), ovnRecon, policy, corev1.EventTypeWarning, "ServiceReconcileFailed", "boom")
+	r.recordEvent(ovnRecon, policy, corev1.EventTypeWarning, "ServiceReconcileFailed", "boom")
 	select {
 	case <-recorder.Events:
 	case <-time.After(time.Second):
@@ -242,5 +241,5 @@ func TestRecordEventWithNilRecorderDoesNotPanic(t *testing.T) {
 		}
 	}()
 
-	r.recordEvent(context.Background(), ovnRecon, policy, corev1.EventTypeWarning, "ServiceReconcileFailed", "boom")
+	r.recordEvent(ovnRecon, policy, corev1.EventTypeWarning, "ServiceReconcileFailed", "boom")
 }
