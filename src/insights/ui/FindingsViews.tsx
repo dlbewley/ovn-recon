@@ -3,10 +3,12 @@ import { Icon, Switch, Title } from '@patternfly/react-core';
 import { ExclamationTriangleIcon, ExternalLinkAltIcon, InfoCircleIcon } from '@patternfly/react-icons';
 import { Link } from 'react-router';
 
-import { consoleHrefForRef, refLabel } from '../links';
+import { consoleTargetForRef, refLabel } from '../links';
 import { countBySeverity, highestSeverity, SeverityCounts } from '../selectors';
 import type { Evidence, Finding, Severity } from '../types';
 import { InferredLabel } from '../../components/drawerKit';
+import { ConsoleLink } from '../../linkOut/LinkOut';
+import type { LinkTarget } from '../../linkOut/registry';
 
 /**
  * Severity presentation shared by every findings surface (ovn-recon-7i6.1).
@@ -96,7 +98,7 @@ const EvidenceProvenance: React.FC<{ evidence: Evidence }> = ({ evidence }) => {
             {shown.map((source, index) => (
                 <React.Fragment key={`${source.kind}/${source.namespace ?? ''}/${source.name}`}>
                     {index > 0 && ', '}
-                    <a href={consoleHrefForRef(source)}>{refLabel(source)}</a>
+                    <ConsoleLink target={consoleTargetForRef(source)}>{refLabel(source)}</ConsoleLink>
                 </React.Fragment>
             ))}
             {more > 0 && <> and {more} more</>}
@@ -143,11 +145,13 @@ const FindingEntry: React.FC<{ finding: Finding }> = ({ finding }) => {
             <div style={{ margin: '0.25em 0 0 1.5em' }} data-testid="finding-remedy">
                 <strong>Remedy:</strong> {finding.remedy.text}{' '}
                 {finding.remedy.verb === 'view' ? (
-                    <a href={consoleHrefForRef(finding.remedy.target)}>View {refLabel(finding.remedy.target)}</a>
+                    <ConsoleLink target={consoleTargetForRef(finding.remedy.target)}>
+                        View {refLabel(finding.remedy.target)}
+                    </ConsoleLink>
                 ) : (
-                    <a href={consoleHrefForRef(finding.remedy.target, true)}>
+                    <ConsoleLink target={consoleTargetForRef(finding.remedy.target, 'yaml')}>
                         Edit {refLabel(finding.remedy.target)}
-                    </a>
+                    </ConsoleLink>
                 )}
                 {finding.remedy.path && <> (field <code>{finding.remedy.path}</code>)</>}
                 {finding.docsUrl && (
@@ -250,8 +254,7 @@ export const FindingsBadge: React.FC<{ findings: Finding[]; x: number; y: number
 };
 
 /** A link to a finding's subject: a route inside the plugin, or a console page. */
-export const FindingSubjectAnchor: React.FC<{ to?: string; href?: string; children: React.ReactNode }> = ({ to, href, children }) => {
+export const FindingSubjectAnchor: React.FC<{ to?: string; target?: LinkTarget; children: React.ReactNode }> = ({ to, target, children }) => {
     if (to) return <Link to={to}>{children}</Link>;
-    if (href) return <a href={href}>{children}</a>;
-    return <>{children}</>;
+    return <ConsoleLink target={target}>{children}</ConsoleLink>;
 };

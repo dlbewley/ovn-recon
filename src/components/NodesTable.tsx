@@ -4,6 +4,8 @@ import { SearchInput, Toolbar, ToolbarContent, ToolbarItem } from '@patternfly/r
 import { Table, Tbody, Td, Th, Thead, Tr } from '@patternfly/react-table';
 
 import { nodePagePath } from '../insights/links';
+import { ConsoleLink } from '../linkOut/LinkOut';
+import { LinkTarget, NNS, resourceTarget } from '../linkOut/registry';
 import type { SeverityCounts } from '../insights/selectors';
 import { describeCounts, SeverityCountsInline } from '../insights/ui/FindingsViews';
 import { nodeLogicalPath, nodePhysicalPath } from '../routes';
@@ -25,9 +27,8 @@ const DENSE_CELLS = {
 
 const plural = (count: number, noun: string): string => `${count} ${noun}${count === 1 ? '' : 's'}`;
 
-/** A node's NodeNetworkState on the console's own resource page. */
-export const nnsResourcePath = (name: string): string =>
-    `/k8s/cluster/nmstate.io~v1beta1~NodeNetworkState/${encodeURIComponent(name)}`;
+/** A node's NodeNetworkState, which the console's own resource page shows. */
+export const nnsTarget = (name: string): LinkTarget => resourceTarget({ ...NNS, name });
 
 export interface NodesTableProps {
     /** One summary per NodeNetworkState, in the order to list them. */
@@ -125,7 +126,7 @@ const NodesTable: React.FC<NodesTableProps> = ({ summaries, roles, findingCounts
                                     </>
                                 )}
                                 {' · '}
-                                <a href={nnsResourcePath(node.name)} target="_blank" rel="noopener noreferrer">NNS</a>
+                                <ConsoleLink target={nnsTarget(node.name)}>NNS</ConsoleLink>
                             </Td>
                         </Tr>
                     ))}

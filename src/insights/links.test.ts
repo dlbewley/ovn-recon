@@ -1,4 +1,5 @@
-import { consoleHrefForRef, findingSubjectLink, nodePagePath } from './links';
+import { resolveLinkOut } from '../linkOut/registry';
+import { consoleTargetForRef, findingSubjectLink, nodePagePath } from './links';
 import { cudnRef, makeFinding, nadRef, nncpRef, nodeRef } from './refs';
 import type { Finding } from './types';
 
@@ -14,12 +15,13 @@ const finding = (overrides: Partial<Finding>): Finding => makeFinding({
 });
 
 describe('finding links', () => {
-    it('builds console paths for cluster, namespaced and core objects', () => {
-        expect(consoleHrefForRef(nncpRef('br-ex-policy'), true))
+    it('targets the console page of cluster, namespaced and core objects', () => {
+        const path = (...args: Parameters<typeof consoleTargetForRef>) => resolveLinkOut(consoleTargetForRef(...args))?.path;
+        expect(path(nncpRef('br-ex-policy'), 'yaml'))
             .toBe('/k8s/cluster/nmstate.io~v1~NodeNetworkConfigurationPolicy/br-ex-policy/yaml');
-        expect(consoleHrefForRef(nadRef({ metadata: { name: 'blue', namespace: 'demo' } })))
+        expect(path(nadRef({ metadata: { name: 'blue', namespace: 'demo' } })))
             .toBe('/k8s/ns/demo/k8s.cni.cncf.io~v1~NetworkAttachmentDefinition/blue');
-        expect(consoleHrefForRef(nodeRef('worker-1'))).toBe('/k8s/cluster/core~v1~Node/worker-1');
+        expect(path(nodeRef('worker-1'))).toBe('/k8s/cluster/core~v1~Node/worker-1');
     });
 
     it('links a graph-node finding to its node page with ?select=', () => {
@@ -59,7 +61,10 @@ describe('finding links', () => {
     it('links any other object to the console', () => {
         const other = finding({ subject: { kind: 'k8s', ref: nncpRef('br-ex-policy') }, scope: {} });
         expect(findingSubjectLink(other, 'control-1')).toEqual({
-            href: '/k8s/cluster/nmstate.io~v1~NodeNetworkConfigurationPolicy/br-ex-policy',
+            target: {
+                type: 'resource',
+                ref: { apiVersion: 'nmstate.io/v1', kind: 'NodeNetworkConfigurationPolicy', name: 'br-ex-policy' }
+            },
             label: 'NodeNetworkConfigurationPolicy br-ex-policy'
         });
     });
