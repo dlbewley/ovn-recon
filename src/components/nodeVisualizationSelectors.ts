@@ -1,6 +1,7 @@
 import { bridgeMappingNodeId, lldpNodeId } from '../topology/ids';
 import { sha256Hex } from '../topology/sha256';
 import { subnetCidrs } from '../topology/subnets';
+import { getVrfPorts } from '../topology/vrfPorts';
 import {
     BridgePortEntry,
     ClusterUserDefinedNetwork,
@@ -532,13 +533,7 @@ export const getVrfConnectionInfo = (
     vrfInterface: Interface,
     interfaces: Interface[]
 ): VrfConnectionInfo => {
-    const vrfPorts = new Set<string>(
-        Array.isArray(vrfInterface.vrf?.port)
-            ? vrfInterface.vrf.port
-            : typeof vrfInterface.vrf?.port === 'string'
-                ? [vrfInterface.vrf.port]
-                : []
-    );
+    const vrfPorts = new Set(getVrfPorts(vrfInterface));
 
     const brIntCandidates = interfaces.filter((iface) => (iface.controller || iface.master) === 'br-int');
     const brIntPorts = brIntCandidates.filter((iface) => vrfPorts.has(iface.name));
@@ -705,38 +700,35 @@ export const hasLldpNeighbors = (interfaces: Interface[]): boolean =>
     interfaces.some((iface) => iface?.lldp?.enabled === true) &&
     interfaces.some((iface) => Array.isArray(iface?.lldp?.neighbors) && iface.lldp.neighbors.length > 0);
 
-const getRouteTableId = (route: Record<string, unknown>): string | undefined =>
-    toStringValue(
-        route['table-id'] ??
-        route.tableId ??
-        route.table ??
-        route['route-table-id']
-    );
-
-const getRouteNextHopInterface = (route: Record<string, unknown>): string | undefined =>
-    toStringValue(
-        route['next-hop-interface'] ??
-        route.nextHopInterface ??
-        route['outgoing-interface'] ??
-        route.oif ??
-        route.dev
-    );
+/**
+ * The route fields both normalisers read, by the only names nmstate gives them
+ * (ovn-recon-s3t.19). Source for all four: nmstate's RouteEntry (rust/src/lib/route.rs),
+ * which serialises in kebab-case, declares no aliases and rejects unknown fields; each
+ * is also in every real capture with routes in test/fixtures/nns (primary-cudn-vrf.json,
+ * for one). iproute2's names (dst, via, dev, oif, table) never appear here: the
+ * collector's kernel routes have their own reader in nodeRouting.ts. A VRF interface's
+ * `route-table-id` is a field of the interface, not of a route.
+ */
+const routeFields = (raw: Record<string, unknown>) => ({
+    destination: toStringValue(raw.destination),
+    nextHopAddress: toStringValue(raw['next-hop-address']),
+    nextHopInterface: toStringValue(raw['next-hop-interface']),
+    tableId: toStringValue(raw['table-id'])
+});
 
 const normalizeRoute = (route: unknown): VrfAssociatedRoute | null => {
     if (!route || typeof route !== 'object') {
         return null;
     }
     const raw = route as Record<string, unknown>;
-    const destination = toStringValue(raw.destination ?? raw.dst);
+    const { destination, ...fields } = routeFields(raw);
     if (!destination) {
         return null;
     }
 
     return {
         destination,
-        nextHopAddress: toStringValue(raw['next-hop-address'] ?? raw.nextHopAddress ?? raw.gateway ?? raw.via),
-        nextHopInterface: getRouteNextHopInterface(raw),
-        tableId: getRouteTableId(raw),
+        ...fields,
         metric: toStringValue(raw.metric),
         protocol: toStringValue(raw.protocol)
     };
@@ -795,14 +787,6 @@ const walkNnsRoutes = (nns: NodeNetworkState): VrfAssociatedRoute[] => {
     return Array.from(dedupedByKey.values());
 };
 
-const vrfPortNames = (vrfInterface: Interface): Set<string> => new Set<string>(
-    Array.isArray(vrfInterface.vrf?.port)
-        ? vrfInterface.vrf.port
-        : typeof vrfInterface.vrf?.port === 'string'
-            ? [vrfInterface.vrf.port]
-            : []
-);
-
 /**
  * One kernel route as NodeNetworkState reports it under routes.running
  * (ovn-recon-dp7.2). On OpenShift 4.22 an entry carries destination, metric,
@@ -853,13 +837,11 @@ const toNumberValue = (value: unknown): number | undefined => {
 const normalizeRunningRoute = (route: unknown): NnsRoute | null => {
     if (!route || typeof route !== 'object') return null;
     const raw = route as Record<string, unknown>;
-    const destination = toStringValue(raw.destination ?? raw.dst);
+    const { destination, nextHopAddress, nextHopInterface, tableId: tableIdText } = routeFields(raw);
     if (!destination) return null;
     const entry: NnsRoute = { destination };
-    const nextHopAddress = toStringValue(raw['next-hop-address'] ?? raw.nextHopAddress ?? raw.gateway ?? raw.via);
-    const nextHopInterface = getRouteNextHopInterface(raw);
     const metric = toNumberValue(raw.metric);
-    const tableId = toNumberValue(getRouteTableId(raw));
+    const tableId = toNumberValue(tableIdText);
     const vrfName = toStringValue(raw['vrf-name']);
     const source = toStringValue(raw.source);
     const mtu = toNumberValue(raw.mtu);
@@ -914,7 +896,7 @@ export const getVrfRoutesForInterface = (
     routes: NnsRoute[] = getRunningRoutes(nns)
 ): NnsRoute[] => {
     const vrfTableId = toNumberValue(vrfInterface.vrf?.['route-table-id']);
-    const vrfPorts = vrfPortNames(vrfInterface);
+    const vrfPorts = new Set(getVrfPorts(vrfInterface));
 
     return routes.filter((route) => {
         const byTable = vrfTableId !== undefined && route.tableId === vrfTableId;
@@ -950,7 +932,7 @@ export const getVrfEgressInterfaces = (
 ): VrfEgress[] => {
     const tableId = toStringValue(vrfInterface.vrf?.['route-table-id']);
     if (!tableId) return [];
-    const ownPorts = vrfPortNames(vrfInterface);
+    const ownPorts = new Set(getVrfPorts(vrfInterface));
 
     const byInterface = new Map<string, string[]>();
     collectNnsRoutes(nns).forEach((route) => {

@@ -67,6 +67,7 @@ import { vrfBgpFacts } from './bgpFacts';
 import { vrfEvpnFacts, vrfEvpnInContext } from './evpn';
 import { GraphContext } from './context';
 import { formatSubnets } from './subnets';
+import { getVrfPorts } from './vrfPorts';
 import { baseFacts } from './facts';
 import {
     describeVfIds, findSriovPoolForVf, findSriovPoolsForResource, getSriovVfPoolsForPf, getSriovVfState
@@ -1670,12 +1671,7 @@ export const nodeKindRegistry: Record<NodeKind, NodeKindDefinition> = {
             const vrfByPort = new Map<string, string>();
             ctx.interfaces
                 .filter((iface) => iface.type === 'vrf')
-                .forEach((vrf) => {
-                    const members = Array.isArray(vrf.vrf?.port)
-                        ? vrf.vrf.port
-                        : typeof vrf.vrf?.port === 'string' ? [vrf.vrf.port] : [];
-                    members.forEach((member) => vrfByPort.set(member, vrf.name));
-                });
+                .forEach((vrf) => getVrfPorts(vrf).forEach((member) => vrfByPort.set(member, vrf.name)));
 
             return [
                 {

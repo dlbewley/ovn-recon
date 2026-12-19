@@ -1,7 +1,7 @@
 import { vrfBgpInContext } from '../../topology/bgp';
 import { vrfNodeId } from '../../topology/ids';
 import { bgpNetworkRef, bgpSubjectText, frrConfigurationRef } from '../bgpRefs';
-import { getVrfPorts } from '../network';
+import { getVrfPorts } from '../../topology/vrfPorts';
 import { interfacePath, nnsFact, nodeNameOf } from '../node';
 import { makeFinding, nodeRef } from '../refs';
 import type { Evidence, PhysicalRule } from '../types';

@@ -218,10 +218,3 @@ export const getActiveBridgeMappings = (nns: NodeNetworkState | undefined): OvnB
 export const getBridgeUplinks = (bridge: string, interfaces: Interface[]): Interface[] =>
     interfaces.filter((iface) =>
         (iface.controller || iface.master) === bridge && UPLINK_TYPES.includes(iface.type));
-
-/** The ports a VRF interface declares, whichever shape nmstate used. */
-export const getVrfPorts = (vrf: Interface): string[] => {
-    const port = vrf.vrf?.port;
-    if (Array.isArray(port)) return port.filter((p): p is string => typeof p === 'string' && p !== '');
-    return typeof port === 'string' && port ? [port] : [];
-};

@@ -14,6 +14,7 @@ import {
 } from '../types';
 import { ovsBondNodeId, resolveInterfaceLinkRef } from '../topology/ids';
 import { getResourcePath } from '../topology/links';
+import { getVrfPorts } from '../topology/vrfPorts';
 import { networkCidr, ParsedPrefix, parsePrefix, prefixContains } from './ipPrefix';
 import { buildKernelRouteTables, kernelTableLabel, KernelRouteRow, KernelRouteTableGroup } from './kernelRoutes';
 import { networkResourceRef } from './logicalClassification';
@@ -947,10 +948,7 @@ const vrfByPort = (interfaces: Interface[]): Map<string, string> => {
     const vrfs = new Map<string, string>();
     for (const iface of interfaces) {
         if (iface.type !== 'vrf') continue;
-        const ports = iface.vrf?.port;
-        for (const port of Array.isArray(ports) ? ports : typeof ports === 'string' ? [ports] : []) {
-            vrfs.set(port, iface.name);
-        }
+        for (const port of getVrfPorts(iface)) vrfs.set(port, iface.name);
     }
     return vrfs;
 };

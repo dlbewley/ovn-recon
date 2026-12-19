@@ -2,7 +2,7 @@ import { findPrimaryNetworkForVrf } from '../../components/nodeVisualizationSele
 import type { GraphContext } from '../../topology/context';
 import { vrfNodeId } from '../../topology/ids';
 import type { Interface } from '../../types';
-import { getVrfPorts } from '../network';
+import { getVrfPorts } from '../../topology/vrfPorts';
 import { interfacePath, interfaceRemedy, nnsFact, nodeNameOf } from '../node';
 import { cudnRef, makeFinding } from '../refs';
 import type { Evidence, K8sRef, PhysicalRule, Remedy } from '../types';
