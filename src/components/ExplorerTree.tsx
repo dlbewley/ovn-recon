@@ -1,5 +1,15 @@
 import * as React from 'react';
-import { SearchInput, Switch, TreeView, TreeViewDataItem } from '@patternfly/react-core';
+import {
+    MenuToggle,
+    MenuToggleElement,
+    Select,
+    SelectList,
+    SelectOption,
+    SearchInput,
+    Switch,
+    TreeView,
+    TreeViewDataItem,
+} from '@patternfly/react-core';
 import { SearchIcon } from '@patternfly/react-icons';
 
 import type { SeverityCounts } from '../insights/selectors';
@@ -10,7 +20,9 @@ import {
     ExplorerTreeNetwork,
     ExplorerTreeNode,
     flattenTree,
+    NETWORK_GROUP_BY_OPTIONS,
     NetworkGroupBy,
+    TREE_NETWORK_LIMIT,
     treeHasFindings,
     treeHasMatches,
 } from './explorerTreeModel';
@@ -114,8 +126,10 @@ export interface ExplorerTreeProps {
     onGroupToggle: (groupId: string, open: boolean) => void;
     /** Groups whose "Show N more" was chosen: the Networks group, or a folder (its id). */
     uncapped: ReadonlySet<string>;
-    /** What the networks are grouped by: folders, or 'none' for the flat list. */
+    /** What the user chose to group networks by: folders, or 'none' for the flat list. */
     groupBy: NetworkGroupBy;
+    /** The user chose another grouping (ovn-recon-4uo.2). */
+    onGroupByChange: (groupBy: NetworkGroupBy) => void;
     /** "With findings only" is on. */
     findingsOnly: boolean;
     onFindingsOnlyChange: (on: boolean) => void;
@@ -167,15 +181,21 @@ const ExplorerTree: React.FC<ExplorerTreeProps> = ({
     onGroupToggle,
     uncapped,
     groupBy,
+    onGroupByChange,
     findingsOnly,
     onFindingsOnlyChange,
     matchesOnly,
     onMatchesOnlyChange,
     onSelectItem,
 }) => {
+    // Folders of one or two networks are noise on a lab cluster: with no more networks than the
+    // tree lists unfolded, it stays flat whatever is chosen. The control still shows the choice.
+    const effectiveGroupBy: NetworkGroupBy = networks.length <= TREE_NETWORK_LIMIT ? 'none' : groupBy;
     const items = React.useMemo(
-        () => buildExplorerTree({ nodes, networks, filter, openGroups, uncapped, groupBy, selectedId, findingsOnly, matchesOnly }),
-        [nodes, networks, filter, openGroups, uncapped, groupBy, selectedId, findingsOnly, matchesOnly],
+        () => buildExplorerTree({
+            nodes, networks, filter, openGroups, uncapped, groupBy: effectiveGroupBy, selectedId, findingsOnly, matchesOnly,
+        }),
+        [nodes, networks, filter, openGroups, uncapped, effectiveGroupBy, selectedId, findingsOnly, matchesOnly],
     );
     const offerFindingsOnly = React.useMemo(() => treeHasFindings(nodes, networks), [nodes, networks]);
     const offerMatchesOnly = React.useMemo(() => treeHasMatches(nodes, networks), [nodes, networks]);
@@ -185,6 +205,9 @@ const ExplorerTree: React.FC<ExplorerTreeProps> = ({
         () => (selectedId && byId.has(selectedId) ? [{ id: selectedId, name: '' }] : []),
         [selectedId, byId],
     );
+
+    const [groupByOpen, setGroupByOpen] = React.useState(false);
+    const groupByLabel = NETWORK_GROUP_BY_OPTIONS.find((option) => option.value === groupBy)?.label ?? groupBy;
 
     return (
         // A landmark, so a screen reader can jump between the tree and the scope.
@@ -197,6 +220,44 @@ const ExplorerTree: React.FC<ExplorerTreeProps> = ({
                 onChange={(_event, value) => onFilterChange(value)}
                 onClear={() => onFilterChange('')}
             />
+            <div style={{ marginBlockStart: 'var(--pf-t--global--spacer--sm)' }}>
+                <Select
+                    id="explorer-tree-group-by-menu"
+                    isOpen={groupByOpen}
+                    selected={groupBy}
+                    onSelect={(_event, value) => {
+                        onGroupByChange(value as NetworkGroupBy);
+                        setGroupByOpen(false);
+                    }}
+                    onOpenChange={setGroupByOpen}
+                    toggle={(toggleRef: React.Ref<MenuToggleElement>) => (
+                        <MenuToggle
+                            ref={toggleRef}
+                            id="explorer-tree-group-by"
+                            data-testid="explorer-tree-group-by"
+                            aria-label="Group networks by"
+                            isExpanded={groupByOpen}
+                            isFullWidth
+                            onClick={() => setGroupByOpen((open) => !open)}
+                        >
+                            {`Group by: ${groupByLabel}`}
+                        </MenuToggle>
+                    )}
+                >
+                    <SelectList aria-label="Group networks by">
+                        {NETWORK_GROUP_BY_OPTIONS.map((option) => (
+                            <SelectOption
+                                key={option.value}
+                                value={option.value}
+                                id={`explorer-tree-group-by-${option.value}`}
+                                isSelected={option.value === groupBy}
+                            >
+                                {option.label}
+                            </SelectOption>
+                        ))}
+                    </SelectList>
+                </Select>
+            </div>
             {offerFindingsOnly && (
                 <div style={{ marginBlockStart: 'var(--pf-t--global--spacer--sm)' }}>
                     <Switch

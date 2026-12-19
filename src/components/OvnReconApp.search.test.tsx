@@ -86,6 +86,17 @@ const lookupResponse = (value: string): LookupResponse => {
     } as LookupResponse;
 };
 
+/**
+ * Folders only draw past TREE_NETWORK_LIMIT networks (ovn-recon-4uo.2): these Layer2 CUDNs
+ * lift the fixture's six over it, in a folder of their own.
+ */
+const fillerCudns = Array.from({ length: 6 }, (_, index): ClusterUserDefinedNetwork => ({
+    apiVersion: 'k8s.ovn.org/v1',
+    kind: 'ClusterUserDefinedNetwork',
+    metadata: { name: `filler-${index}` },
+    spec: { network: { topology: 'Layer2', layer2: { role: 'Secondary', subnets: [`10.${index}.0.0/24`] } } },
+} as unknown as ClusterUserDefinedNetwork));
+
 describe('OvnReconApp search (ovn-recon-gbr.8)', () => {
     let container: HTMLDivElement;
     let root: Root;
@@ -108,7 +119,7 @@ describe('OvnReconApp search (ovn-recon-gbr.8)', () => {
         Object.keys(mockWatches).forEach((key) => delete mockWatches[key]);
         mockWatches.NodeNetworkState = [coverage.nns, true, undefined];
         mockWatches.Node = [coverage.nns.map((nns) => ({ metadata: { name: nns.metadata?.name, labels: {} } })), true, undefined];
-        mockWatches.ClusterUserDefinedNetwork = [coverage.cudns, true, undefined];
+        mockWatches.ClusterUserDefinedNetwork = [[...coverage.cudns, ...fillerCudns], true, undefined];
         mockWatches.NetworkAttachmentDefinition = [coverage.nads, true, undefined];
         global.fetch = jest.fn((url: string) => {
             const lookup = /\/lookup\/ip\/([^/]+)$/.exec(String(url));
