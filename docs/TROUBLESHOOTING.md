@@ -137,6 +137,13 @@ oc logs -n "$APP_NAMESPACE" deployment/"${APP_NAME}-collector" --since=15m
 
 3. If warnings indicate probe/parse issues, temporarily use high-verbosity mode and re-check logs/events.
 
+### "You don't have permission to see the collector's settings"
+
+The signed-in user may not list `ovnrecons.recon.bewley.net`, which OVN Recon reads to learn whether
+the collector is on. The collector is not asked, so the logical topology views and the OVN part of
+search are left out. Grant a role that can read OvnRecon resources and, for live OVN data,
+`get` `nodes`.
+
 ### "You need permission to get nodes to see live OVN data"
 
 The collector answers only console users who may `get` `nodes`

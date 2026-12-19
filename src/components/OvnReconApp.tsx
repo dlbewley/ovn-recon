@@ -234,6 +234,7 @@ const OvnReconApp: React.FC = () => {
         stateError: data.nodeNetworkStatesError,
         collectorEnabled: data.collector.enabled,
         gateLoaded: data.collector.gateLoaded,
+        gateError: data.collector.gateError,
         route: searchRoute,
     });
     // The marks are the answer to the search that is open, never the last one's

@@ -77,6 +77,8 @@ export interface ClusterSearchProps {
     collectorEnabled: boolean;
     /** Whether `collectorEnabled` is known yet. */
     gateLoaded: boolean;
+    /** Why `collectorEnabled` could not be read, when it could not. */
+    gateError?: string;
     /**
      * For a host that keeps the search at a path of its own (the explorer shell,
      * ovn-recon-gbr.4): the submitted text, read in place of `?q=` on the current
@@ -550,6 +552,7 @@ export const useClusterSearch = ({
     stateError,
     collectorEnabled,
     gateLoaded,
+    gateError,
     route,
 }: ClusterSearchProps): ClusterSearchState => {
     const location = useLocation();
@@ -576,7 +579,10 @@ export const useClusterSearch = ({
             return undefined;
         }
         if (!collectorEnabled) {
-            setAnswer({ query, outcome: { state: 'disabled' } });
+            setAnswer({
+                query,
+                outcome: gateError ? { state: 'unreachable', message: gateError } : { state: 'disabled' },
+            });
             setPending(false);
             return undefined;
         }
@@ -598,7 +604,7 @@ export const useClusterSearch = ({
         return () => {
             cancelled = true;
         };
-    }, [query, run, gateLoaded, collectorEnabled]);
+    }, [query, run, gateLoaded, gateError, collectorEnabled]);
 
     const submit = (value: string) => {
         const text = value.trim();

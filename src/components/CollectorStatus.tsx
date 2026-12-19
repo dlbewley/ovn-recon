@@ -26,6 +26,7 @@ import { CollectorFailureDetails } from './collectorViewStates';
 import { snapshotAges } from './overviewModel';
 import { freshnessFromAge } from './snapshotFreshness';
 import SnapshotStatusLine, { formatAge, ovnReleaseOf } from './SnapshotStatusLine';
+import { sourceOf } from './cnoConfigModel';
 import { CollectorDeploymentRef, useOvnCollectorFeatureGate } from './useOvnCollectorFeatureGate';
 
 /**
@@ -62,6 +63,8 @@ export interface CollectorState {
     enabled: boolean;
     /** Whether `enabled` is known yet. */
     gateLoaded: boolean;
+    /** Why `enabled` could not be read (`describeGateError`); the collector may well be on. */
+    gateError?: string;
     /** The last status the collector answered with. */
     status: CollectorStatusResponse | null;
     /** Why the last request failed; empty after one that worked. */
@@ -80,6 +83,17 @@ export interface CollectorStatusProps {
     /** Drawn last, at the far end of the line: a host's own link or button. */
     action?: React.ReactNode;
 }
+
+/**
+ * Why nothing is known about the collector, in one line, when the OvnRecon resource
+ * could not be read (ovn-recon-qll); undefined otherwise. Not the same as "off".
+ */
+export const describeGateError = (loadError: unknown): string | undefined => {
+    if (!loadError) return undefined;
+    return sourceOf(undefined, false, loadError).status === 'forbidden'
+        ? 'You don\'t have permission to see the collector\'s settings'
+        : 'The collector\'s settings could not be read';
+};
 
 /** Whether the collector's start-up sweep runs: it says so, or a zone was served meanwhile. */
 export const collectorIsWarming = (status: CollectorStatusResponse | null | undefined): boolean =>
@@ -137,7 +151,7 @@ const failureOf = (collector: CollectorState): CollectorFailure | null => {
  * and the feature gate already say is shown here.
  */
 const CollectorStatus: React.FC<CollectorStatusProps> = ({ collector, label, action }) => {
-    const { enabled, gateLoaded, status, loading, deployment } = collector;
+    const { enabled, gateLoaded, gateError, status, loading, deployment } = collector;
 
     // Keep the age text moving between refetches.
     const [ageTick, setAgeTick] = React.useState(0);
@@ -167,7 +181,14 @@ const CollectorStatus: React.FC<CollectorStatusProps> = ({ collector, label, act
     const warnings = status?.warnings ?? [];
 
     let details: React.ReactNode;
-    if (!active) {
+    if (!active && gateError) {
+        details = (
+            <p>
+                {gateError}. OVN Recon reads the OvnRecon resource to learn whether the collector is on.
+                Without it, the logical topology views and the OVN part of search are left out.
+            </p>
+        );
+    } else if (!active) {
         details = (
             <p>
                 The logical topology views and the OVN part of search need the collector. It is switched on
@@ -244,7 +265,7 @@ const CollectorStatus: React.FC<CollectorStatusProps> = ({ collector, label, act
             {label && <FlexItem>{label}</FlexItem>}
             {!gateLoaded && <FlexItem><span style={subtle}>Loading...</span></FlexItem>}
             {gateLoaded && !enabled && (
-                <FlexItem><Label isCompact color="grey">Collector not enabled</Label></FlexItem>
+                <FlexItem><Label isCompact color="grey">{gateError ?? 'Collector not enabled'}</Label></FlexItem>
             )}
             {waiting && (
                 <FlexItem>
@@ -320,7 +341,8 @@ const CollectorStatus: React.FC<CollectorStatusProps> = ({ collector, label, act
  * this poll keeps warm.
  */
 export const useCollectorState = (): CollectorState => {
-    const { enabled, loaded: gateLoaded, collectorDeployment } = useOvnCollectorFeatureGate();
+    const { enabled, loaded: gateLoaded, loadError, collectorDeployment } = useOvnCollectorFeatureGate();
+    const gateError = enabled ? undefined : describeGateError(loadError);
     const [status, setStatus] = React.useState<CollectorStatusResponse | null>(rememberedCollectorStatus);
     const [failure, setFailure] = React.useState<CollectorFailure | null>(null);
     const [loading, setLoading] = React.useState<boolean>(false);
@@ -354,8 +376,8 @@ export const useCollectorState = (): CollectorState => {
     }, [enabled]);
     const error = failure?.message ?? '';
     return React.useMemo(
-        () => ({ enabled, gateLoaded, status, error, failure, deployment: collectorDeployment, loading }),
-        [enabled, gateLoaded, status, error, failure, collectorDeployment, loading],
+        () => ({ enabled, gateLoaded, gateError, status, error, failure, deployment: collectorDeployment, loading }),
+        [enabled, gateLoaded, gateError, status, error, failure, collectorDeployment, loading],
     );
 };
 
