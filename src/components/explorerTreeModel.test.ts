@@ -5,7 +5,12 @@ import {
     ExplorerTreeInput,
     ExplorerTreeItem,
     flattenTree,
+    ExplorerTreeNetwork,
     MORE_NETWORKS_ID,
+    moreNetworksId,
+    NETWORK_DIMENSIONS,
+    NETWORK_FOLDER_LIMIT,
+    networkFolderId,
     NETWORKS_GROUP_ID,
     networkItemId,
     nodeItemId,
@@ -221,6 +226,205 @@ describe('explorerTreeModel', () => {
             const tree = buildExplorerTree(input({ matchesOnly: true, openGroups: new Set() }));
             expect(flattenTree(tree).some((candidate) => candidate.matches)).toBe(false);
             expect(childIds(tree, NODES_GROUP_ID)).toHaveLength(3);
+        });
+    });
+
+    describe('network folders (ovn-recon-4uo.1)', () => {
+        const counts = (warning: number, info: number) => ({ warning, info, total: warning + info });
+        const cudn = (name: string, topology: string, role?: string): ExplorerTreeNetwork =>
+            ({ kind: 'cudn', name, topology, ...(role ? { role } : {}) });
+        const OVN = 'ovn-k8s-cni-overlay';
+        // In the order the shell hands them over: findings first, then as listed.
+        const typed: ExplorerTreeNetwork[] = [
+            { ...cudn('l3-secondary', 'Layer3', 'Secondary'), findings: counts(1, 1) },
+            cudn('localnet-b', 'Localnet', 'Secondary'),
+            cudn('localnet-a', 'Localnet'),
+            { kind: 'udn', namespace: 'team', name: 'l2-primary', topology: 'Layer2', role: 'Primary' },
+            cudn('l3-primary', 'Layer3', 'Primary'),
+            cudn('l2-secondary', 'Layer2', 'Secondary'),
+            // A NAD that states no role is Secondary; one of another CNI is in Other CNIs.
+            { kind: 'nad', namespace: 'team', name: 'l2-no-role', topology: 'Layer2', cniType: OVN },
+            { kind: 'nad', namespace: 'team', name: 'bridge', topology: 'bridge', cniType: 'bridge' },
+            { kind: 'nad', namespace: 'openshift-ovn-kubernetes', name: 'default', topology: 'Cluster default network', cniType: OVN, clusterDefault: true },
+        ];
+        const folderId = (value: string) => networkFolderId('type', value);
+        const grouped = (overrides: Partial<ExplorerTreeInput> = {}) => buildExplorerTree(input({
+            networks: typed,
+            groupBy: 'type',
+            openGroups: new Set([NETWORKS_GROUP_ID]),
+            ...overrides,
+        }));
+        const item = (tree: ExplorerTreeItem[], id: string) => flattenTree(tree).find((candidate) => candidate.id === id)!;
+        const folders = (tree: ExplorerTreeItem[]) => group(tree, NETWORKS_GROUP_ID).children!.filter((child) => child.kind === 'group');
+        const memberIds = (tree: ExplorerTreeItem[], value: string) => item(tree, folderId(value)).children!.map((child) => child.id);
+        const named = (name: string) => networkItemId(typed.find((network) => network.name === name)!);
+
+        it('puts the networks in Type folders with their counts, the cluster default network first and loose', () => {
+            const tree = grouped({ networks: typed.map((network) => ({ ...network, findings: undefined })) });
+            const children = group(tree, NETWORKS_GROUP_ID).children!;
+            expect(children.map((child) => [child.id, child.kind, child.label, child.count])).toEqual([
+                [named('default'), 'network', 'openshift-ovn-kubernetes/default', undefined],
+                [folderId('primary-layer2'), 'group', 'Primary · Layer2', 1],
+                [folderId('primary-layer3'), 'group', 'Primary · Layer3', 1],
+                [folderId('secondary-localnet'), 'group', 'Secondary · Localnet', 2],
+                [folderId('secondary-layer2'), 'group', 'Secondary · Layer2', 2],
+                [folderId('secondary-layer3'), 'group', 'Secondary · Layer3', 1],
+                [folderId('other-cni'), 'group', 'Other CNIs', 1],
+            ]);
+            expect(folderId('other-cni')).toBe('networks:folder:type:other-cni');
+            expect(item(tree, folderId('other-cni')).folder).toEqual({ dimension: 'type', value: 'other-cni' });
+            // The Networks group still counts networks, not folders.
+            expect(group(tree, NETWORKS_GROUP_ID).count).toBe(typed.length);
+            // Members keep the order handed over, their ids and their kind as detail.
+            expect(memberIds(tree, 'secondary-localnet')).toEqual([named('localnet-b'), named('localnet-a')]);
+            expect(memberIds(tree, 'secondary-layer2')).toEqual([named('l2-secondary'), named('l2-no-role')]);
+            expect(item(tree, named('l2-primary'))).toMatchObject({ label: 'team/l2-primary', detail: 'UDN' });
+        });
+
+        it('has every network in exactly one place, with unique ids', () => {
+            const tree = grouped({ openGroups: new Set([NETWORKS_GROUP_ID, ...folders(grouped()).map((folder) => folder.id)]) });
+            const ids = flattenTree(tree).map((candidate) => candidate.id);
+            expect(new Set(ids).size).toBe(ids.length);
+            expect(ids.filter((id) => id.startsWith('network:')).sort()).toEqual(typed.map(networkItemId).sort());
+        });
+
+        it('puts an OVN network whose topology cannot be read in a last folder of its own', () => {
+            const tree = grouped({ networks: [cudn('odd', 'Unknown'), cudn('l2', 'Layer2')] });
+            expect(folders(tree).map((folder) => folder.label)).toEqual(['Secondary · Layer2', 'Unknown topology']);
+        });
+
+        it('starts folders closed, carrying their members\' findings and search marks; an open one does not', () => {
+            const networks = typed.map((network) => (network.name === 'localnet-a' ? { ...network, matches: 2 } : network));
+            const closed = grouped({ networks });
+            expect(folders(closed).every((folder) => folder.expanded === false)).toBe(true);
+            expect(item(closed, folderId('secondary-layer3')).findings).toEqual(counts(1, 1));
+            expect(item(closed, folderId('secondary-localnet')).matches).toBe(2);
+            expect(item(closed, folderId('secondary-localnet')).findings).toBeUndefined();
+            // Networks is open, so the sums are on the folders, not on it.
+            expect(group(closed, NETWORKS_GROUP_ID).findings).toBeUndefined();
+            expect(group(closed, NETWORKS_GROUP_ID).matches).toBeUndefined();
+
+            const open = grouped({
+                networks,
+                openGroups: new Set([NETWORKS_GROUP_ID, folderId('secondary-layer3'), folderId('secondary-localnet')]),
+            });
+            expect(item(open, folderId('secondary-layer3')).expanded).toBe(true);
+            expect(item(open, folderId('secondary-layer3')).findings).toBeUndefined();
+            expect(item(open, folderId('secondary-localnet')).expanded).toBe(true);
+            expect(item(open, folderId('secondary-localnet')).matches).toBeUndefined();
+            expect(item(open, named('l3-secondary')).findings).toEqual(counts(1, 1));
+            expect(item(open, named('localnet-a')).matches).toBe(2);
+
+            // Closed itself, Networks carries every member's.
+            const shut = grouped({ networks, openGroups: new Set() });
+            expect(group(shut, NETWORKS_GROUP_ID)).toMatchObject({ expanded: false, findings: counts(1, 1), matches: 2 });
+        });
+
+        it('lists folders holding findings first, then in the dimension\'s order', () => {
+            const networks = typed.map((network) => (network.name === 'bridge' ? { ...network, findings: counts(0, 1) } : network));
+            expect(folders(grouped({ networks })).map((folder) => folder.label)).toEqual([
+                'Secondary · Layer3', 'Other CNIs',
+                'Primary · Layer2', 'Primary · Layer3', 'Secondary · Localnet', 'Secondary · Layer2',
+            ]);
+        });
+
+        it('leaves out a folder with nothing in it', () => {
+            const tree = grouped({ networks: typed.filter((network) => network.topology === 'Localnet') });
+            expect(group(tree, NETWORKS_GROUP_ID).children!.map((child) => child.id)).toEqual([folderId('secondary-localnet')]);
+        });
+
+        const many = (count: number): ExplorerTreeNetwork[] => [
+            ...Array.from({ length: count }, (_, index) => cudn(`l2-${index}`, 'Layer2', 'Secondary')),
+            ...Array.from({ length: 3 }, (_, index) => cudn(`l3-${index}`, 'Layer3', 'Secondary')),
+        ];
+
+        it('caps each folder on its own, with its own "Show N more", and always lists the selection', () => {
+            expect(NETWORK_FOLDER_LIMIT).toBe(25);
+            const networks = many(NETWORK_FOLDER_LIMIT + 5);
+            const layer2 = folderId('secondary-layer2');
+            const more = moreNetworksId(layer2);
+            const tree = grouped({ networks });
+            const shown = memberIds(tree, 'secondary-layer2');
+            expect(shown).toHaveLength(NETWORK_FOLDER_LIMIT + 1);
+            expect(item(tree, more)).toEqual({ id: more, kind: 'more', label: 'Show 5 more', hidden: 5, moreOf: layer2 });
+            expect(more).not.toBe(MORE_NETWORKS_ID);
+            // The folder's count is its members, not what the cap leaves.
+            expect(item(tree, layer2).count).toBe(NETWORK_FOLDER_LIMIT + 5);
+            expect(memberIds(tree, 'secondary-layer3')).toHaveLength(3);
+
+            const selectedId = networkItemId(networks[NETWORK_FOLDER_LIMIT + 3]);
+            const selected = grouped({ networks, selectedId, folderLimit: 4 });
+            expect(memberIds(selected, 'secondary-layer2').slice(4)).toEqual([selectedId, more]);
+            expect(item(selected, more).label).toBe(`Show ${NETWORK_FOLDER_LIMIT} more`);
+
+            // The user lifts one folder's cap, or every cap.
+            expect(memberIds(grouped({ networks, uncapped: new Set([layer2]) }), 'secondary-layer2')).toHaveLength(NETWORK_FOLDER_LIMIT + 5);
+            expect(memberIds(grouped({ networks, uncapped: new Set([folderId('secondary-layer3')]) }), 'secondary-layer2'))
+                .toHaveLength(NETWORK_FOLDER_LIMIT + 1);
+            expect(memberIds(grouped({ networks, showAllNetworks: true }), 'secondary-layer2')).toHaveLength(NETWORK_FOLDER_LIMIT + 5);
+            // The flat list's cap is not a folder's.
+            expect(memberIds(grouped({ networks, limit: 2, folderLimit: 40 }), 'secondary-layer2')).toHaveLength(NETWORK_FOLDER_LIMIT + 5);
+        });
+
+        it('opens the folder holding the selection, and Networks with it', () => {
+            const tree = grouped({ openGroups: new Set(), selectedId: named('l2-no-role') });
+            expect(group(tree, NETWORKS_GROUP_ID).expanded).toBe(true);
+            expect(folders(tree).filter((folder) => folder.expanded).map((folder) => folder.id)).toEqual([folderId('secondary-layer2')]);
+            // A loose selection opens Networks and no folder.
+            const loose = grouped({ openGroups: new Set(), selectedId: named('default') });
+            expect(group(loose, NETWORKS_GROUP_ID).expanded).toBe(true);
+            expect(folders(loose).some((folder) => folder.expanded)).toBe(false);
+        });
+
+        it('opens the folders and lifts the cap while a name filter is on, listing only folders with a match', () => {
+            const networks = many(NETWORK_FOLDER_LIMIT + 5);
+            const tree = grouped({ networks, filter: 'L2-', openGroups: new Set() });
+            expect(folders(tree).map((folder) => [folder.id, folder.expanded, folder.count, folder.children!.length])).toEqual([
+                [folderId('secondary-layer2'), true, NETWORK_FOLDER_LIMIT + 5, NETWORK_FOLDER_LIMIT + 5],
+            ]);
+            expect(group(tree, NETWORKS_GROUP_ID).count).toBe(NETWORK_FOLDER_LIMIT + 5);
+        });
+
+        it('opens the folders and lifts the cap with either switch on', () => {
+            const networks = many(NETWORK_FOLDER_LIMIT + 5).map((network, index) => ({
+                ...network,
+                ...(index % 2 === 0 ? { findings: counts(1, 0) } : { matches: 1 }),
+            }));
+            const half = Math.ceil((NETWORK_FOLDER_LIMIT + 5) / 2);
+            const withFindings = grouped({ networks, findingsOnly: true, openGroups: new Set() });
+            expect(folders(withFindings).every((folder) => folder.expanded)).toBe(true);
+            expect(memberIds(withFindings, 'secondary-layer2')).toHaveLength(half);
+            expect(item(withFindings, folderId('secondary-layer2')).count).toBe(half);
+            const withMatches = grouped({ networks, matchesOnly: true, openGroups: new Set() });
+            expect(folders(withMatches).every((folder) => folder.expanded)).toBe(true);
+            expect(memberIds(withMatches, 'secondary-layer2')).toHaveLength(NETWORK_FOLDER_LIMIT + 5 - half);
+            expect(flattenTree(withMatches).some((candidate) => candidate.kind === 'more')).toBe(false);
+        });
+
+        it('caps the loose networks as a folder, under the Networks group\'s own "Show N more"', () => {
+            const spy = jest.spyOn(NETWORK_DIMENSIONS.type, 'folderOf').mockReturnValue(undefined);
+            try {
+                const children = group(grouped({ folderLimit: 4 }), NETWORKS_GROUP_ID).children!;
+                expect(children.map((child) => child.id)).toEqual([...typed.slice(0, 4).map(networkItemId), MORE_NETWORKS_ID]);
+                expect(children[4]).toMatchObject({ hidden: typed.length - 4, moreOf: NETWORKS_GROUP_ID });
+                expect(group(grouped({ folderLimit: 4, uncapped: new Set([NETWORKS_GROUP_ID]) }), NETWORKS_GROUP_ID).children)
+                    .toHaveLength(typed.length);
+            } finally {
+                spy.mockRestore();
+            }
+        });
+
+        it('with groupBy none, is today\'s flat list whatever the networks say of their type', () => {
+            const flat = buildExplorerTree(input({ networks: typed, groupBy: 'none', limit: 4, selectedId: named('bridge') }));
+            const bare = typed.map(({ kind, name, namespace, findings }) => ({ kind, name, namespace, findings }) as ExplorerTreeNetwork);
+            // The default, and the same tree as networks that carry nothing to group by.
+            expect(flat).toEqual(buildExplorerTree(input({ networks: typed, limit: 4, selectedId: named('bridge') })));
+            expect(flat).toEqual(buildExplorerTree(input({ networks: bare, limit: 4, selectedId: named('bridge') })));
+            expect(childIds(flat, NETWORKS_GROUP_ID)).toEqual([...typed.slice(0, 4).map(networkItemId), named('bridge'), MORE_NETWORKS_ID]);
+            expect(flattenTree(flat).some((candidate) => candidate.folder)).toBe(false);
+            // Lifted by the old boolean or by the group's id.
+            expect(childIds(buildExplorerTree(input({ networks: typed, limit: 4, uncapped: new Set([NETWORKS_GROUP_ID]) })), NETWORKS_GROUP_ID))
+                .toEqual(typed.map(networkItemId));
         });
     });
 

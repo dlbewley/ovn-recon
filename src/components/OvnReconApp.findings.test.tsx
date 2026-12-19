@@ -12,7 +12,7 @@ import type { PhysicalRule } from '../insights/types';
 import { FindingsEvaluatorContext, HIDE_INFO_STORAGE_KEY } from '../insights/ui/useFindings';
 import { BASE_PATH, clusterFindingsPath, nodeFindingsPath, nodePhysicalPath, overviewPath } from '../routes';
 import { ClusterUserDefinedNetwork, NetworkAttachmentDefinition, NodeNetworkState } from '../types';
-import { NETWORKS_GROUP_ID, networkItemId, nodeItemId, NODES_GROUP_ID } from './explorerTreeModel';
+import { networkFolderId, NETWORKS_GROUP_ID, networkItemId, nodeItemId, NODES_GROUP_ID } from './explorerTreeModel';
 import OvnReconApp from './OvnReconApp';
 
 /**
@@ -92,6 +92,8 @@ const testInfoRule: PhysicalRule = {
 };
 
 const LOCALNET_UNMAPPED = ['vlan-333', 'vlan-333-again', 'vlan-999'].map((name) => networkItemId({ kind: 'cudn', name }));
+/** The Type folder they are in (ovn-recon-4uo.1). */
+const LOCALNET_FOLDER = networkFolderId('type', 'secondary-localnet');
 
 describe('OvnReconApp findings (ovn-recon-gbr.7)', () => {
     let container: HTMLDivElement;
@@ -188,9 +190,15 @@ describe('OvnReconApp findings (ovn-recon-gbr.7)', () => {
             // The node table's Findings column says the same.
             expect(byTestId('overview-findings-worker-2')?.querySelector('a')?.getAttribute('aria-label')).toBe('1 warning on worker-2');
 
-            // Opened, the group hands its badge to the networks themselves.
+            // Opened, the group hands its badge to the closed folder that holds them, listed first.
             await click(byTestId(`explorer-tree-${NETWORKS_GROUP_ID}`));
             expect(badge(NETWORKS_GROUP_ID)).toBeNull();
+            expect(groupMembers(NETWORKS_GROUP_ID)[0]).toBe(LOCALNET_FOLDER);
+            expect(badge(LOCALNET_FOLDER)?.getAttribute('title')).toBe('3 warnings');
+            expect(badged()).toEqual([nodeItemId('worker-2'), LOCALNET_FOLDER]);
+            // And the folder, opened, to the networks themselves.
+            await click(byTestId(`explorer-tree-${LOCALNET_FOLDER}`));
+            expect(badge(LOCALNET_FOLDER)).toBeNull();
             LOCALNET_UNMAPPED.forEach((id) => expect(badge(id)?.getAttribute('title')).toBe('1 warning'));
             // Closing Nodes moves worker-2's badge onto the group.
             await click(byTestId(`explorer-tree-${NODES_GROUP_ID}`));
@@ -204,7 +212,8 @@ describe('OvnReconApp findings (ovn-recon-gbr.7)', () => {
             await click(switchInput());
             expect(switchInput()?.checked).toBe(true);
             expect(groupMembers(NODES_GROUP_ID)).toEqual([nodeItemId('worker-2')]);
-            expect(groupMembers(NETWORKS_GROUP_ID)).toEqual(LOCALNET_UNMAPPED);
+            // Their folder opens, and is the only one left.
+            expect(groupMembers(NETWORKS_GROUP_ID)).toEqual([LOCALNET_FOLDER, ...LOCALNET_UNMAPPED]);
             // The group badges count what is listed, read out as "1 shown".
             expect(byTestId(`explorer-tree-${NODES_GROUP_ID}`)?.closest('[role="treeitem"]')?.querySelector('.pf-v6-c-tree-view__node-count')?.textContent)
                 .toBe('1shown');

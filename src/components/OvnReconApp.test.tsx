@@ -24,7 +24,15 @@ import {
     viewForLocation,
 } from '../routes';
 import { ClusterUserDefinedNetwork, NetworkAttachmentDefinition, NodeNetworkState } from '../types';
-import { CLUSTER_ITEM_ID, MORE_NETWORKS_ID, networkItemId, nodeItemId } from './explorerTreeModel';
+import { OPEN_GROUPS_STORAGE_KEY } from './treePreferencesModel';
+import {
+    CLUSTER_ITEM_ID,
+    moreNetworksId,
+    NETWORK_FOLDER_LIMIT,
+    networkFolderId,
+    networkItemId,
+    nodeItemId,
+} from './explorerTreeModel';
 import OvnReconApp, { TREE_DEFAULT_SIZE } from './OvnReconApp';
 
 /**
@@ -84,13 +92,16 @@ const coverage = {
     nads: items<NetworkAttachmentDefinition>('nad', 'cluster-localnet-coverage.json'),
 };
 
-/** Enough extra CUDNs that the tree caps the list. */
-const extraCudns = Array.from({ length: 8 }, (_, index): ClusterUserDefinedNetwork => ({
+/** Secondary Layer2 CUDNs beside the fixture's Localnet ones: a second Type folder in the tree. */
+const layer2Cudns = (count: number) => Array.from({ length: count }, (_, index): ClusterUserDefinedNetwork => ({
     apiVersion: 'k8s.ovn.org/v1',
     kind: 'ClusterUserDefinedNetwork',
     metadata: { name: `extra-${index}` },
     spec: { network: { topology: 'Layer2', layer2: { role: 'Secondary', subnets: [`10.${index}.0.0/24`] } } },
 } as unknown as ClusterUserDefinedNetwork));
+const extraCudns = layer2Cudns(8);
+const LOCALNET_FOLDER = networkFolderId('type', 'secondary-localnet');
+const LAYER2_FOLDER = networkFolderId('type', 'secondary-layer2');
 
 describe('OvnReconApp, the explorer shell', () => {
     let container: HTMLDivElement;
@@ -396,26 +407,45 @@ describe('OvnReconApp, the explorer shell', () => {
             expect(current.pathname).toBe(networksPath());
         });
 
-        it('lists networks findings first, capped, and shows the rest on request', async () => {
+        it('lists networks in closed Type folders, each capped, and shows the rest on request (ovn-recon-4uo.1)', async () => {
+            mockWatches.ClusterUserDefinedNetwork = [...coverage.cudns, ...layer2Cudns(NETWORK_FOLDER_LIMIT + 5)];
             await render(overviewPath());
             await click(treeItem('networks')?.closest('button') ?? treeItem('networks'));
-            const networkIds = () => Array.from(
-                treeItem('networks')!.closest('[role="treeitem"]')!.querySelectorAll('[role="group"] [role="treeitem"]'),
+            const members = (id: string) => Array.from(
+                treeItem(id)!.closest('[role="treeitem"]')!.querySelectorAll('[role="group"] [role="treeitem"]'),
             ).map((item) => item.id);
-            const shown = networkIds();
-            expect(shown).toHaveLength(11);
-            expect(shown[10]).toBe(MORE_NETWORKS_ID);
-            expect(treeItem(MORE_NETWORKS_ID)?.textContent).toMatch(/^Show \d+ more$/);
+            const expanded = (id: string) => treeItem(id)!.closest('[role="treeitem"]')!.getAttribute('aria-expanded');
+            const count = (id: string) => treeItem(id)!.closest('[role="treeitem"]')!
+                .querySelector('.pf-v6-c-tree-view__node-count')?.textContent;
+            // The folder holding findings first; both closed, with their counts.
+            expect(members('networks')).toEqual([LOCALNET_FOLDER, LAYER2_FOLDER]);
+            expect([treeItem(LOCALNET_FOLDER)?.textContent, treeItem(LAYER2_FOLDER)?.textContent])
+                .toEqual([expect.stringMatching(/^Secondary · Localnet/), 'Secondary · Layer2']);
+            expect([expanded(LOCALNET_FOLDER), expanded(LAYER2_FOLDER)]).toEqual(['false', 'false']);
+            expect([count(LOCALNET_FOLDER), count(LAYER2_FOLDER)]).toEqual(['6shown', `${NETWORK_FOLDER_LIMIT + 5}shown`]);
 
-            await click(treeItem(MORE_NETWORKS_ID));
-            expect(networkIds()).not.toContain(MORE_NETWORKS_ID);
-            expect(networkIds().length).toBeGreaterThan(10);
+            // A folder opens as a group does, and is not a place to go.
+            await click(treeItem(LAYER2_FOLDER));
+            expect(expanded(LAYER2_FOLDER)).toBe('true');
+            expect(current.pathname).toBe(overviewPath());
+            // Kept with the open groups, for the browser tab.
+            expect(JSON.parse(window.sessionStorage.getItem(OPEN_GROUPS_STORAGE_KEY)!)).toContain(LAYER2_FOLDER);
+            const more = moreNetworksId(LAYER2_FOLDER);
+            const shown = members(LAYER2_FOLDER);
+            expect(shown).toHaveLength(NETWORK_FOLDER_LIMIT + 1);
+            expect(shown[NETWORK_FOLDER_LIMIT]).toBe(more);
+            expect(treeItem(more)?.textContent).toBe('Show 5 more');
+
+            await click(treeItem(more));
+            expect(members(LAYER2_FOLDER)).toHaveLength(NETWORK_FOLDER_LIMIT + 5);
+            expect(members(LAYER2_FOLDER)).not.toContain(more);
             expect(current.pathname).toBe(overviewPath());
 
             const cudn = treeItem(networkItemId({ kind: 'cudn', name: 'extra-0' }))!;
             expect(cudn.textContent).toBe('extra-0CUDN');
             await click(cudn);
             expect(current.pathname).toBe(networkPath({ kind: 'cudn', name: 'extra-0' }));
+            expect(selectedTreeIds()).toEqual([networkItemId({ kind: 'cudn', name: 'extra-0' })]);
         });
     });
 
@@ -495,8 +525,10 @@ describe('OvnReconApp, the explorer shell', () => {
             // One heading per level: the page's h1 is the title row's.
             expect(container.querySelectorAll('h1')).toHaveLength(1);
             expect(container.querySelector('[role="tablist"]')).toBeNull();
-            // The tree opens Networks to show the selection.
+            // The tree opens Networks, and the network's folder, to show the selection.
             expect(treeItem('networks')?.closest('[role="treeitem"]')?.getAttribute('aria-expanded')).toBe('true');
+            expect(treeItem(LOCALNET_FOLDER)?.closest('[role="treeitem"]')?.getAttribute('aria-expanded')).toBe('true');
+            expect(treeItem(LAYER2_FOLDER)?.closest('[role="treeitem"]')?.getAttribute('aria-expanded')).toBe('false');
             expect(selectedTreeIds()).toEqual([networkItemId({ kind: 'cudn', name: 'vlan-1924' })]);
         });
 
@@ -516,9 +548,14 @@ describe('OvnReconApp, the explorer shell', () => {
             expect(byTestId('network-console-link')).toBeNull();
         });
 
-        it('lists the network in the tree even past the cap, and selecting another opens it', async () => {
-            await render(networkPath({ kind: 'cudn', name: 'extra-7' }));
-            expect(selectedTreeIds()).toEqual([networkItemId({ kind: 'cudn', name: 'extra-7' })]);
+        it('lists the network in its folder even past the cap, and selecting another opens it', async () => {
+            mockWatches.ClusterUserDefinedNetwork = [...coverage.cudns, ...layer2Cudns(NETWORK_FOLDER_LIMIT + 5)];
+            // extra-9 sorts after extra-29: the last of the folder, past its cap.
+            await render(networkPath({ kind: 'cudn', name: 'extra-9' }));
+            expect(selectedTreeIds()).toEqual([networkItemId({ kind: 'cudn', name: 'extra-9' })]);
+            expect(treeItem(moreNetworksId(LAYER2_FOLDER))?.textContent).toBe('Show 4 more');
+            // Another folder is opened by the user, as any group is.
+            await click(treeItem(LOCALNET_FOLDER));
             await click(treeItem(networkItemId({ kind: 'cudn', name: 'vlan-333' })));
             expect(current.pathname).toBe(networkPath({ kind: 'cudn', name: 'vlan-333' }));
             expect(byTestId('network-scope-name')?.textContent).toBe('vlan-333');

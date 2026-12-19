@@ -10,6 +10,7 @@ import {
     ExplorerTreeNetwork,
     ExplorerTreeNode,
     flattenTree,
+    NetworkGroupBy,
     treeHasFindings,
     treeHasMatches,
 } from './explorerTreeModel';
@@ -24,6 +25,8 @@ import {
  * and how many it has; "With findings only" is offered while anything has findings.
  * Search (ovn-recon-gbr.8): an item holding results of the open search ends in a
  * search icon and how many; "Search matches only" is offered while any does.
+ * Folders (ovn-recon-4uo.1): a network folder is a group inside Networks, drawn and
+ * toggled as Nodes and Networks are (`onGroupToggle` with the folder's id).
  */
 
 /** Shrinks to an ellipsis rather than pushing the badge out of the row. */
@@ -109,7 +112,10 @@ export interface ExplorerTreeProps {
     onFilterChange: (filter: string) => void;
     openGroups: ReadonlySet<string>;
     onGroupToggle: (groupId: string, open: boolean) => void;
-    showAllNetworks: boolean;
+    /** Groups whose "Show N more" was chosen: the Networks group, or a folder (its id). */
+    uncapped: ReadonlySet<string>;
+    /** What the networks are grouped by: folders, or 'none' for the flat list. */
+    groupBy: NetworkGroupBy;
     /** "With findings only" is on. */
     findingsOnly: boolean;
     onFindingsOnlyChange: (on: boolean) => void;
@@ -159,7 +165,8 @@ const ExplorerTree: React.FC<ExplorerTreeProps> = ({
     onFilterChange,
     openGroups,
     onGroupToggle,
-    showAllNetworks,
+    uncapped,
+    groupBy,
     findingsOnly,
     onFindingsOnlyChange,
     matchesOnly,
@@ -167,8 +174,8 @@ const ExplorerTree: React.FC<ExplorerTreeProps> = ({
     onSelectItem,
 }) => {
     const items = React.useMemo(
-        () => buildExplorerTree({ nodes, networks, filter, openGroups, showAllNetworks, selectedId, findingsOnly, matchesOnly }),
-        [nodes, networks, filter, openGroups, showAllNetworks, selectedId, findingsOnly, matchesOnly],
+        () => buildExplorerTree({ nodes, networks, filter, openGroups, uncapped, groupBy, selectedId, findingsOnly, matchesOnly }),
+        [nodes, networks, filter, openGroups, uncapped, groupBy, selectedId, findingsOnly, matchesOnly],
     );
     const offerFindingsOnly = React.useMemo(() => treeHasFindings(nodes, networks), [nodes, networks]);
     const offerMatchesOnly = React.useMemo(() => treeHasMatches(nodes, networks), [nodes, networks]);
@@ -217,7 +224,7 @@ const ExplorerTree: React.FC<ExplorerTreeProps> = ({
                 variant="default"
                 onSelect={(_event, treeItem) => {
                     const item = byId.get(String(treeItem.id));
-                    // A group opens and closes; it is not a place to go.
+                    // A group, a network folder included, opens and closes; it is not a place to go.
                     if (item && item.kind !== 'group') onSelectItem(item);
                 }}
                 onExpand={(_event, treeItem) => onGroupToggle(String(treeItem.id), true)}

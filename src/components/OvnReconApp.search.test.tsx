@@ -7,7 +7,7 @@ import { MemoryRouter, NavigateFunction, Route, Routes, useLocation, useNavigate
 
 import { BASE_PATH, networksPath, nodePhysicalPath, overviewPath, searchPath } from '../routes';
 import { ClusterUserDefinedNetwork, LookupHit, LookupResponse, NetworkAttachmentDefinition, NodeNetworkState } from '../types';
-import { NETWORKS_GROUP_ID, networkItemId, nodeItemId, NODES_GROUP_ID } from './explorerTreeModel';
+import { networkFolderId, NETWORKS_GROUP_ID, networkItemId, nodeItemId, NODES_GROUP_ID } from './explorerTreeModel';
 import OvnReconApp from './OvnReconApp';
 
 /**
@@ -259,7 +259,12 @@ describe('OvnReconApp search (ovn-recon-gbr.8)', () => {
             expect(mark(nodeItemId('worker-3'))).toBe('1 search match');
             // Networks is closed: the group carries the mark.
             expect(mark(NETWORKS_GROUP_ID)).toBe('1 search match');
+            // Opened, its closed folder carries it; and that opened, the CUDN.
+            const folder = networkFolderId('type', 'secondary-localnet');
             await click(byTestId(`explorer-tree-${NETWORKS_GROUP_ID}`));
+            expect(mark(folder)).toBe('1 search match');
+            expect(marked()).toEqual([nodeItemId('worker-3'), folder]);
+            await click(byTestId(`explorer-tree-${folder}`));
             expect(mark(cudn)).toBe('1 search match');
             expect(marked()).toEqual([nodeItemId('worker-3'), cudn]);
         });
