@@ -89,7 +89,7 @@ The plugin registers one page, the explorer shell `OvnReconApp` (`ovn-recon-gbr.
 | Route | Rendered | Purpose |
 |---|---|---|
 | `/ovn-recon` (also `/ovn-recon/node-network-state`) | Cluster scope, Nodes tab | The landing view: node table. An old `/ovn-recon?q=` link redirects to the search tab |
-| `/ovn-recon/networks` | Cluster scope, Networks tab | Every CUDN, UDN and NAD-only network, findings first, with nodes wired |
+| `/ovn-recon/networks` | Cluster scope, Networks tab | Every CUDN, UDN and NAD-only network, findings first, with nodes wired; filters for kind, role and topology, and `?folder=<dimension>:<value>` narrows it to a tree folder (`ovn-recon-4uo.6`) |
 | `/ovn-recon/findings` | Cluster scope, Findings tab | `FindingsPanel`: every finding grouped by rule, open, linked to its subject, with the hide-info switch |
 | `/ovn-recon/network-config` | Cluster scope, Network config tab | `NetworkConfigPanel`: the Cluster Network Operator's settings, set or left to the platform default, and the operator's conditions; read-only (`ovn-recon-n7r.1`) |
 | `/ovn-recon/ovn` | Cluster scope, Logical topology tab | `ClusterLogicalTopologyBody`: logical OVN topology merged across node zones (collector-gated; the tab shows only with the collector on) |

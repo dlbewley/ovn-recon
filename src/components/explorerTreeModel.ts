@@ -1,5 +1,5 @@
 import type { SeverityCounts } from '../insights/selectors';
-import type { ExplorerView } from '../routes';
+import type { ExplorerView, NetworkFolderRef } from '../routes';
 import { isOvnNetwork } from './networkPageModel';
 import type { NetworkAddress } from './networkPageModel';
 import { NETWORK_KIND_LABEL } from './overviewModel';
@@ -32,6 +32,10 @@ import { NETWORK_KIND_LABEL } from './overviewModel';
  * come first, then in the dimension's own order; the cap is per folder. A network the
  * dimension gives no folder is listed loose, ahead of the folders. To add a dimension,
  * see `NETWORK_DIMENSIONS`.
+ *
+ * A folder is also a place to go (ovn-recon-4uo.6): the Networks tab narrowed to it,
+ * `?folder=<dimension>:<value>`. While that URL is open the folder is the selection
+ * (`selectedItemId` with the tree's networks), and so it and Networks are open.
  */
 
 /** How many networks the tree lists before "Show N more", ungrouped (`groupBy: 'none'`). */
@@ -141,6 +145,8 @@ export interface NetworkFolder {
 }
 
 export interface NetworkDimension {
+    /** What the dimension is called, as the Networks tab's folder filter names it ("Type: ..."). */
+    label: string;
     /**
      * The one folder a network belongs in, or undefined to list it loose, ahead of the
      * folders. Two networks are in the same folder when the values are equal; the label
@@ -151,9 +157,43 @@ export interface NetworkDimension {
     compare: (a: NetworkFolder, b: NetworkFolder) => number;
 }
 
+/**
+ * What the tree really groups by: a cluster with no more networks than the flat cap is
+ * listed flat whatever was chosen, since folders of one or two networks are noise
+ * (ovn-recon-4uo.2). The tree and the shell's selection both ask here, so a folder URL
+ * on such a cluster selects Cluster rather than a folder that is not drawn.
+ */
+export const effectiveNetworkGroupBy = (groupBy: NetworkGroupBy, networkCount: number): NetworkGroupBy =>
+    (networkCount <= TREE_NETWORK_LIMIT ? 'none' : groupBy);
+
 /** A folder's id: stable, so it can be kept in `openGroups` and `uncapped`. */
 export const networkFolderId = (dimension: NetworkDimensionId, value: string): string =>
     `${NETWORKS_GROUP_ID}:folder:${dimension}:${value}`;
+
+/** `dimension` is one of `NETWORK_DIMENSIONS` (a URL may name any). */
+export const isNetworkDimension = (dimension: string): dimension is NetworkDimensionId =>
+    Object.prototype.hasOwnProperty.call(NETWORK_DIMENSIONS, dimension);
+
+/** The network is in the folder: the dimension puts it there, exactly as the tree does. */
+export const inNetworkFolder = (ref: NetworkFolderRef, network: ExplorerTreeNetwork): boolean =>
+    isNetworkDimension(ref.dimension) && NETWORK_DIMENSIONS[ref.dimension].folderOf(network)?.value === ref.value;
+
+/**
+ * The folder a URL names, as these networks make it (ovn-recon-4uo.6): undefined for a
+ * dimension the tree does not have or a value no network is in.
+ */
+export const findNetworkFolder = (
+    ref: NetworkFolderRef,
+    networks: ExplorerTreeNetwork[],
+): { dimension: NetworkDimensionId; folder: NetworkFolder } | undefined => {
+    if (!isNetworkDimension(ref.dimension)) return undefined;
+    const dimension = NETWORK_DIMENSIONS[ref.dimension];
+    for (const network of networks) {
+        const folder = dimension.folderOf(network);
+        if (folder?.value === ref.value) return { dimension: ref.dimension, folder };
+    }
+    return undefined;
+};
 
 /** The Type folders, in the order they are listed. `unknown` is an OVN network whose topology cannot be read. */
 export const NETWORK_TYPE_FOLDERS: readonly NetworkFolder[] = [
@@ -198,6 +238,7 @@ const typeFolderOf = (network: ExplorerTreeNetwork): NetworkFolder | undefined =
  */
 export const NETWORK_DIMENSIONS: Record<NetworkDimensionId, NetworkDimension> = {
     type: {
+        label: 'Type',
         folderOf: typeFolderOf,
         compare: (a, b) => typeFolderRank(a) - typeFolderRank(b),
     },
@@ -243,10 +284,22 @@ export const nodeItemId = (node: string): string => `node:${node}`;
 export const networkItemId = (network: Pick<ExplorerTreeNetwork, 'kind' | 'name' | 'namespace'>): string =>
     `network:${network.kind}/${network.namespace ?? ''}/${network.name}`;
 
-/** What a location selects in the tree: Cluster for every cluster tab, else the node or network. */
-export const selectedItemId = (view: ExplorerView | null): string | null => {
+/**
+ * What a location selects in the tree: Cluster for every cluster tab, else the node or
+ * network. The Networks tab narrowed to a folder selects that folder, given the tree's
+ * networks and grouping, when the tree draws it (grouped by its dimension, and some
+ * network in it); otherwise Cluster.
+ */
+export const selectedItemId = (
+    view: ExplorerView | null,
+    folders?: { groupBy: NetworkGroupBy; networks: ExplorerTreeNetwork[] },
+): string | null => {
     if (!view) return null;
-    if (view.scope === 'cluster') return CLUSTER_ITEM_ID;
+    if (view.scope === 'cluster') {
+        const ref = view.tab === 'networks' ? view.params.folder : undefined;
+        const found = ref && folders && folders.groupBy === ref.dimension ? findNetworkFolder(ref, folders.networks) : undefined;
+        return found ? networkFolderId(found.dimension, found.folder.value) : CLUSTER_ITEM_ID;
+    }
     if (view.scope === 'node') return nodeItemId(view.params.node);
     return networkItemId(view.params.network);
 };
@@ -409,7 +462,7 @@ export const buildExplorerTree = ({
                 const id = networkFolderId(groupBy, folder.value);
                 return {
                     ...group(id, folder.label, members, capped(id, members, folderLimit),
-                        filtering || openGroups.has(id) || holds(members)),
+                        filtering || openGroups.has(id) || id === selectedId || holds(members)),
                     folder: { dimension: groupBy, value: folder.value },
                 };
             });
@@ -421,7 +474,7 @@ export const buildExplorerTree = ({
         group(NODES_GROUP_ID, 'Nodes', nodeItems, nodeItems,
             filtering || openGroups.has(NODES_GROUP_ID) || holds(nodeItems)),
         group(NETWORKS_GROUP_ID, 'Networks', networkItems, networkChildren,
-            filtering || openGroups.has(NETWORKS_GROUP_ID) || holds(networkItems)),
+            filtering || openGroups.has(NETWORKS_GROUP_ID) || holds(networkItems) || holds(networkChildren)),
     ];
 };
 

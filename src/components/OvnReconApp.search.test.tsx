@@ -190,6 +190,9 @@ describe('OvnReconApp search (ovn-recon-gbr.8)', () => {
         });
         await settle();
     };
+    /** A group's caret: it opens and closes the group, where a folder's label goes to it (ovn-recon-4uo.6). */
+    const caret = (id: string): HTMLElement | null => byTestId(`explorer-tree-${id}`)
+        ?.closest('[role="treeitem"]')?.querySelector<HTMLElement>('.pf-v6-c-tree-view__node-toggle') ?? null;
     const clearBox = async () => {
         await click(byTestId('explorer-search')!.querySelector('button[aria-label="Reset"]'));
     };
@@ -275,7 +278,7 @@ describe('OvnReconApp search (ovn-recon-gbr.8)', () => {
             await click(byTestId(`explorer-tree-${NETWORKS_GROUP_ID}`));
             expect(mark(folder)).toBe('1 search match');
             expect(marked()).toEqual([nodeItemId('worker-3'), folder]);
-            await click(byTestId(`explorer-tree-${folder}`));
+            await click(caret(folder));
             expect(mark(cudn)).toBe('1 search match');
             expect(marked()).toEqual([nodeItemId('worker-3'), cudn]);
         });

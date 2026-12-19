@@ -22,6 +22,7 @@ import {
     ExplorerView,
     NETWORKS_PATH,
     networkPath,
+    networksFolderPath,
     networksPath,
     nodeFindingsPath,
     nodeLogicalPath,
@@ -29,6 +30,7 @@ import {
     nodeRoutesPath,
     overviewPath,
     overviewSearchPath,
+    parseFolderParam,
     searchPath,
     viewForLocation,
 } from './routes';
@@ -236,5 +238,31 @@ describe('routes (ovn-recon-gbr.2)', () => {
         '/ovn-recon/networks/pod/a/b',
     ])('serves nothing at %s', (pathname) => {
         expect(viewForLocation({ pathname })).toBeNull();
+    });
+
+    describe('the Networks tab narrowed to a tree folder (ovn-recon-4uo.6)', () => {
+        it('builds ?folder=<dimension>:<value> and resolves it to the Networks tab', () => {
+            const url = networksFolderPath({ dimension: 'type', value: 'secondary-localnet' });
+            expect(url).toBe('/ovn-recon/networks?folder=type:secondary-localnet');
+            expect(viewForLocation(locationOf(url))).toEqual({
+                scope: 'cluster',
+                tab: 'networks',
+                params: { folder: { dimension: 'type', value: 'secondary-localnet' } },
+            });
+        });
+
+        it('round-trips a value that holds a colon, a slash, spaces or an ampersand', () => {
+            for (const value of ['a:b', 'example.com/team=blue', 'a b', 'x&y=z', 'é']) {
+                const url = networksFolderPath({ dimension: 'label', value });
+                expect(viewForLocation(locationOf(url))?.params.folder).toEqual({ dimension: 'label', value });
+            }
+        });
+
+        it('keeps an unknown dimension for the tab to say so, and drops a malformed one', () => {
+            expect(parseFolderParam('nope:x')).toEqual({ dimension: 'nope', value: 'x' });
+            for (const raw of [null, '', 'type', ':x', 'type:']) expect(parseFolderParam(raw)).toBeNull();
+            expect(viewForLocation({ pathname: '/ovn-recon/networks', search: '?folder=type' }))
+                .toEqual({ scope: 'cluster', tab: 'networks', params: {} });
+        });
     });
 });
