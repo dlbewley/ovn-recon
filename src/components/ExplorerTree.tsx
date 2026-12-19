@@ -82,7 +82,23 @@ const subtle: React.CSSProperties = {
  * findings badge stays in view. At the default 240 px "ctrl-1 control plane" alone
  * fills the row.
  */
-const TREE_ROW_STYLE = '[data-testid="explorer-tree"] .pf-v6-c-tree-view__node-text { min-width: 0; overflow: hidden; }';
+const TREE_ROW_STYLE = '[data-testid="explorer-tree"] .pf-v6-c-tree-view__node-text { min-width: 0; overflow: hidden; }'
+    // Tighter than PatternFly's own: half the padding either side of a caret (which is
+    // also what each level indents by) and at the end of a row. A network folder sits
+    // two levels in and ends in a findings mark and a count, which at 240 px left
+    // "Secondary · Localnet" 60 px of the 130 it needs; this gives a folder 48 px back
+    // and a network inside it 64 (ovn-recon-4uo).
+    + ' [data-testid="explorer-tree"] .pf-v6-c-tree-view {'
+    + ' --pf-v6-c-tree-view__node-toggle--PaddingInlineStart: var(--pf-t--global--spacer--sm);'
+    + ' --pf-v6-c-tree-view__node-toggle--PaddingInlineEnd: var(--pf-t--global--spacer--sm);'
+    + ' --pf-v6-c-tree-view__node--PaddingInlineEnd: var(--pf-t--global--spacer--sm); }';
+
+/**
+ * A folder's name is never cut: where it still does not fit (a long namespace, a
+ * narrow tree) it wraps onto a second line. There are few folders, and two cut to
+ * "Second…" cannot be told apart; a network's row stays one line.
+ */
+const wrapping: React.CSSProperties = { minWidth: 0, whiteSpace: 'normal', overflowWrap: 'anywhere' };
 
 /**
  * The selected folder's row drawn as a selected leaf's is (PatternFly's pf-m-current),
@@ -246,7 +262,7 @@ const toTreeData = (item: ExplorerTreeItem, selectedId: string | null): TreeView
             title={item.detail ? `${item.label} (${item.detail})` : item.label}
             style={{ display: 'flex', alignItems: 'baseline', minWidth: 0, whiteSpace: 'nowrap' }}
         >
-            <span style={{ ...shrinkable, flex: '0 1 auto' }}>
+            <span style={{ ...(item.folder ? wrapping : shrinkable), flex: '0 1 auto' }}>
                 {item.kind === 'more' ? <em>{item.label}</em> : item.label}
             </span>
             {item.detail && <span style={subtle}>{item.detail}</span>}

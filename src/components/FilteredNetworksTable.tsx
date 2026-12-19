@@ -100,7 +100,12 @@ const FilteredNetworksTable: React.FC<FilteredNetworksTableProps> = ({
 
     return (
         <>
-            <Toolbar inset={{ default: 'insetNone' }} data-testid="networks-toolbar">
+            {/* Room between the tab's description and the filters, which otherwise touch. */}
+            <Toolbar
+                inset={{ default: 'insetNone' }}
+                data-testid="networks-toolbar"
+                style={{ marginBlockStart: 'var(--pf-t--global--spacer--md)' }}
+            >
                 <ToolbarContent>
                     <ToolbarGroup variant="filter-group">
                         <FilterSelect
