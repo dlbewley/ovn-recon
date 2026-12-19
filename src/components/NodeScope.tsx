@@ -17,10 +17,11 @@ import { findingsForNode } from '../insights/selectors';
 import FindingsPanel from '../insights/ui/FindingsPanel';
 import { ConsoleLink, LinkOutProvider, SecondaryLinks } from '../linkOut/LinkOut';
 import { resourceTarget } from '../linkOut/registry';
+import { unreadNodeStatesText } from './listReads';
 import { nnsTarget } from './NodesTable';
 import { activeNodeTab, NodeView, nodeSwitchPath, nodeTabs } from './nodeScopeModel';
 import ScopeTabs from './ScopeTabs';
-import type { ExplorerData } from './useExplorerData';
+import { ExplorerData, statedFindingCount } from './useExplorerData';
 
 /**
  * The node scope of the explorer (ovn-recon-gbr.5): a header whose node name is a
@@ -141,7 +142,7 @@ export const NodeScopeHeader: React.FC<{ view: NodeView; data: ExplorerData }> =
                     node,
                     data.showLogical,
                     active,
-                    nodeFindingsKnown(data) ? data.findingCounts.get(node)?.total ?? 0 : undefined,
+                    nodeFindingsKnown(data) ? statedFindingCount(data, data.findingCounts.get(node)?.total ?? 0) : undefined,
                 )}
                 active={active}
                 aria-label={`Views of node ${node}`}
@@ -174,8 +175,8 @@ const NodeFindingsTab: React.FC<{ node: string; data: ExplorerData }> = ({ node,
                     loaded={data.nodeNetworkStatesSettled}
                     emptyText={`No findings on ${node}.`}
                     unavailable={data.nodeNetworkStatesError
-                        ? 'NodeNetworkStates could not be read, so this node\'s findings are unknown.'
-                        : undefined}
+                        ? `${unreadNodeStatesText(data.reads)}, so this node's findings are unknown.`
+                        : data.unreadFindingInputs}
                 />
             </PageSection>
         </>

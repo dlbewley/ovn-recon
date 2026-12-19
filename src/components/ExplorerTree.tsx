@@ -13,6 +13,7 @@ import {
     treeHasFindings,
     treeHasMatches,
 } from './explorerTreeModel';
+import type { CountRead } from './listReads';
 
 /**
  * The explorer's tree (ovn-recon-gbr.4): a name filter over a PatternFly TreeView of
@@ -103,6 +104,9 @@ const MatchesMark: React.FC<{ id: string; count: number }> = ({ id, count }) => 
 export interface ExplorerTreeProps {
     nodes: ExplorerTreeNode[];
     networks: ExplorerTreeNetwork[];
+    /** Whether each group can be counted, and what to say if not. */
+    nodesRead?: CountRead;
+    networksRead?: CountRead;
     /** The selected item's id, from the URL. */
     selectedId: string | null;
     filter: string;
@@ -144,7 +148,8 @@ const toTreeData = (item: ExplorerTreeItem): TreeViewDataItem => ({
     ...(item.children ? {
         children: item.children.map(toTreeData),
         defaultExpanded: item.expanded,
-        hasBadge: true,
+        // No badge at all for an unknown count: PatternFly would count the children itself.
+        hasBadge: item.count !== undefined,
         customBadgeContent: item.count,
         // Read as "Nodes, 10 shown": the count is what the filter and switches leave.
         badgeProps: GROUP_BADGE_PROPS,
@@ -154,6 +159,8 @@ const toTreeData = (item: ExplorerTreeItem): TreeViewDataItem => ({
 const ExplorerTree: React.FC<ExplorerTreeProps> = ({
     nodes,
     networks,
+    nodesRead,
+    networksRead,
     selectedId,
     filter,
     onFilterChange,
@@ -167,8 +174,8 @@ const ExplorerTree: React.FC<ExplorerTreeProps> = ({
     onSelectItem,
 }) => {
     const items = React.useMemo(
-        () => buildExplorerTree({ nodes, networks, filter, openGroups, showAllNetworks, selectedId, findingsOnly, matchesOnly }),
-        [nodes, networks, filter, openGroups, showAllNetworks, selectedId, findingsOnly, matchesOnly],
+        () => buildExplorerTree({ nodes, networks, nodesRead, networksRead, filter, openGroups, showAllNetworks, selectedId, findingsOnly, matchesOnly }),
+        [nodes, networks, nodesRead, networksRead, filter, openGroups, showAllNetworks, selectedId, findingsOnly, matchesOnly],
     );
     const offerFindingsOnly = React.useMemo(() => treeHasFindings(nodes, networks), [nodes, networks]);
     const offerMatchesOnly = React.useMemo(() => treeHasMatches(nodes, networks), [nodes, networks]);

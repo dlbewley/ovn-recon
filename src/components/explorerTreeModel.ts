@@ -1,5 +1,6 @@
 import type { SeverityCounts } from '../insights/selectors';
 import type { ExplorerView } from '../routes';
+import type { CountRead } from './listReads';
 import type { NetworkAddress } from './networkPageModel';
 import { NETWORK_KIND_LABEL } from './overviewModel';
 
@@ -40,7 +41,7 @@ export interface ExplorerTreeItem {
     kind: ExplorerTreeItemKind;
     /** What the item is called: the node name, or `namespace/name` for a namespaced network. */
     label: string;
-    /** Drawn after the label, quieter: a node's role, a network's kind. */
+    /** Drawn after the label, quieter: a node's role, a network's kind, why a group has no count. */
     detail?: string;
     /** A node's name, for a node item. */
     node?: string;
@@ -48,7 +49,7 @@ export interface ExplorerTreeItem {
     network?: NetworkAddress;
     /** A group's members, after the filter and the cap. */
     children?: ExplorerTreeItem[];
-    /** A group's badge: how many members match the filter, before the cap. */
+    /** A group's badge: how many members match the filter, before the cap. Unset when they could not all be read. */
     count?: number;
     /** A group is open: the user opened it, the filter is on, or it holds the selection. */
     expanded?: boolean;
@@ -83,6 +84,9 @@ export interface ExplorerTreeInput {
     nodes: ExplorerTreeNode[];
     /** In the order to list them. */
     networks: ExplorerTreeNetwork[];
+    /** Whether each group can be counted; a group that cannot has no badge, and says why. */
+    nodesRead?: CountRead;
+    networksRead?: CountRead;
     /** The name filter, as typed. */
     filter: string;
     /** Group ids the user has open. */
@@ -145,6 +149,8 @@ const sumFindings = (items: ExplorerTreeItem[]): SeverityCounts | undefined => {
     return total.total > 0 ? total : undefined;
 };
 
+const READ: CountRead = { known: true };
+
 /** Case-insensitive substring match; an empty filter keeps everything. */
 const matcher = (filter: string): ((label: string) => boolean) => {
     const needle = filter.trim().toLowerCase();
@@ -160,6 +166,8 @@ const matcher = (filter: string): ((label: string) => boolean) => {
 export const buildExplorerTree = ({
     nodes,
     networks,
+    nodesRead = READ,
+    networksRead = READ,
     filter,
     openGroups,
     showAllNetworks,
@@ -218,7 +226,14 @@ export const buildExplorerTree = ({
 
     const holds = (items: ExplorerTreeItem[]): boolean => items.some((item) => item.id === selectedId);
     // An open group shows its members' badges; a closed one carries them.
-    const group = (id: string, label: string, members: ExplorerTreeItem[], children: ExplorerTreeItem[], open: boolean): ExplorerTreeItem => {
+    const group = (
+        id: string,
+        label: string,
+        read: CountRead,
+        members: ExplorerTreeItem[],
+        children: ExplorerTreeItem[],
+        open: boolean,
+    ): ExplorerTreeItem => {
         const findings = open ? undefined : sumFindings(members);
         const matched = open ? undefined : sumMatches(members);
         return {
@@ -226,7 +241,8 @@ export const buildExplorerTree = ({
             kind: 'group',
             label,
             children,
-            count: members.length,
+            ...(read.note ? { detail: read.note } : {}),
+            ...(read.known ? { count: members.length } : {}),
             expanded: open,
             ...(findings ? { findings } : {}),
             ...(matched ? { matches: matched } : {}),
@@ -235,9 +251,9 @@ export const buildExplorerTree = ({
 
     return [
         { id: CLUSTER_ITEM_ID, kind: 'cluster', label: 'Cluster' },
-        group(NODES_GROUP_ID, 'Nodes', nodeItems, nodeItems,
+        group(NODES_GROUP_ID, 'Nodes', nodesRead, nodeItems, nodeItems,
             filtering || openGroups.has(NODES_GROUP_ID) || holds(nodeItems)),
-        group(NETWORKS_GROUP_ID, 'Networks', networkItems, networkChildren,
+        group(NETWORKS_GROUP_ID, 'Networks', networksRead, networkItems, networkChildren,
             filtering || openGroups.has(NETWORKS_GROUP_ID) || holds(shownNetworks)),
     ];
 };

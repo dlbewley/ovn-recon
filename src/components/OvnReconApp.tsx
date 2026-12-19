@@ -391,6 +391,8 @@ const OvnReconApp: React.FC = () => {
                 <ExplorerTree
                     nodes={treeNodes}
                     networks={treeNetworks}
+                    nodesRead={data.nodesRead}
+                    networksRead={data.networksRead}
                     selectedId={selectedId}
                     filter={filter}
                     onFilterChange={setFilter}

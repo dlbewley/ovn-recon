@@ -162,6 +162,16 @@ oc auth can-i get nodes --as=<user>
 - **"Collector is not answering (HTTP 403)"**: the plugin image is older than the collector and
   does not know this answer. The cause is the same missing permission.
 
+### "Not visible to you" in place of a count
+
+The signed-in user may not list that resource, so OVN Recon leaves the count out rather than say 0.
+The Findings tab names every input it could not read, because findings that need it may be missing.
+A count of 0 means the list was read and is empty. Check what the user may list:
+
+```bash
+oc auth can-i list nodenetworkstates.nmstate.io --as=<user>
+```
+
 ## Playbook: MCP Server
 
 Start with what the operator resolved and whether the endpoint is being served at all:

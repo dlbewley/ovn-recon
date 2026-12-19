@@ -182,6 +182,9 @@ describe('the overview\'s parts on their own (ovn-recon-gbr.3)', () => {
 
             await render(<NodesTable {...nodesProps({ summaries: [], loaded: false, error: 'forbidden' })} />);
             expect(container.querySelector('tbody')!.textContent).toBe('Error loading NodeNetworkStates: forbidden');
+            // Nothing was counted, so no totals are stated (ovn-recon-apq).
+            expect(container.querySelector('[data-testid="overview-fleet-summary"]')).toBeNull();
+            expect(container.textContent).not.toContain('with NodeNetworkState');
 
             await render(<NodesTable {...nodesProps({ summaries: [] })} />);
             expect(container.querySelector('tbody')!.textContent).toBe('No NodeNetworkState resources found.');
