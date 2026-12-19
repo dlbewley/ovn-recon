@@ -97,8 +97,9 @@ type baseCSV struct {
 		CustomResourceDefinitions struct {
 			Owned []struct {
 				SpecDescriptors []struct {
-					Path        string `json:"path"`
-					DisplayName string `json:"displayName"`
+					Path         string   `json:"path"`
+					DisplayName  string   `json:"displayName"`
+					XDescriptors []string `json:"x-descriptors"`
 				} `json:"specDescriptors"`
 			} `json:"owned"`
 		} `json:"customresourcedefinitions"`
@@ -173,6 +174,72 @@ func TestCreateFormNamesEverySwitch(t *testing.T) {
 		if names[field.path] == "" {
 			t.Errorf("spec.%s has no specDescriptor displayName in the base CSV; add an operator-sdk:csv marker "+
 				"to the field and run make bundle", field.path)
+		}
+	}
+}
+
+const fieldDependency = "urn:alm:descriptor:com.tectonic.ui:fieldDependency:"
+
+// A switch comes before the settings it makes pointless, which stay hidden
+// until it is on (ovn-recon-6uz). The console sorts a section by the position
+// of its descriptors in the CSV, with one exception: a switch others depend on
+// goes below every sibling that has a descriptor and does not depend on it.
+func TestCreateFormPutsSwitchesFirst(t *testing.T) {
+	switches := map[string]bool{}
+	for _, field := range allSpecBools() {
+		switches[field.path] = true
+	}
+
+	var paths []string
+	position, controlOf := map[string]int{}, map[string]string{}
+	for _, owned := range readBaseCSV(t).Spec.CustomResourceDefinitions.Owned {
+		for _, descriptor := range owned.SpecDescriptors {
+			position[descriptor.Path] = len(paths)
+			paths = append(paths, descriptor.Path)
+			for _, capability := range descriptor.XDescriptors {
+				dependency, ok := strings.CutPrefix(capability, fieldDependency)
+				if !ok {
+					continue
+				}
+				control, value, _ := strings.Cut(dependency, ":")
+				if !switches[control] || value != "true" {
+					t.Errorf("spec.%s depends on %q, want a boolean of the spec being true", descriptor.Path, dependency)
+				}
+				controlOf[descriptor.Path] = control
+			}
+		}
+	}
+	if len(controlOf) == 0 {
+		t.Fatal("no descriptor depends on a switch; the check is not looking at the CSV")
+	}
+
+	for path, control := range controlOf {
+		if at, ok := position[control]; !ok || at > position[path] {
+			t.Errorf("spec.%s comes before spec.%s, the switch it depends on", path, control)
+		}
+		section := control[:strings.LastIndex(control, ".")+1]
+		for _, other := range paths {
+			rest, inSection := strings.CutPrefix(other, section)
+			if !inSection || other == control {
+				continue
+			}
+			sibling, _, _ := strings.Cut(rest, ".")
+			if controlOf[section+sibling] != control {
+				t.Errorf("spec.%s has a descriptor but spec.%s does not depend on spec.%s, "+
+					"so the console puts that switch below it", other, section+sibling, control)
+			}
+		}
+	}
+
+	for path := range switches {
+		section, isEnabled := strings.CutSuffix(path, "enabled")
+		if !isEnabled {
+			continue
+		}
+		for _, other := range paths {
+			if other != path && strings.HasPrefix(other, section) && position[other] < position[path] {
+				t.Errorf("spec.%s comes before spec.%s, which switches its section on", other, path)
+			}
 		}
 	}
 }

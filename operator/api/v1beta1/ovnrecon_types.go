@@ -48,6 +48,7 @@ type OvnReconSpec struct {
 	// MCP configures the read-only Model Context Protocol server the
 	// collector serves at /mcp, and its registration with an MCP gateway.
 	// Off by default.
+	// +operator-sdk:csv:customresourcedefinitions:type=spec,order=300,displayName="MCP server",xDescriptors="urn:alm:descriptor:com.tectonic.ui:fieldDependency:collector.enabled:true"
 	MCP MCPSpec `json:"mcp,omitempty"`
 }
 
@@ -59,14 +60,16 @@ type MCPSpec struct {
 	// Enabled turns on the collector's MCP endpoint and, when a gateway is
 	// resolved, its registration. Defaults to false. It needs the collector
 	// (spec.collector.enabled), which serves the endpoint.
-	// +operator-sdk:csv:customresourcedefinitions:type=spec,displayName="MCP server"
+	// +operator-sdk:csv:customresourcedefinitions:type=spec,order=310,displayName="Enable the MCP server"
 	Enabled *bool `json:"enabled,omitempty"`
 
 	// Gateway selects the MCP gateway the endpoint is registered with.
+	// +operator-sdk:csv:customresourcedefinitions:type=spec,order=320,displayName="Gateway",xDescriptors="urn:alm:descriptor:com.tectonic.ui:fieldDependency:mcp.enabled:true"
 	Gateway MCPGatewaySpec `json:"gateway,omitempty"`
 
 	// Auth says who checks a caller of the endpoint: a gateway in front of
 	// the collector (the default), or the collector itself.
+	// +operator-sdk:csv:customresourcedefinitions:type=spec,order=330,displayName="Authentication",xDescriptors="urn:alm:descriptor:com.tectonic.ui:fieldDependency:mcp.enabled:true"
 	Auth MCPAuthSpec `json:"auth,omitempty"`
 }
 
@@ -199,7 +202,7 @@ type ConsolePluginSpec struct {
 	// Enabled auto-registers the plugin in the Console operator configuration.
 	// Defaults to true — the plugin appears in the console without further
 	// action. Set false to deploy the plugin resources without registering.
-	// +operator-sdk:csv:customresourcedefinitions:type=spec,displayName="Show OVN Recon in the console"
+	// +operator-sdk:csv:customresourcedefinitions:type=spec,order=10,displayName="Show OVN Recon in the console"
 	Enabled *bool `json:"enabled,omitempty"`
 
 	// Image configuration for the plugin container.
@@ -222,13 +225,13 @@ type ConsolePluginIntegrationSpec struct {
 	// ResourceTabs adds an "OVN Recon" tab to the Node,
 	// ClusterUserDefinedNetwork, UserDefinedNetwork and
 	// NetworkAttachmentDefinition details pages. Defaults to false.
-	// +operator-sdk:csv:customresourcedefinitions:type=spec,displayName="OVN Recon tab on resource pages"
+	// +operator-sdk:csv:customresourcedefinitions:type=spec,order=20,displayName="OVN Recon tab on resource pages"
 	ResourceTabs *bool `json:"resourceTabs,omitempty"`
 
 	// ResourceActions adds an "Open in OVN Recon" action to the actions menu
 	// of Node, ClusterUserDefinedNetwork, UserDefinedNetwork and
 	// NetworkAttachmentDefinition resources. Defaults to false.
-	// +operator-sdk:csv:customresourcedefinitions:type=spec,displayName="Open in OVN Recon action"
+	// +operator-sdk:csv:customresourcedefinitions:type=spec,order=30,displayName="Open in OVN Recon action"
 	ResourceActions *bool `json:"resourceActions,omitempty"`
 }
 
@@ -244,27 +247,31 @@ type ConsolePluginLoggingSpec struct {
 type AccessLogSpec struct {
 	// Enabled logs every HTTP request served by the plugin backend.
 	// Defaults to false.
-	// +operator-sdk:csv:customresourcedefinitions:type=spec,displayName="Access log"
+	// +operator-sdk:csv:customresourcedefinitions:type=spec,order=40,displayName="Access log"
 	Enabled bool `json:"enabled,omitempty"`
 }
 
 type CollectorSpec struct {
 	// Enabled toggles logical topology features backed by the collector service.
 	// Defaults to true; set false to disable the collector and the logical views.
-	// +operator-sdk:csv:customresourcedefinitions:type=spec,displayName="Collector and logical topology views"
+	// +operator-sdk:csv:customresourcedefinitions:type=spec,order=100,displayName="Collector and logical topology views"
 	Enabled *bool `json:"enabled,omitempty"`
 
 	// Image configuration for the OVN collector container image.
+	// +operator-sdk:csv:customresourcedefinitions:type=spec,order=190,displayName="Image",xDescriptors="urn:alm:descriptor:com.tectonic.ui:fieldDependency:collector.enabled:true"
 	Image CollectorImageSpec `json:"image,omitempty"`
 
 	// ProbeNamespaces defines namespaces where collector is allowed to probe OVN pods.
 	// Defaults to openshift-ovn-kubernetes and openshift-frr-k8s.
+	// +operator-sdk:csv:customresourcedefinitions:type=spec,order=180,displayName="Probe namespaces",xDescriptors="urn:alm:descriptor:com.tectonic.ui:fieldDependency:collector.enabled:true"
 	ProbeNamespaces []string `json:"probeNamespaces,omitempty"`
 
 	// Logging controls for the collector service.
+	// +operator-sdk:csv:customresourcedefinitions:type=spec,order=200,displayName="Logging",xDescriptors="urn:alm:descriptor:com.tectonic.ui:fieldDependency:collector.enabled:true"
 	Logging CollectorLoggingSpec `json:"logging,omitempty"`
 
 	// Cache controls collector-side snapshot caching.
+	// +operator-sdk:csv:customresourcedefinitions:type=spec,order=110,displayName="Cache",xDescriptors="urn:alm:descriptor:com.tectonic.ui:fieldDependency:collector.enabled:true"
 	Cache CollectorCacheSpec `json:"cache,omitempty"`
 }
 
@@ -274,14 +281,16 @@ type CollectorSpec struct {
 // SNAPSHOT_STALE) in preference to fixture data.
 type CollectorCacheSpec struct {
 	// Enabled toggles the snapshot cache. Defaults to true.
-	// +operator-sdk:csv:customresourcedefinitions:type=spec,displayName="Snapshot cache"
+	// +operator-sdk:csv:customresourcedefinitions:type=spec,order=120,displayName="Snapshot cache"
 	Enabled *bool `json:"enabled,omitempty"`
 
 	// TTLSeconds is how long a cached zone snapshot stays fresh. Defaults to 120.
 	// +kubebuilder:validation:Minimum=30
+	// +operator-sdk:csv:customresourcedefinitions:type=spec,order=130,displayName="Seconds a snapshot stays fresh",xDescriptors="urn:alm:descriptor:com.tectonic.ui:fieldDependency:collector.cache.enabled:true"
 	TTLSeconds int32 `json:"ttlSeconds,omitempty"`
 
 	// Storage selects the volume backing the cache directory.
+	// +operator-sdk:csv:customresourcedefinitions:type=spec,order=140,displayName="Storage",xDescriptors="urn:alm:descriptor:com.tectonic.ui:fieldDependency:collector.cache.enabled:true"
 	Storage CollectorCacheStorageSpec `json:"storage,omitempty"`
 }
 
@@ -305,14 +314,16 @@ type CollectorCacheStorageSpec struct {
 	// previously managed claim. When claimName is empty a default of
 	// "<collector>-cache" is used. Users who need RWX or special claim
 	// settings should pre-create their own claim and set managed false.
-	// +operator-sdk:csv:customresourcedefinitions:type=spec,displayName="Operator-managed volume claim"
+	// +operator-sdk:csv:customresourcedefinitions:type=spec,order=150,displayName="Operator-managed volume claim"
 	Managed *bool `json:"managed,omitempty"`
 
 	// Size of the managed claim. Defaults to 1Gi: deliberately generous, the
 	// cache needs only a few MiB, but some provisioners enforce minimum sizes.
+	// +operator-sdk:csv:customresourcedefinitions:type=spec,order=160,displayName="Claim size",xDescriptors="urn:alm:descriptor:com.tectonic.ui:fieldDependency:collector.cache.storage.managed:true"
 	Size string `json:"size,omitempty"`
 
 	// StorageClassName for the managed claim; empty uses the cluster default.
+	// +operator-sdk:csv:customresourcedefinitions:type=spec,order=170,displayName="Claim storage class",xDescriptors="urn:alm:descriptor:com.tectonic.ui:fieldDependency:collector.cache.storage.managed:true"
 	StorageClassName string `json:"storageClassName,omitempty"`
 }
 
@@ -328,7 +339,7 @@ type CollectorLoggingSpec struct {
 	// probe command the collector runs. Verbose — each snapshot logs the
 	// full northbound table dumps — so enable only while diagnosing
 	// collection problems. Defaults to false.
-	// +operator-sdk:csv:customresourcedefinitions:type=spec,displayName="Log raw probe output"
+	// +operator-sdk:csv:customresourcedefinitions:type=spec,order=210,displayName="Log raw probe output"
 	IncludeProbeOutput bool `json:"includeProbeOutput,omitempty"`
 }
 
