@@ -12,6 +12,7 @@ export interface CollectorDeploymentRef {
 
 interface UseOvnCollectorFeatureGateResult {
     enabled: boolean;
+    /** The OvnRecon read has settled: answered, or failed (`loadError`). */
     loaded: boolean;
     loadError: Error | null;
     /** The primary OvnRecon's collector Deployment; absent until an OvnRecon is read. */
@@ -73,7 +74,9 @@ export const useOvnCollectorFeatureGate = (): UseOvnCollectorFeatureGateResult =
 
     return {
         enabled,
-        loaded,
+        // The watch never loads for a user who may not list OvnRecon; waiting on it
+        // would leave the views loading for good (ovn-recon-qll).
+        loaded: loaded || Boolean(loadError),
         loadError,
         collectorDeployment,
     };

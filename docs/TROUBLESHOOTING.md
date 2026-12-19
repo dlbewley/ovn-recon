@@ -137,6 +137,13 @@ oc logs -n "$APP_NAMESPACE" deployment/"${APP_NAME}-collector" --since=15m
 
 3. If warnings indicate probe/parse issues, temporarily use high-verbosity mode and re-check logs/events.
 
+### "You don't have permission to see the collector's settings"
+
+The signed-in user may not list `ovnrecons.recon.bewley.net`, which OVN Recon reads to learn whether
+the collector is on. The collector is not asked, so the logical topology views and the OVN part of
+search are left out. Grant a role that can read OvnRecon resources and, for live OVN data,
+`get` `nodes`.
+
 ### "You need permission to get nodes to see live OVN data"
 
 The collector answers only console users who may `get` `nodes`
@@ -154,6 +161,16 @@ oc auth can-i get nodes --as=<user>
   sent, or none arrived. Sign out of the console and in again.
 - **"Collector is not answering (HTTP 403)"**: the plugin image is older than the collector and
   does not know this answer. The cause is the same missing permission.
+
+### "Not visible to you" in place of a count
+
+The signed-in user may not list that resource, so OVN Recon leaves the count out rather than say 0.
+The Findings tab names every input it could not read, because findings that need it may be missing.
+A count of 0 means the list was read and is empty. Check what the user may list:
+
+```bash
+oc auth can-i list nodenetworkstates.nmstate.io --as=<user>
+```
 
 ## Playbook: MCP Server
 

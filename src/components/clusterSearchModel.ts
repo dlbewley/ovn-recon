@@ -1212,7 +1212,7 @@ export const searchWatchedResources = (query: SearchQuery, sources: WatchedSourc
 export type CollectorOutcome =
     /** The collector feature is off: only the cluster half ran. */
     | { state: 'disabled' }
-    /** The request never got an answer. */
+    /** The request never got an answer, or the collector's settings could not be read. */
     | { state: 'unreachable'; message: string }
     /** The collector refused the value (HTTP 400); `message` is its reason. */
     | { state: 'rejected'; message: string }

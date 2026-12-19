@@ -34,6 +34,8 @@ export interface NetworksTableProps {
      * showed.
      */
     inputs?: NetworkInputs;
+    /** Which network kinds could not be listed, as a sentence: the rows are then not every network. */
+    unread?: string;
 }
 
 /**
@@ -42,7 +44,7 @@ export interface NetworksTableProps {
  * page. Lifted out of the overview (ovn-recon-gbr.3) so a host other than the
  * overview page can draw it.
  */
-const NetworksTable: React.FC<NetworksTableProps> = ({ rows, loaded, inputs }) => {
+const NetworksTable: React.FC<NetworksTableProps> = ({ rows, loaded, inputs, unread }) => {
     const columns = inputs
         ? [...NETWORK_COLUMNS.slice(0, 4), CARRIES_COLUMN, ...NETWORK_COLUMNS.slice(4)]
         : NETWORK_COLUMNS;
@@ -85,7 +87,10 @@ const NetworksTable: React.FC<NetworksTableProps> = ({ rows, loaded, inputs }) =
                     </Tr>
                 ))}
                 {!loaded && <Tr><Td colSpan={columns.length}>Loading...</Td></Tr>}
-                {loaded && rows.length === 0 && (
+                {loaded && unread && (
+                    <Tr><Td colSpan={columns.length} data-testid="networks-unread">{unread}</Td></Tr>
+                )}
+                {loaded && !unread && rows.length === 0 && (
                     <Tr><Td colSpan={columns.length}>No networks found.</Td></Tr>
                 )}
             </Tbody>

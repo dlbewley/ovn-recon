@@ -15,6 +15,7 @@ import {
 } from '../types';
 import { CollectorState, useCollectorState } from './CollectorStatus';
 import type { BgpSources } from './bgpModel';
+import { ClusterReads, listStatusOf } from './listReads';
 import { useBgpSources } from './useBgpSources';
 import { useCollectorAttachments } from './useCollectorAttachments';
 import { NetworkConfigSources, useNetworkConfigSources } from './useNetworkConfigSources';
@@ -65,6 +66,8 @@ export interface ClusterWatches {
     networkConfig: NetworkConfigSources;
     /** FRR-K8s (ovn-recon-az0.2): FRRConfigurations and BGPSessionStates, each a source on its own. */
     bgp: BgpSources;
+    /** Whether each list above was read: one that was refused is empty too (ovn-recon-apq). */
+    reads: ClusterReads;
     collector: CollectorState;
     /**
      * The collector's pod counts per NAD and node, for the workload-on-unmapped-node
@@ -85,7 +88,7 @@ export const useClusterWatches = (): ClusterWatches => {
         groupVersionKind: { group: 'nmstate.io', version: 'v1beta1', kind: 'NodeNetworkState' },
         isList: true,
     });
-    const [nodes] = useK8sWatchResource<K8sResourceCommon[]>({
+    const [nodes, nodesLoaded, nodesError] = useK8sWatchResource<K8sResourceCommon[]>({
         groupVersionKind: { version: 'v1', kind: 'Node' },
         isList: true,
     });
@@ -101,14 +104,14 @@ export const useClusterWatches = (): ClusterWatches => {
         groupVersionKind: { group: 'k8s.cni.cncf.io', version: 'v1', kind: 'NetworkAttachmentDefinition' },
         isList: true,
     });
-    const [routeAdvertisements] = useK8sWatchResource<RouteAdvertisements[]>({
+    const [routeAdvertisements, routeAdvertisementsLoaded, routeAdvertisementsError] = useK8sWatchResource<RouteAdvertisements[]>({
         groupVersionKind: { group: 'k8s.ovn.org', version: 'v1', kind: 'RouteAdvertisements' },
         isList: true,
     });
     // The per-node record of which NNCP configured what, for the findings that read it
     // (bond-degraded, nnce-failing), as the node page watches it. Without nmstate, or
     // without permission, the watch yields nothing and those rules stay quiet.
-    const [enactments] = useK8sWatchResource<NodeNetworkConfigurationEnactment[]>({
+    const [enactments, enactmentsLoaded, enactmentsError] = useK8sWatchResource<NodeNetworkConfigurationEnactment[]>({
         groupVersionKind: { group: 'nmstate.io', version: 'v1beta1', kind: 'NodeNetworkConfigurationEnactment' },
         isList: true,
     });
@@ -128,6 +131,28 @@ export const useClusterWatches = (): ClusterWatches => {
     const networkConfig = useNetworkConfigSources();
     const bgp = useBgpSources();
     const collector = useCollectorState();
+
+    const reads = React.useMemo<ClusterReads>(() => ({
+        nodeNetworkStates: listStatusOf(nnsLoaded, nnsError),
+        nodes: listStatusOf(nodesLoaded, nodesError),
+        cudns: listStatusOf(cudnsLoaded, cudnsError),
+        udns: listStatusOf(udnsLoaded, udnsError),
+        nads: listStatusOf(nadsLoaded, nadsError),
+        routeAdvertisements: listStatusOf(routeAdvertisementsLoaded, routeAdvertisementsError),
+        enactments: listStatusOf(enactmentsLoaded, enactmentsError),
+        vteps: listStatusOf(vtepsLoaded, vtepsError),
+        multiNetworkPolicies: listStatusOf(mnpsLoaded, mnpsError),
+    }), [
+        nnsLoaded, nnsError,
+        nodesLoaded, nodesError,
+        cudnsLoaded, cudnsError,
+        udnsLoaded, udnsError,
+        nadsLoaded, nadsError,
+        routeAdvertisementsLoaded, routeAdvertisementsError,
+        enactmentsLoaded, enactmentsError,
+        vtepsLoaded, vtepsError,
+        mnpsLoaded, mnpsError,
+    ]);
 
     // Counts, not pods: a few KB from the snapshots the collector already holds. Only a
     // Localnet network can have a workload where its mapping is missing, so a cluster
@@ -159,6 +184,7 @@ export const useClusterWatches = (): ClusterWatches => {
             && (nadsLoaded || Boolean(nadsError)),
         networkConfig,
         bgp,
+        reads,
         collector,
         ...(attachments ? { attachments } : {}),
     };

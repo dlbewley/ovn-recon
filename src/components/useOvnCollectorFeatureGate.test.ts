@@ -1,15 +1,33 @@
 import { renderHook } from './testHookHarness';
 import { OvnRecon } from '../types';
 
-let watchedInstances: OvnRecon[] = [];
+let watchedInstances: OvnRecon[] | undefined = [];
+let watch: { loaded: boolean; error: unknown } = { loaded: true, error: null };
 
 jest.mock('@openshift-console/dynamic-plugin-sdk', () => ({
-    useK8sWatchResource: () => [watchedInstances, true, null],
+    useK8sWatchResource: () => [watchedInstances, watch.loaded, watch.error],
 }));
 
 import { collectorDeploymentOf, useOvnCollectorFeatureGate } from './useOvnCollectorFeatureGate';
 
 describe('useOvnCollectorFeatureGate', () => {
+    afterEach(() => {
+        watch = { loaded: true, error: null };
+    });
+
+    // ovn-recon-qll: the watch of a user who may not list OvnRecon never loads.
+    it('settles, not enabled, when the OvnRecon list is refused', () => {
+        watchedInstances = undefined;
+        watch = { loaded: false, error: null };
+        expect(renderHook(() => useOvnCollectorFeatureGate()).loaded).toBe(false);
+
+        const error = Object.assign(new Error('ovnrecons.recon.bewley.net is forbidden'), { code: 403 });
+        watch = { loaded: false, error };
+        expect(renderHook(() => useOvnCollectorFeatureGate())).toMatchObject({
+            enabled: false, loaded: true, loadError: error,
+        });
+    });
+
     it('defaults to enabled when spec.collector.enabled is unset', () => {
         watchedInstances = [{ spec: {} } as OvnRecon];
         expect(renderHook(() => useOvnCollectorFeatureGate()).enabled).toBe(true);

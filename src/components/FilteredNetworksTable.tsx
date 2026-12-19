@@ -52,6 +52,8 @@ export interface FilteredNetworksTableProps {
      * preferences: what a `label:<value>` folder is read with.
      */
     labelKey?: string;
+    /** Which network kinds could not be read, as NetworksTable says it (ovn-recon-apq). */
+    unread?: string;
 }
 
 const FilterSelect: React.FC<{
@@ -77,7 +79,7 @@ const FilterSelect: React.FC<{
 );
 
 const FilteredNetworksTable: React.FC<FilteredNetworksTableProps> = ({
-    rows, loaded, inputs, folder, onClearFolder, labelKey,
+    rows, loaded, inputs, folder, onClearFolder, labelKey, unread,
 }) => {
     const [filters, setFilters] = React.useState<NetworksTableFilters>(NO_FILTERS);
     const options = React.useMemo(() => filterOptionsOf(rows), [rows]);
@@ -152,7 +154,7 @@ const FilteredNetworksTable: React.FC<FilteredNetworksTableProps> = ({
                     )}
                 </ToolbarContent>
             </Toolbar>
-            {loaded && filtering && shown.length === 0 ? (
+            {loaded && filtering && shown.length === 0 && !unread ? (
                 <EmptyState
                     titleText="No networks match the filters"
                     headingLevel="h3"
@@ -174,7 +176,7 @@ const FilteredNetworksTable: React.FC<FilteredNetworksTableProps> = ({
                     </EmptyStateFooter>
                 </EmptyState>
             ) : (
-                <NetworksTable rows={shown} loaded={loaded} inputs={inputs} />
+                <NetworksTable rows={shown} loaded={loaded} inputs={inputs} unread={unread} />
             )}
         </>
     );

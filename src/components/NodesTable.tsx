@@ -57,6 +57,9 @@ const NodesTable: React.FC<NodesTableProps> = ({ summaries, roles, findingCounts
     const fleet = React.useMemo(() => summarizeFleet(summaries), [summaries]);
     const visible = React.useMemo(() => filterNodeSummaries(summaries, query), [summaries, query]);
 
+    // Totals of a list that was refused, or is still loading, would state a 0 nobody counted.
+    const counted = loaded && !error;
+
     return (
         <>
             <Toolbar inset={{ default: 'insetNone' }}>
@@ -70,24 +73,28 @@ const NodesTable: React.FC<NodesTableProps> = ({ summaries, roles, findingCounts
                             onClear={() => setQuery('')}
                         />
                     </ToolbarItem>
-                    <ToolbarItem>
-                        <span style={subtle}>
-                            {visible.length === summaries.length
-                                ? plural(summaries.length, 'node')
-                                : `${visible.length} of ${plural(summaries.length, 'node')}`}
-                            {' with NodeNetworkState'}
-                        </span>
-                    </ToolbarItem>
-                    {/* What the Physical card said, in the one place the nodes are. */}
-                    <ToolbarItem align={{ default: 'alignEnd' }}>
-                        <span style={subtle} data-testid="overview-fleet-summary">
-                            {plural(fleet.bridgeMappings, 'bridge mapping')} across {plural(fleet.bridges, 'bridge')}
-                            {' · '}
-                            {fleet.nodesWithLldp === 0
-                                ? 'no node reports LLDP neighbors'
-                                : `${plural(fleet.nodesWithLldp, 'node')} report${fleet.nodesWithLldp === 1 ? 's' : ''} LLDP neighbors`}
-                        </span>
-                    </ToolbarItem>
+                    {counted && (
+                        <>
+                            <ToolbarItem>
+                                <span style={subtle}>
+                                    {visible.length === summaries.length
+                                        ? plural(summaries.length, 'node')
+                                        : `${visible.length} of ${plural(summaries.length, 'node')}`}
+                                    {' with NodeNetworkState'}
+                                </span>
+                            </ToolbarItem>
+                            {/* What the Physical card said, in the one place the nodes are. */}
+                            <ToolbarItem align={{ default: 'alignEnd' }}>
+                                <span style={subtle} data-testid="overview-fleet-summary">
+                                    {plural(fleet.bridgeMappings, 'bridge mapping')} across {plural(fleet.bridges, 'bridge')}
+                                    {' · '}
+                                    {fleet.nodesWithLldp === 0
+                                        ? 'no node reports LLDP neighbors'
+                                        : `${plural(fleet.nodesWithLldp, 'node')} report${fleet.nodesWithLldp === 1 ? 's' : ''} LLDP neighbors`}
+                                </span>
+                            </ToolbarItem>
+                        </>
+                    )}
                 </ToolbarContent>
             </Toolbar>
             <Table aria-label="Nodes" variant="compact" style={DENSE_CELLS}>

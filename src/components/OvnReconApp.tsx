@@ -237,6 +237,7 @@ const OvnReconApp: React.FC = () => {
         stateError: data.nodeNetworkStatesError,
         collectorEnabled: data.collector.enabled,
         gateLoaded: data.collector.gateLoaded,
+        gateError: data.collector.gateError,
         route: searchRoute,
     });
     // The marks are the answer to the search that is open, never the last one's
@@ -404,6 +405,8 @@ const OvnReconApp: React.FC = () => {
                 <ExplorerTree
                     nodes={treeNodes}
                     networks={treeNetworks}
+                    nodesRead={data.nodesRead}
+                    networksRead={data.networksRead}
                     selectedId={selectedId}
                     filter={filter}
                     onFilterChange={setFilter}

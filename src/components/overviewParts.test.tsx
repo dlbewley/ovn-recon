@@ -21,7 +21,7 @@ import cnv1 from '../../collector/fixtures/snapshots/cnv-1.json';
  */
 
 // jest.mock factories may only close over identifiers prefixed `mock`.
-const mockGate = { enabled: true, loaded: true };
+const mockGate: { enabled: boolean; loaded: boolean; loadError: unknown } = { enabled: true, loaded: true, loadError: null };
 
 jest.mock('./useOvnCollectorFeatureGate', () => ({
     useOvnCollectorFeatureGate: () => ({ ...mockGate }),
@@ -81,6 +81,7 @@ describe('the overview\'s parts on their own (ovn-recon-gbr.3)', () => {
         root = createRoot(container);
         mockGate.enabled = true;
         mockGate.loaded = true;
+        mockGate.loadError = null;
     });
 
     afterEach(() => {
@@ -181,6 +182,9 @@ describe('the overview\'s parts on their own (ovn-recon-gbr.3)', () => {
 
             await render(<NodesTable {...nodesProps({ summaries: [], loaded: false, error: 'forbidden' })} />);
             expect(container.querySelector('tbody')!.textContent).toBe('Error loading NodeNetworkStates: forbidden');
+            // Nothing was counted, so no totals are stated (ovn-recon-apq).
+            expect(container.querySelector('[data-testid="overview-fleet-summary"]')).toBeNull();
+            expect(container.textContent).not.toContain('with NodeNetworkState');
 
             await render(<NodesTable {...nodesProps({ summaries: [] })} />);
             expect(container.querySelector('tbody')!.textContent).toBe('No NodeNetworkState resources found.');
@@ -279,6 +283,21 @@ describe('the overview\'s parts on their own (ovn-recon-gbr.3)', () => {
             await render(<CollectorStatus collector={collectorState({ enabled: false, status: null })} />);
             expect(container.textContent).toContain('Collector not enabled');
             expect(await openDetails()).toContain('spec.collector.enabled');
+        });
+
+        it('says the settings could not be read, not that the collector is off (ovn-recon-qll)', async () => {
+            const Probe: React.FC = () => <CollectorStatus collector={useCollectorState()} />;
+            mockGate.enabled = false;
+            mockGate.loadError = Object.assign(new Error('ovnrecons.recon.bewley.net is forbidden'), { code: 403 });
+            await render(<Probe />);
+            expect(container.textContent).toContain('You don\'t have permission to see the collector\'s settings');
+            expect(container.textContent).not.toContain('Loading');
+            expect(container.textContent).not.toContain('not enabled');
+            expect(await openDetails()).toContain('reads the OvnRecon resource');
+
+            mockGate.loadError = new Error('timed out');
+            await render(<Probe />);
+            expect(container.textContent).toContain('The collector\'s settings could not be read');
         });
 
         it('names an unreachable collector and counts its warnings', async () => {
