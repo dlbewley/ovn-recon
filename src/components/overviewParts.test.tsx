@@ -293,6 +293,25 @@ describe('the overview\'s parts on their own (ovn-recon-gbr.3)', () => {
             expect(container.textContent).toContain('2 collector warnings');
         });
 
+        it('tells a user without permission what is missing, not that the collector is down (ovn-recon-49x)', async () => {
+            const summary = 'You need permission to get nodes to see live OVN data';
+            await render(
+                <CollectorStatus
+                    collector={collectorState({
+                        status: null,
+                        error: summary,
+                        failure: { summary, status: 403, attempts: [], message: summary, denied: true },
+                        deployment: { namespace: 'recon', name: 'mine-collector' },
+                    })}
+                />,
+            );
+            expect(container.textContent).toContain(summary);
+            expect(container.textContent).not.toContain('not answering');
+            expect(await openDetails()).toContain('a cluster administrator can grant that');
+            // Nothing is broken, so nothing points at the Deployment.
+            expect(document.querySelector('[data-testid="collector-links"]')).toBeNull();
+        });
+
         // ovn-recon-nt4.4: the states a collector restart walks through.
         describe('through a collector restart (ovn-recon-nt4.4)', () => {
             const unreachable: CollectorFailure = {
@@ -445,6 +464,27 @@ describe('the overview\'s parts on their own (ovn-recon-gbr.3)', () => {
             expect(last.failure?.summary).toBe('Collector is not answering (HTTP 502)');
             expect(last.failure?.attempts).toHaveLength(4);
             expect(last.error).toContain('Collector request failed');
+        });
+
+        it('drops the status it painted once the collector refuses the user (ovn-recon-49x)', async () => {
+            const payload = collectorStatus();
+            global.fetch = jest.fn().mockResolvedValue({ ok: true, json: async () => payload }) as unknown as typeof fetch;
+            await render(<Probe onState={() => undefined} />);
+            await settle();
+            act(() => root.unmount());
+            root = createRoot(container);
+
+            global.fetch = jest.fn().mockResolvedValue({
+                ok: false, status: 403, text: async () => 'ovn-recon collector: permission to get nodes in the cluster is required',
+            }) as unknown as typeof fetch;
+            const states: CollectorState[] = [];
+            await render(<Probe onState={(state) => states.push(state)} />);
+            await settle();
+
+            expect(states[0].status).toBe(payload);
+            const last = states[states.length - 1];
+            expect(last.status).toBeNull();
+            expect(last.failure).toMatchObject({ denied: true, status: 403 });
         });
 
         it('paints the status this tab last received before asking again (ovn-recon-nt4.4)', async () => {

@@ -116,6 +116,43 @@ export class CollectorEndpointMissingError extends Error {
     }
 }
 
+/**
+ * How the collector starts the body of a request it turns away: `RefusalPrefix` in
+ * collector/internal/mcpauth/rest.go. The console answers 401 and 403 of its own, for an
+ * expired session among others, and those carry no such body.
+ */
+const REFUSAL_PREFIX = 'ovn-recon collector: ';
+
+const REFUSAL_TEXT: Record<number, string> = {
+    401: 'The collector did not accept your sign-in',
+    403: 'You need permission to get nodes to see live OVN data',
+    503: 'The collector could not check your permissions (HTTP 503)',
+};
+
+/**
+ * The collector is there and will not answer this user (ovn-recon-49x): its REST routes
+ * serve only a caller who may `get` `nodes`. 401 and 403 are its verdict on the user; 503
+ * means it could not reach one, and says nothing about the user.
+ */
+export class CollectorRefusedError extends Error {
+    readonly status: number;
+
+    constructor(status: number) {
+        super(REFUSAL_TEXT[status]);
+        this.name = 'CollectorRefusedError';
+        this.status = status;
+    }
+
+    /** Whether what this tab still holds must go: the user may not see it. */
+    get denied(): boolean {
+        return this.status !== 503;
+    }
+}
+
+/** Whether a request failed because this user may not see what the collector holds. */
+export const isCollectorDenial = (error: unknown): boolean =>
+    error instanceof CollectorRefusedError && error.denied;
+
 /** A failed collector request, as a status line and its details show it. */
 export interface CollectorFailure {
     /** One line: "Collector is not answering (HTTP 502)". */
@@ -126,6 +163,8 @@ export interface CollectorFailure {
     attempts: string[];
     /** The whole error message. */
     message: string;
+    /** The collector answered and this user may not see its data; nothing is broken. */
+    denied?: boolean;
 }
 
 export const describeCollectorFailure = (error: unknown): CollectorFailure => {
@@ -144,6 +183,15 @@ export const describeCollectorFailure = (error: unknown): CollectorFailure => {
             status: 404,
             attempts: error.attempts.map(attemptText),
             message: error.message,
+        };
+    }
+    if (error instanceof CollectorRefusedError) {
+        return {
+            summary: error.message,
+            status: error.status,
+            attempts: [],
+            message: error.message,
+            denied: error.denied,
         };
     }
     if (error instanceof CollectorRequestError) {
@@ -188,12 +236,17 @@ const fetchFirst = async <T>(
             }
 
             if (!response.ok) {
-                if (refuses) {
-                    const body = await readBody(response);
-                    if (refuses(response.status, body)) {
-                        lastWorkingPrefix = prefix;
-                        throw new CollectorRequestError(response.status, body || `HTTP ${response.status}`);
-                    }
+                const body = await readBody(response);
+                if (REFUSAL_TEXT[response.status] && body.startsWith(REFUSAL_PREFIX)) {
+                    lastWorkingPrefix = prefix;
+                    const refusal = new CollectorRefusedError(response.status);
+                    // Whatever this tab was shown before, the user may not see it now.
+                    if (refusal.denied) remembered.clear();
+                    throw refusal;
+                }
+                if (refuses?.(response.status, body)) {
+                    lastWorkingPrefix = prefix;
+                    throw new CollectorRequestError(response.status, body || `HTTP ${response.status}`);
                 }
                 attempts.push({ url, status: response.status });
                 continue;
@@ -203,7 +256,7 @@ const fetchFirst = async <T>(
             lastWorkingPrefix = prefix;
             return payload;
         } catch (error) {
-            if (error instanceof CollectorRequestError) throw error;
+            if (error instanceof CollectorRequestError || error instanceof CollectorRefusedError) throw error;
             const message = error instanceof Error ? error.message : String(error);
             attempts.push({ url, message });
         }

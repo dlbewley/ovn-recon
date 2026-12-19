@@ -1,7 +1,7 @@
 import * as React from 'react';
 
 import type { NetworkAttachmentsResponse } from '../types';
-import { fetchNetworkAttachments, rememberedNetworkAttachments } from './collectorApi';
+import { fetchNetworkAttachments, isCollectorDenial, rememberedNetworkAttachments } from './collectorApi';
 
 const COLLECTOR_REFRESH_MS = 60000;
 
@@ -31,8 +31,10 @@ export const useCollectorAttachments = (enabled: boolean): CollectorAttachments 
                     setResponse(next);
                     setFailed(false);
                 })
-                .catch(() => {
-                    if (current) setFailed(true);
+                .catch((error: unknown) => {
+                    if (!current) return;
+                    if (isCollectorDenial(error)) setResponse(null);
+                    setFailed(true);
                 });
         };
         load();

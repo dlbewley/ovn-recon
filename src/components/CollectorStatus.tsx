@@ -34,6 +34,7 @@ import { CollectorDeploymentRef, useOvnCollectorFeatureGate } from './useOvnColl
  * overview page can own the state and place the line.
  *
  * Its states (ovn-recon-nt4.4): not enabled; waiting for the first answer; not
+ * letting this user in (`denied`, ovn-recon-49x), which is an answer and not a fault; not
  * answering, with the HTTP status of the likeliest route, links to the collector's
  * Deployment, pods and events, and the routes tried behind "Details"; warming its
  * cache after start-up (any zone snapshot marked COLLECTOR_WARMING, or the status's
@@ -173,6 +174,13 @@ const CollectorStatus: React.FC<CollectorStatusProps> = ({ collector, label, act
                 with <code>spec.collector.enabled</code> on the OvnRecon resource.
             </p>
         );
+    } else if (failure?.denied) {
+        details = (
+            <p>
+                {failure.summary}. The collector shows the cluster&apos;s OVN topology only to users who
+                may <code>get</code> <code>nodes</code>; a cluster administrator can grant that.
+            </p>
+        );
     } else if (unreachable && failure) {
         details = (
             <>
@@ -272,7 +280,11 @@ const CollectorStatus: React.FC<CollectorStatusProps> = ({ collector, label, act
                 </FlexItem>
             )}
             {failure && (
-                <FlexItem><Label isCompact status="warning">{failure.summary}</Label></FlexItem>
+                <FlexItem>
+                    <Label isCompact {...(failure.denied ? { color: 'grey' } : { status: 'warning' })}>
+                        {failure.summary}
+                    </Label>
+                </FlexItem>
             )}
             {active && warnings.length > 0 && (
                 <FlexItem>
@@ -324,7 +336,11 @@ export const useCollectorState = (): CollectorState => {
                     setFailure(null);
                 }
             } catch (caught) {
-                if (!cancelled) setFailure(describeCollectorFailure(caught));
+                if (!cancelled) {
+                    const described = describeCollectorFailure(caught);
+                    if (described.denied) setStatus(null);
+                    setFailure(described);
+                }
             } finally {
                 if (!cancelled) setLoading(false);
             }

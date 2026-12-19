@@ -484,7 +484,7 @@ describe('ClusterSearch', () => {
 
             expect(byTestId('search-group-node-interface')!.textContent).toContain('ens4');
             const partial = byTestId('search-partial')!;
-            expect(partial.textContent).toContain('Partial result: the collector could not be reached');
+            expect(partial.textContent).toContain('Partial result: the collector was not searched');
             expect(partial.textContent).toContain('connection refused');
             expect(byTestId('search-status')).toBeNull();
         });

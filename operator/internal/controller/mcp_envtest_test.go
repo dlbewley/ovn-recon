@@ -204,8 +204,8 @@ var _ = Describe("MCP gateway registration", Ordered, func() {
 	It("in direct auth mode, lets the collector review tokens, admits the routers and registers nowhere", func() {
 		binding := &rbacv1.ClusterRoleBinding{}
 		bindingKey := client.ObjectKey{Name: crName + "-collector-auth-delegator"}
-		Expect(apierrors.IsNotFound(k8sClient.Get(ctx, bindingKey, binding))).To(BeTrue(),
-			"no binding before direct mode is asked for")
+		Expect(k8sClient.Get(ctx, bindingKey, binding)).To(Succeed(),
+			"the REST routes need the binding in every mode (ovn-recon-49x)")
 
 		cr := setMCP(reconv1beta1.MCPSpec{Enabled: boolPtr(true), Auth: reconv1beta1.MCPAuthSpec{Mode: "direct"}})
 
@@ -232,11 +232,36 @@ var _ = Describe("MCP gateway registration", Ordered, func() {
 		Expect(deployment.Spec.Template.Spec.Containers[0].Env).To(ContainElement(
 			corev1.EnvVar{Name: collectorMCPAuthModeEnv, Value: "direct"}))
 
-		// Back to the default: the grant and the opening both go.
+		// Back to the default: the opening goes, the grant stays for REST.
 		cr = setMCP(reconv1beta1.MCPSpec{Enabled: boolPtr(true)})
 		Expect(cr.Status.Effective.MCP.AuthMode).To(Equal("gateway"))
-		Expect(apierrors.IsNotFound(k8sClient.Get(ctx, bindingKey, binding))).To(BeTrue())
+		Expect(k8sClient.Get(ctx, bindingKey, binding)).To(Succeed())
 		Expect(policySources()).To(HaveLen(1))
+		drainEvents()
+	})
+
+	It("lets the collector review REST callers' tokens exactly while the collector is on", func() {
+		binding := &rbacv1.ClusterRoleBinding{}
+		bindingKey := client.ObjectKey{Name: crName + "-collector-auth-delegator"}
+		setCollector := func(enabled bool) {
+			cr := &reconv1beta1.OvnRecon{}
+			Expect(k8sClient.Get(ctx, key, cr)).To(Succeed())
+			cr.Spec.Collector.Enabled = boolPtr(enabled)
+			Expect(k8sClient.Update(ctx, cr)).To(Succeed())
+			reconcileNow()
+		}
+
+		setMCP(reconv1beta1.MCPSpec{})
+		Expect(k8sClient.Get(ctx, bindingKey, binding)).To(Succeed(), "MCP off")
+		deployment := &appsv1.Deployment{}
+		Expect(k8sClient.Get(ctx, client.ObjectKey{Namespace: targetNamespace, Name: crName + "-collector"}, deployment)).To(Succeed())
+		Expect(deployment.Spec.Template.Spec.Containers[0].Env).To(ContainElement(
+			corev1.EnvVar{Name: "COLLECTOR_REST_AUTH_MODE", Value: "token"}))
+
+		setCollector(false)
+		Expect(apierrors.IsNotFound(k8sClient.Get(ctx, bindingKey, binding))).To(BeTrue(), "collector off")
+		setCollector(true)
+		Expect(k8sClient.Get(ctx, bindingKey, binding)).To(Succeed())
 		drainEvents()
 	})
 

@@ -90,6 +90,9 @@ oc patch ovnrecon ovn-recon --type=merge -p '{
 }'
 ```
 
+The collector answers only console users who may `get` `nodes`; see
+[OPERATOR.md](OPERATOR.md#who-may-see-live-ovn-data).
+
 You can also set collector image fields (`spec.collector.image.repository|tag|pullPolicy`) as needed. See [OPERATOR.md](OPERATOR.md) for full API details.
 
 The `OvnRecon` spec stays as sparse as you wrote it: the CRD declares no defaults, the

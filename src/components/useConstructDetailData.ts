@@ -1,7 +1,7 @@
 import * as React from 'react';
 
 import { LogicalTopologySnapshot, SnapshotSection } from '../types';
-import { fetchCollectorSnapshot } from './collectorApi';
+import { fetchCollectorSnapshot, isCollectorDenial } from './collectorApi';
 import { OptionalSectionsState, useOptionalSections } from './useOptionalSections';
 
 export interface ConstructDetailData {
@@ -56,7 +56,7 @@ export const useConstructDetailData = (
                 if (cancelled) return;
                 setState((previous) => ({
                     node,
-                    snapshot: previous.node === node ? previous.snapshot : null,
+                    snapshot: previous.node === node && !isCollectorDenial(error) ? previous.snapshot : null,
                     loading: false,
                     error: error instanceof Error ? error.message : 'Failed to load logical topology',
                 }));

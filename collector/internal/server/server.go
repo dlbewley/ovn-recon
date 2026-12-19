@@ -115,6 +115,9 @@ type Server struct {
 	// mcpGuard, when set, is direct-access mode's check in front of /mcp
 	// (ovn-recon-khy.6).
 	mcpGuard MCPGuard
+	// restGuard, when set, is the check in front of every /api/v1 route
+	// (ovn-recon-49x).
+	restGuard RESTGuard
 }
 
 // warningCollectorWarming marks a zone snapshot served while the start-up
@@ -156,15 +159,19 @@ func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/healthz", s.handleHealth)
 	mux.HandleFunc("/readyz", s.handleReady)
-	mux.Handle(snapshotsAggregatePath, withGzip(http.HandlerFunc(s.handleSnapshotsAggregate)))
-	mux.Handle(statusPath, withGzip(http.HandlerFunc(s.handleStatus)))
-	mux.Handle(attachmentsPath, withGzip(http.HandlerFunc(s.handleAttachments)))
-	mux.Handle(snapshotsPrefix, withGzip(http.HandlerFunc(s.handleSnapshotByNode)))
-	mux.Handle(sectionsPrefix, withGzip(http.HandlerFunc(s.handleSectionsPath)))
-	mux.Handle(lookupPrefix, withGzip(http.HandlerFunc(s.handleLookup)))
-	mux.Handle(ovsPrefix, withGzip(http.HandlerFunc(s.handleOVSBonds)))
-	mux.Handle(frrPrefix, withGzip(http.HandlerFunc(s.handleFRRBGP)))
-	mux.Handle(hostPrefix, withGzip(http.HandlerFunc(s.handleHostRoutes)))
+	// Every REST route goes on api, never on mux, so that a new one cannot be
+	// served without the guard.
+	api := http.NewServeMux()
+	api.Handle(snapshotsAggregatePath, withGzip(http.HandlerFunc(s.handleSnapshotsAggregate)))
+	api.Handle(statusPath, withGzip(http.HandlerFunc(s.handleStatus)))
+	api.Handle(attachmentsPath, withGzip(http.HandlerFunc(s.handleAttachments)))
+	api.Handle(snapshotsPrefix, withGzip(http.HandlerFunc(s.handleSnapshotByNode)))
+	api.Handle(sectionsPrefix, withGzip(http.HandlerFunc(s.handleSectionsPath)))
+	api.Handle(lookupPrefix, withGzip(http.HandlerFunc(s.handleLookup)))
+	api.Handle(ovsPrefix, withGzip(http.HandlerFunc(s.handleOVSBonds)))
+	api.Handle(frrPrefix, withGzip(http.HandlerFunc(s.handleFRRBGP)))
+	api.Handle(hostPrefix, withGzip(http.HandlerFunc(s.handleHostRoutes)))
+	mux.Handle(apiPrefix, s.guardREST(api))
 	if s.mcp != nil {
 		s.mountMCP(mux, mcpserver.Path, mcpserver.NewHandler(s, *s.mcp))
 	}

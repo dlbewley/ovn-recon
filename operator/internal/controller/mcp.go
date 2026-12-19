@@ -59,6 +59,13 @@ const (
 	collectorMCPResourceURLEnv          = "COLLECTOR_MCP_RESOURCE_URL"
 	collectorMCPAuthorizationServersEnv = "COLLECTOR_MCP_AUTHORIZATION_SERVERS"
 
+	// collectorRESTAuthModeEnv makes the collector review the token of each
+	// REST caller: the console user's, which the console puts on the request
+	// and the plugin's nginx passes on (ovn-recon-49x). It is always set. A
+	// collector that predates the variable ignores it.
+	collectorRESTAuthModeEnv   = "COLLECTOR_REST_AUTH_MODE"
+	collectorRESTAuthModeToken = "token"
+
 	// authDelegatorClusterRole is the built-in role that allows creating
 	// TokenReviews and SubjectAccessReviews, and nothing else.
 	authDelegatorClusterRole = "system:auth-delegator"
@@ -181,9 +188,10 @@ func collectorNetworkPolicyName(ovnRecon *reconv1beta1.OvnRecon) string {
 
 // DesiredCollectorNetworkPolicy admits to the collector only what calls it.
 //
-// The collector has no authentication of its own and execs into OVN pods on
-// behalf of whoever asks, so before this policy any pod on the cluster network
-// could read the cluster's logical topology. Its callers are:
+// The collector execs into OVN pods on behalf of whoever asks. It checks the
+// callers of its REST routes itself (ovn-recon-49x), but in gateway mode it
+// trusts whoever reaches /mcp, and a collector image older than that check
+// trusts everyone. Its callers are:
 //
 //   - the plugin pods. The browser never reaches the collector through a
 //     ConsolePlugin proxy: the console's plugin-assets handler forwards to the
@@ -198,9 +206,9 @@ func collectorNetworkPolicyName(ovnRecon *reconv1beta1.OvnRecon) string {
 //   - in direct-access mode only (spec.mcp.auth.mode: direct), the cluster's
 //     ingress routers, so a Route can bring callers from outside the cluster
 //     to /mcp, where the collector checks each one's token. A NetworkPolicy
-//     filters by port, not by path, and the REST routes share the port and
-//     have no authentication: the routers are admitted, other namespaces are
-//     not, and the Route itself must be limited to the path /mcp.
+//     filters by port, not by path, and the REST routes share the port: the
+//     routers are admitted, other namespaces are not, and the Route itself
+//     should be limited to the path /mcp.
 //
 // Nothing else is listed. Kubelet probes come from the pod's own node, which
 // NetworkPolicy does not filter.

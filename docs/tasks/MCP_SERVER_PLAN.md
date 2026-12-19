@@ -596,9 +596,11 @@ agreed." Praxis AI describes itself as alpha.
   - *A verdict is cached for 30 seconds* under a SHA-256 digest of the token
     (at most 1024 entries), so revocation takes up to that long to bite.
   - *No gateway registration in direct mode*, and the operator binds the
-    collector's ServiceAccount to `system:auth-delegator`.
+    collector's ServiceAccount to `system:auth-delegator` (since
+    `ovn-recon-49x`, in every mode).
   - *NetworkPolicy.* Direct mode adds the ingress routers' namespaces and no
-    others. The REST routes share the port and have no authentication, and a
+    others. The REST routes share the port and had no authentication when this was
+    written (since `ovn-recon-49x` they make the same check), and a
     NetworkPolicy cannot filter by path, so callers come through a Route
     limited to `/mcp` that the administrator creates. Pods in other namespaces
     are not admitted. A second port serving only `/mcp` would lift that limit

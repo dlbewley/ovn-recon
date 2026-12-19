@@ -423,6 +423,10 @@ func DesiredCollectorDeployment(ovnRecon *reconv1beta1.OvnRecon, cacheStorage *c
 			Name:  collectorMCPEnabledEnv,
 			Value: strconv.FormatBool(mcpEnabledFor(ovnRecon)),
 		},
+		{
+			Name:  collectorRESTAuthModeEnv,
+			Value: collectorRESTAuthModeToken,
+		},
 	}
 	env = append(env, collectorMCPAuthEnv(ovnRecon)...)
 	var volumes []corev1.Volume

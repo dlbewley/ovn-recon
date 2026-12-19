@@ -160,10 +160,31 @@ admits ingress to the collector pods on TCP 8090 only from:
 - with `spec.mcp.auth.mode: direct`, the cluster's ingress routers (namespaces labelled
   `policy-group.network.openshift.io/ingress: ""`), so a Route can reach `/mcp`.
 
-It applies **whether or not MCP is enabled**. The collector has no authentication of its own,
-so before this policy any pod on the cluster network could read it. Anything else that called
+It applies **whether or not MCP is enabled**. The collector checks REST callers itself
+([below](#who-may-see-live-ovn-data)), but with `mcp.auth.mode: gateway` it trusts whoever can
+reach `/mcp`. Anything else that called
 the collector Service directly (a Route you added, a script in another namespace) stops
 working; `oc port-forward` is not affected.
+
+### Who may see live OVN data
+
+The collector serves its REST routes, and so the logical topology views, the OVN part of search,
+bond state, BGP state and kernel routes, only to console users who may `get` `nodes`. The console
+forwards the signed-in user's token with each plugin request; the collector asks the API server
+whose it is (a `TokenReview`) and whether that user may get nodes (a `SubjectAccessReview`).
+
+- There is no switch for this. To let a user in, grant a role that can get nodes, for example
+  `oc adm policy add-cluster-role-to-user cluster-reader <user>`. A verdict is reused for 30
+  seconds, so a change can take that long to count.
+- Anyone else sees "You need permission to get nodes to see live OVN data". The views drawn from
+  Kubernetes resources keep following the user's own permissions.
+- The operator sets `COLLECTOR_REST_AUTH_MODE=token` on the collector and binds its ServiceAccount
+  to the built-in `system:auth-delegator` ClusterRole (`<name>-collector-auth-delegator`) while
+  the collector is enabled.
+- The check is on the signed-in user. While you impersonate another user in the console, the
+  collector still sees you.
+- A collector image older than this check, pinned with `spec.collector.image`, ignores the setting
+  and answers every console user.
 
 ### MCP Server
 
@@ -273,21 +294,18 @@ spec:
   logged, and the collector's own calls keep using the collector's ServiceAccount. A verdict is
   reused for 30 seconds, keyed by a digest of the token, so a revoked token or a removed role
   binding can keep working for that long.
-- The REST routes under `/api/v1/` and the health routes are unchanged and still have no
-  authentication.
+- The REST routes under `/api/v1/` make the [same check](#who-may-see-live-ovn-data) in every
+  mode. `audiences` does not apply to them. The health routes are open.
 
 What the operator does in direct mode:
 
 - sets `COLLECTOR_MCP_AUTH_MODE=direct` (and the optional settings) on the collector Deployment;
-- binds the collector's ServiceAccount to the built-in `system:auth-delegator` ClusterRole with
-  a ClusterRoleBinding `<name>-collector-auth-delegator`, and removes it in any other mode;
 - registers with **no** gateway, whatever `gateway.mode` says (`status.mcp.reason` is
   `MCPDirectAccess`): a gateway calls without a token the API server knows, and would be refused;
 - adds the ingress routers to the collector NetworkPolicy, by the namespace label
   `policy-group.network.openshift.io/ingress: ""`, which the OpenShift network security guide
   documents for allowing external traffic "regardless of the router configuration" on
-  OVN-Kubernetes. It admits no other namespace: a NetworkPolicy filters by port, and the
-  unauthenticated REST routes share the port.
+  OVN-Kubernetes. It admits no other namespace.
 
 The operator creates no Route. To reach the endpoint from outside the cluster, create one that
 terminates TLS and is limited to the MCP path, and a second for the metadata document:
@@ -299,7 +317,7 @@ metadata:
   name: ovn-recon-mcp
   namespace: ovn-recon
 spec:
-  path: /mcp                    # never route / : the REST API has no authentication
+  path: /mcp                    # not / : the REST API is for the console plugin
   to: {kind: Service, name: ovn-recon-collector}
   port: {targetPort: 8090}
   tls: {termination: edge, insecureEdgeTerminationPolicy: Redirect}

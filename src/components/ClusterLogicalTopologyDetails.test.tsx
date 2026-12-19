@@ -184,6 +184,23 @@ describe('ClusterLogicalTopologyBody', () => {
             expect(container.textContent).toContain('Assembled from 3 nodes');
         });
 
+        it('takes the remembered ladder down when the collector refuses the user (ovn-recon-49x)', async () => {
+            await act(async () => { renderPage(); });
+            await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+            expect(container.querySelector('[data-testid="construct-transit_switch"]')).not.toBeNull();
+            act(() => root.unmount());
+            root = createRoot(container);
+
+            global.fetch = jest.fn().mockResolvedValue({
+                ok: false, status: 403, text: async () => 'ovn-recon collector: permission to get nodes in the cluster is required',
+            }) as unknown as typeof fetch;
+            await act(async () => { renderPage(); });
+            await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+            expect(container.querySelector('[data-testid="construct-transit_switch"]')).toBeNull();
+            expect(container.textContent).toContain('You need permission to get nodes to see live OVN data');
+            expect(container.querySelector('[data-testid="collector-failure-details"]')).toBeNull();
+        });
+
         it('names the HTTP status in the alert and keeps the routes tried behind Details', async () => {
             global.fetch = jest.fn().mockImplementation(async (url: string) => ({
                 ok: false,

@@ -1,6 +1,7 @@
 import { ClusterLogicalTopology, CollectorStatusResponse, LookupResponse } from '../types';
 import {
     CollectorEndpointMissingError,
+    CollectorRefusedError,
     CollectorRequestError,
     CollectorUnreachableError,
     describeCollectorFailure,
@@ -625,5 +626,66 @@ describe('fetchCollectorStatus (ovn-recon-1zx)', () => {
         fetchMock.mockResolvedValue(ok(newer));
         await fetchClusterTopology();
         expect(rememberedCollectorStatus()).toEqual(statusFromAggregate(newer as unknown as ClusterLogicalTopology));
+    });
+});
+
+// ovn-recon-49x: the collector serves only a user who may get nodes.
+describe('a collector that refuses the user', () => {
+    const refuse = (status: number, text: string) => {
+        fetchMock.mockReset();
+        fetchMock.mockResolvedValue({ ok: false, status, text: async () => text });
+    };
+    const refusal = 'ovn-recon collector: permission to get nodes in the cluster is required\n';
+
+    it('stops at the first route, says what is missing and forgets what this tab held', async () => {
+        fetchMock.mockResolvedValue({
+            ok: true, status: 200, json: async () => ({ metadata: { generatedAt: '2026-12-18T00:00:00Z' }, snapshots: [] }),
+        });
+        await fetchClusterTopology();
+        expect(rememberedClusterTopology()).not.toBeNull();
+
+        refuse(403, refusal);
+        const error = await fetchCollectorStatus().catch((caught: unknown) => caught);
+        expect(error).toBeInstanceOf(CollectorRefusedError);
+        expect(requestedUrls()).toEqual([`${API}/status`]);
+        expect(describeCollectorFailure(error)).toEqual({
+            summary: 'You need permission to get nodes to see live OVN data',
+            status: 403,
+            attempts: [],
+            message: 'You need permission to get nodes to see live OVN data',
+            denied: true,
+        });
+        expect(rememberedClusterTopology()).toBeNull();
+    });
+
+    it.each([
+        ['a node\'s runtime state', () => fetchOvsBondState('cnv-1')],
+        ['kernel routes', () => fetchHostRoutes('cnv-1')],
+        ['attachment counts', () => fetchNetworkAttachments()],
+        ['a lookup', () => fetchCollectorLookup('ip', '10.0.0.1')],
+    ])('refuses %s the same way, never as a collector that is too old', async (_what, request) => {
+        refuse(403, refusal);
+        await expect(request()).rejects.toBeInstanceOf(CollectorRefusedError);
+        expect(requestedUrls()).toHaveLength(1);
+    });
+
+    it('keeps what it held when the permission could not be checked', async () => {
+        fetchMock.mockResolvedValue({
+            ok: true, status: 200, json: async () => ({ metadata: { generatedAt: '2026-12-18T00:00:00Z' }, snapshots: [] }),
+        });
+        await fetchClusterTopology();
+        refuse(503, 'ovn-recon collector: the caller\'s permissions could not be checked\n');
+        const failure = describeCollectorFailure(await fetchCollectorStatus().catch((caught: unknown) => caught));
+        expect(failure).toMatchObject({ denied: false, summary: 'The collector could not check your permissions (HTTP 503)' });
+        expect(rememberedClusterTopology()).not.toBeNull();
+    });
+
+    it('leaves a 401, 403 or 503 that is not the collector\'s to the route walk', async () => {
+        for (const status of [401, 403, 503]) {
+            refuse(status, 'Forbidden');
+            const error = await fetchClusterTopology().catch((caught: unknown) => caught);
+            expect(error).toBeInstanceOf(CollectorUnreachableError);
+            expect((error as CollectorUnreachableError).attempts).toHaveLength(4);
+        }
     });
 });

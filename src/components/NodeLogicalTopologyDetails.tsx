@@ -174,7 +174,9 @@ export const NodeLogicalTopologyBody: React.FC<NodeLogicalTopologyBodyProps> = (
         } catch (error) {
             // Keep the last-good snapshot rendered: a transient failure (a
             // collector pod handoff, a proxy blip) must not blank the view.
-            setSnapshotError(describeCollectorFailure(error));
+            const failure = describeCollectorFailure(error);
+            if (failure.denied) setSnapshot(null);
+            setSnapshotError(failure);
         } finally {
             setIsLoading(false);
         }
@@ -332,8 +334,8 @@ export const NodeLogicalTopologyBody: React.FC<NodeLogicalTopologyBodyProps> = (
                                         <Alert variant="warning" isInline title={snapshotError.summary}>
                                             {snapshot
                                                 ? 'Showing the last loaded topology; refresh retries automatically.'
-                                                : 'Refresh retries automatically.'}
-                                            <CollectorFailureDetails failure={snapshotError} />
+                                                : !snapshotError.denied && 'Refresh retries automatically.'}
+                                            {!snapshotError.denied && <CollectorFailureDetails failure={snapshotError} />}
                                         </Alert>
                                     )}
                                     {snapshot && snapshot.warnings.length > 0 && (
