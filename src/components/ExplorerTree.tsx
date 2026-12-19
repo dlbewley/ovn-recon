@@ -1,5 +1,7 @@
 import * as React from 'react';
 import {
+    HelperText,
+    HelperTextItem,
     MenuToggle,
     MenuToggleElement,
     Select,
@@ -7,6 +9,7 @@ import {
     SelectOption,
     SearchInput,
     Switch,
+    TextInput,
     TreeView,
     TreeViewDataItem,
 } from '@patternfly/react-core';
@@ -23,6 +26,7 @@ import {
     NETWORK_GROUP_BY_OPTIONS,
     NetworkGroupBy,
     effectiveNetworkGroupBy,
+    isValidLabelKey,
     treeHasFindings,
     treeHasMatches,
 } from './explorerTreeModel';
@@ -45,6 +49,9 @@ import {
  * unless every node is selectable, which would stop Nodes and Networks opening from
  * their labels, so the selected folder is marked here (`data-current-folder`, and a
  * style rule for its row).
+ * "Label…" (ovn-recon-4uo.4) asks for the label key in a small input right under the
+ * menu, committed on blur or Enter (each commit is a user-settings write, so never per
+ * keystroke). The label is only read: nothing here or in the model writes it.
  */
 
 /** Shrinks to an ellipsis rather than pushing the badge out of the row. */
@@ -152,6 +159,10 @@ export interface ExplorerTreeProps {
     groupBy: NetworkGroupBy;
     /** The user chose another grouping (ovn-recon-4uo.2). */
     onGroupByChange: (groupBy: NetworkGroupBy) => void;
+    /** The label key "Label…" groups by (ovn-recon-4uo.4); unset until the user names one. */
+    labelKey?: string;
+    /** The user committed a label key: a valid one, or undefined for an empty or invalid one. */
+    onLabelKeyChange: (labelKey: string | undefined) => void;
     /** "With findings only" is on. */
     findingsOnly: boolean;
     onFindingsOnlyChange: (on: boolean) => void;
@@ -161,6 +172,61 @@ export interface ExplorerTreeProps {
     /** A leaf was chosen: Cluster, a node, a network, or "Show N more". */
     onSelectItem: (item: ExplorerTreeItem) => void;
 }
+
+export const LABEL_KEY_EMPTY_HELP = 'Enter a label key to group by.';
+export const LABEL_KEY_INVALID_HELP = 'Not a valid label key.';
+
+/**
+ * The label key for "Label…" (ovn-recon-4uo.4). A draft while typing; committed on blur
+ * or Enter, trimmed when valid, else as no key (the tree is then flat). The draft
+ * follows the stored key only when that changes from elsewhere (it loads, or another
+ * tab writes it), so committing an invalid key does not wipe what the user typed.
+ */
+const LabelKeyInput: React.FC<{ labelKey?: string; onCommit: (labelKey: string | undefined) => void }> = ({
+    labelKey,
+    onCommit,
+}) => {
+    const [draft, setDraft] = React.useState(labelKey ?? '');
+    const committed = React.useRef(labelKey);
+    React.useEffect(() => {
+        if (labelKey === committed.current) return;
+        committed.current = labelKey;
+        setDraft(labelKey ?? '');
+    }, [labelKey]);
+    const trimmed = draft.trim();
+    const valid = isValidLabelKey(trimmed);
+    const commit = () => {
+        const next = valid ? trimmed : undefined;
+        if (next === committed.current) return;
+        committed.current = next;
+        onCommit(next);
+    };
+    return (
+        <div style={{ marginBlockStart: 'var(--pf-t--global--spacer--sm)' }} data-testid="explorer-tree-label-key-field">
+            <TextInput
+                id="explorer-tree-label-key"
+                data-testid="explorer-tree-label-key"
+                aria-label="Label key"
+                aria-describedby={valid ? undefined : 'explorer-tree-label-key-help'}
+                placeholder="Label key, e.g. example.com/folder"
+                value={draft}
+                validated={valid || trimmed === '' ? 'default' : 'error'}
+                onChange={(_event, value) => setDraft(value)}
+                onBlur={commit}
+                onKeyDown={(event) => {
+                    if (event.key === 'Enter') commit();
+                }}
+            />
+            {!valid && (
+                <HelperText id="explorer-tree-label-key-help" data-testid="explorer-tree-label-key-help">
+                    <HelperTextItem variant={trimmed === '' ? 'default' : 'error'}>
+                        {trimmed === '' ? LABEL_KEY_EMPTY_HELP : LABEL_KEY_INVALID_HELP}
+                    </HelperTextItem>
+                </HelperText>
+            )}
+        </div>
+    );
+};
 
 /** One object for every group, so PatternFly's memoised rows see no change. */
 const GROUP_BADGE_PROPS = { isRead: true, screenReaderText: 'shown' };
@@ -205,6 +271,8 @@ const ExplorerTree: React.FC<ExplorerTreeProps> = ({
     uncapped,
     groupBy,
     onGroupByChange,
+    labelKey,
+    onLabelKeyChange,
     findingsOnly,
     onFindingsOnlyChange,
     matchesOnly,
@@ -213,12 +281,13 @@ const ExplorerTree: React.FC<ExplorerTreeProps> = ({
 }) => {
     // Folders of one or two networks are noise on a lab cluster: with no more networks than the
     // tree lists unfolded, it stays flat whatever is chosen. The control still shows the choice.
-    const effectiveGroupBy = effectiveNetworkGroupBy(groupBy, networks.length);
+    // "Label…" with no valid key is flat too.
+    const effectiveGroupBy = effectiveNetworkGroupBy(groupBy, networks.length, { labelKey });
     const items = React.useMemo(
         () => buildExplorerTree({
-            nodes, networks, filter, openGroups, uncapped, groupBy: effectiveGroupBy, selectedId, findingsOnly, matchesOnly,
+            nodes, networks, filter, openGroups, uncapped, groupBy: effectiveGroupBy, labelKey, selectedId, findingsOnly, matchesOnly,
         }),
-        [nodes, networks, filter, openGroups, uncapped, effectiveGroupBy, selectedId, findingsOnly, matchesOnly],
+        [nodes, networks, filter, openGroups, uncapped, effectiveGroupBy, labelKey, selectedId, findingsOnly, matchesOnly],
     );
     const offerFindingsOnly = React.useMemo(() => treeHasFindings(nodes, networks), [nodes, networks]);
     const offerMatchesOnly = React.useMemo(() => treeHasMatches(nodes, networks), [nodes, networks]);
@@ -291,6 +360,7 @@ const ExplorerTree: React.FC<ExplorerTreeProps> = ({
                     </SelectList>
                 </Select>
             </div>
+            {groupBy === 'label' && <LabelKeyInput labelKey={labelKey} onCommit={onLabelKeyChange} />}
             {offerFindingsOnly && (
                 <div style={{ marginBlockStart: 'var(--pf-t--global--spacer--sm)' }}>
                     <Switch
