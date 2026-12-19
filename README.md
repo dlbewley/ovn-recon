@@ -25,7 +25,7 @@ Blog post: [OVN Recon: Making OpenShift Networking Connections](https://guifreel
 
 - **Physical topology view**: per-node graph of host interfaces, bonds, VLANs, bridges, OVN bridge mappings, VRFs, CUDNs/UDNs, attached namespaces and NADs, with LLDP neighbours, SR-IOV virtual functions and EVPN devices where present. Kernel routes are shown as tables. See [readme-visualization.md](readme-visualization.md).
 - **Logical topology views**: cluster-scoped and node-scoped ladder views of the logical OVN constructs per network, with drawers for NAT, static routes, ports, policy and Services, and a full-width detail page per switch and router. See [readme-logical-visualization.md](readme-logical-visualization.md).
-- **One explorer**: a tree of the cluster, its nodes and its networks beside the selected object's views, as tabs.
+- **One explorer**: a tree of the cluster, its nodes and its networks beside the selected object's views, as tabs. Networks are grouped into folders that stay short on clusters with hundreds of them.
 - **Network views**: every CUDN, UDN and NAD in one list, and a view per network that says on which nodes it is wired.
 - **Find in cluster**: search an IP address, CIDR, MAC or name across every node and open the result in the right view.
 - **BGP at a glance**: a VRF whose network is advertised by a RouteAdvertisements wears a badge coloured by its BGP sessions, and its drawer says what is advertised, to which peers, and whether each session is Established. A network carried over EVPN is tied to its session through the RouteAdvertisements its FRR configuration was generated for, and its drawer shows the underlay prefix (the VTEP address) apart from the network's own. EgressIPs advertised with a network are listed on a row of their own. That drawer also has an EVPN section: the VNI and route target, the VTEP and where its address sits on the node, the SVI, and whether FRR's configuration names the same VNI.
@@ -290,10 +290,45 @@ its networks sits beside the views of whatever is selected:
 
 The tree can be resized by dragging its divider or with the arrow keys, and collapsed to a rail.
 Its width and whether it is collapsed are kept in your console user settings; on a narrow window
-it starts collapsed. Badges in the tree count findings, and while a search is open, matches.
+it starts collapsed. Badges in the tree count findings, and while a search is open, matches. The
+name filter above the tree matches a network's name, namespace, kind, topology, role and physical
+network.
 
 <a href="img/explorer-cluster.png"><img src="img/explorer-cluster.png" width="45%" alt="The explorer: the tree beside the cluster's Nodes tab" /></a>
 <a href="img/explorer-search-dark.png"><img src="img/explorer-search-dark.png" width="45%" alt="Search results in the dark theme, with matches marked in the tree" /></a>
+
+### Grouping networks
+
+The tree's Networks group has a **Group by** menu. Your choice is kept in your console user
+settings.
+
+| Group by | Folders |
+|---|---|
+| None | A flat list of networks, the first 10 shown, then "Show N more". |
+| Type (default) | Role and topology together: Primary · Layer2, Primary · Layer3, Secondary · Localnet, Secondary · Layer2, Secondary · Layer3, Other CNIs and Unknown topology. |
+| Namespace | One folder per namespace. ClusterUserDefinedNetworks are in one "Cluster-scoped" folder. |
+| Physical network | One folder per Localnet physical network. Every other network is under "No physical network". |
+| Label... | One folder per value of a label key you name. Networks without the label are under "Unlabelled". The key is kept in your user settings. |
+
+Folders are one level deep and start closed. Each shows how many networks it holds, and carries the
+finding and search-match badges of what is inside, so a closed folder still tells you where to
+look. Folders with findings are listed first. A folder lists at most 25 networks, then "Show N
+more". A cluster with 10 or fewer networks stays a flat list whatever you chose. A network is in
+exactly one folder.
+
+The caret on a folder opens it. Its label opens the Networks tab narrowed to the folder
+(`?folder=<dimension>:<value>`), where the table also has kind, role and topology filters.
+
+The Label option reads a label that is already on your networks. OVN Recon never writes it. There
+is no built-in key; `recon.bewley.net/folder` is one example. To put a CUDN in a folder, label it
+yourself:
+
+```bash
+oc label clusteruserdefinednetwork <cudn-name> recon.bewley.net/folder=payments
+```
+
+Then choose Group by Label, enter `recon.bewley.net/folder`, and the CUDN is listed under
+"payments". For a UDN or a NAD, label the object in its own namespace the same way.
 
 Every view has its own URL:
 
