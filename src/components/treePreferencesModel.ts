@@ -1,5 +1,7 @@
 import * as React from 'react';
 
+import { DEFAULT_NETWORK_GROUP_BY, NETWORK_GROUP_BY_OPTIONS, NetworkGroupBy } from './explorerTreeModel';
+
 /**
  * What the explorer remembers about its tree (ovn-recon-gbr.9), and where.
  *
@@ -36,9 +38,15 @@ export interface TreePreferences {
     /** The tree's width, in pixels, as a CSS length. */
     width: string;
     collapsed: boolean;
+    /** What the Networks group is grouped by (ovn-recon-4uo.2); absent in older stored values. */
+    networkGroupBy: NetworkGroupBy;
 }
 
-export const DEFAULT_TREE_PREFERENCES: TreePreferences = { width: TREE_DEFAULT_SIZE, collapsed: false };
+export const DEFAULT_TREE_PREFERENCES: TreePreferences = {
+    width: TREE_DEFAULT_SIZE,
+    collapsed: false,
+    networkGroupBy: DEFAULT_NETWORK_GROUP_BY,
+};
 
 const px = (size: string): number => parseInt(size, 10);
 
@@ -60,6 +68,9 @@ export const sanitizeTreePreferences = (stored: unknown): TreePreferences => {
     return {
         width: value.width === undefined ? TREE_DEFAULT_SIZE : clampTreeWidth(value.width),
         collapsed: value.collapsed === true,
+        // A value this build has no folders for (an older or newer plugin wrote it) is the default.
+        networkGroupBy: NETWORK_GROUP_BY_OPTIONS.find((option) => option.value === value.networkGroupBy)?.value
+            ?? DEFAULT_NETWORK_GROUP_BY,
     };
 };
 

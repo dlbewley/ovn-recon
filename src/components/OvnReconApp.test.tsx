@@ -548,6 +548,61 @@ describe('OvnReconApp, the explorer shell', () => {
             expect(byTestId('network-console-link')).toBeNull();
         });
 
+        describe('the "Group networks by" control (ovn-recon-4uo.2)', () => {
+            const toggle = (): HTMLButtonElement | null =>
+                container.querySelector<HTMLButtonElement>('[data-testid="explorer-tree-group-by"]');
+            // The menu may render into document.body, so options are looked for there.
+            const option = (value: string): HTMLElement | null =>
+                Array.from(document.querySelectorAll<HTMLElement>('[role="option"]'))
+                    .find((candidate) => candidate.textContent === { none: 'None', type: 'Type' }[value]) ?? null;
+            const chooseGroupBy = async (value: string) => {
+                await click(toggle());
+                await click(option(value));
+            };
+            const networkMembers = (): string[] => Array.from(
+                treeItem('networks')!.closest('[role="treeitem"]')!.querySelectorAll(':scope > [role="group"] > [role="treeitem"]'),
+            ).map((item) => item.id);
+
+            it('is labelled, sits after the filter and before the tree, and starts at Type', async () => {
+                await render(overviewPath());
+                expect(toggle()?.getAttribute('aria-label')).toBe('Group networks by');
+                expect(toggle()?.textContent).toBe('Group by: Type');
+                const panel = byTestId('explorer-tree-panel')!;
+                const focusable = Array.from(panel.querySelectorAll('input, button, [role="treeitem"]'));
+                const filterAt = focusable.indexOf(panel.querySelector('input[aria-label="Filter the tree by name"]')!);
+                const toggleAt = focusable.indexOf(toggle()!);
+                const treeAt = focusable.findIndex((element) => element.getAttribute('role') === 'treeitem');
+                expect(filterAt).toBeLessThan(toggleAt);
+                expect(toggleAt).toBeLessThan(treeAt);
+            });
+
+            it('lists the dimensions the build knows, and None shows the flat list, Type the folders', async () => {
+                await render(overviewPath());
+                await click(treeItem('networks')?.closest('button') ?? treeItem('networks'));
+                expect(networkMembers()).toEqual([LOCALNET_FOLDER, LAYER2_FOLDER]);
+
+                await click(toggle());
+                expect(['none', 'type'].map((value) => option(value)?.textContent)).toEqual(['None', 'Type']);
+                await click(option('none'));
+                expect(toggle()?.textContent).toBe('Group by: None');
+                const flat = networkMembers();
+                expect(flat).not.toContain(LOCALNET_FOLDER);
+                expect(flat).toContain(networkItemId({ kind: 'cudn', name: 'extra-0' }));
+
+                await chooseGroupBy('type');
+                expect(networkMembers()).toEqual([LOCALNET_FOLDER, LAYER2_FOLDER]);
+            });
+
+            it('stays flat on a small cluster whatever is chosen, and still shows the control', async () => {
+                mockWatches.ClusterUserDefinedNetwork = coverage.cudns;
+                await render(overviewPath());
+                await click(treeItem('networks')?.closest('button') ?? treeItem('networks'));
+                expect(toggle()?.textContent).toBe('Group by: Type');
+                expect(networkMembers().some((id) => id.includes(':folder:') || id === LOCALNET_FOLDER)).toBe(false);
+                expect(networkMembers().length).toBeGreaterThan(0);
+            });
+        });
+
         it('lists the network in its folder even past the cap, and selecting another opens it', async () => {
             mockWatches.ClusterUserDefinedNetwork = [...coverage.cudns, ...layer2Cudns(NETWORK_FOLDER_LIMIT + 5)];
             // extra-9 sorts after extra-29: the last of the folder, past its cap.

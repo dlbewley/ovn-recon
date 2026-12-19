@@ -123,12 +123,12 @@ describe('OvnReconApp, remembered tree state', () => {
         byTestId(`explorer-tree-${id}`)?.closest('[role="treeitem"]')?.getAttribute('aria-expanded');
 
     it('draws the stored width and collapse, and keeps a collapse across a reload', async () => {
-        mockStore.value = { width: '320px', collapsed: false };
+        mockStore.value = { width: '320px', collapsed: false, networkGroupBy: 'type' };
         await mount();
         expect(byTestId('explorer-tree-panel')?.getAttribute('style')).toContain('320px');
 
         await click(byTestId('explorer-tree-collapse'));
-        expect(mockStore.value).toEqual({ width: '320px', collapsed: true });
+        expect(mockStore.value).toEqual({ width: '320px', collapsed: true, networkGroupBy: 'type' });
 
         await reload();
         expect(byTestId('explorer-tree-panel')).toBeNull();
@@ -161,7 +161,7 @@ describe('OvnReconApp, remembered tree state', () => {
         act(() => {
             jest.advanceTimersByTime(500);
         });
-        expect(mockStore.writes).toEqual([{ width: '288px', collapsed: false }]);
+        expect(mockStore.writes).toEqual([{ width: '288px', collapsed: false, networkGroupBy: 'type' }]);
     });
 
     it('ignores keys that do not resize, and keys anywhere but the divider', async () => {
@@ -237,5 +237,20 @@ describe('OvnReconApp, remembered tree state', () => {
         const badge = byTestId(`explorer-tree-${NODES_GROUP_ID}`)!
             .closest('[role="treeitem"]')!.querySelector('.pf-v6-c-tree-view__node-count .pf-v6-screen-reader');
         expect(badge?.textContent).toBe('shown');
+    });
+
+    it('draws the stored grouping, and writes the chosen one through the preferences (ovn-recon-4uo.2)', async () => {
+        const toggle = () => byTestId('explorer-tree-group-by');
+        await mount();
+        expect(toggle()?.textContent).toBe('Group by: Type');
+
+        mockStore.writes = [];
+        await click(toggle());
+        await click(Array.from(document.querySelectorAll('[role="option"]')).find((option) => option.textContent === 'None') ?? null);
+        expect(mockStore.writes).toEqual([{ ...DEFAULT_TREE_PREFERENCES, networkGroupBy: 'none' }]);
+
+        // Read back after a reload.
+        await reload();
+        expect(toggle()?.textContent).toBe('Group by: None');
     });
 });

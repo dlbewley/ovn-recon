@@ -42,7 +42,6 @@ import ExplorerTree from './ExplorerTree';
 import { NetworkScopeBody, NetworkScopeHeader } from './NetworkScope';
 import { NodeScopeBody, NodeScopeHeader } from './NodeScope';
 import {
-    DEFAULT_NETWORK_GROUP_BY,
     ExplorerTreeItem,
     ExplorerTreeNetwork,
     ExplorerTreeNode,
@@ -407,7 +406,8 @@ const OvnReconApp: React.FC = () => {
                     openGroups={openGroups}
                     onGroupToggle={toggleGroup}
                     uncapped={uncapped}
-                    groupBy={DEFAULT_NETWORK_GROUP_BY}
+                    groupBy={preferences.networkGroupBy}
+                    onGroupByChange={(networkGroupBy) => setPreferences({ networkGroupBy })}
                     findingsOnly={findingsOnly}
                     onFindingsOnlyChange={setFindingsOnly}
                     matchesOnly={matchesOnly}

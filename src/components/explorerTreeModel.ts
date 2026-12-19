@@ -128,6 +128,11 @@ export type NetworkGroupBy = 'none' | 'type';
 export type NetworkDimensionId = Exclude<NetworkGroupBy, 'none'>;
 /** What the shell groups by until the user chooses (ovn-recon-4uo.2). */
 export const DEFAULT_NETWORK_GROUP_BY: NetworkGroupBy = 'type';
+/** The "Group networks by" choices, in menu order: one row per `NetworkGroupBy` (ovn-recon-4uo.2). */
+export const NETWORK_GROUP_BY_OPTIONS: ReadonlyArray<{ value: NetworkGroupBy; label: string }> = [
+    { value: 'none', label: 'None' },
+    { value: 'type', label: 'Type' },
+];
 
 /** One folder of a dimension: `value` goes into the folder's id, `label` is what is drawn. */
 export interface NetworkFolder {
