@@ -4,7 +4,8 @@ import { Label } from '@patternfly/react-core';
 import { Table, Tbody, Td, Th, Thead, ThProps, Tr } from '@patternfly/react-table';
 
 import { describeCounts, SeverityCountsInline } from '../insights/ui/FindingsViews';
-import { NetworkInputs, networkSummaryFacts } from './networkPageModel';
+import type { NetworkInputs } from './networkPageModel';
+import { networkCarries } from './networksTableFilterModel';
 import { NETWORK_KIND_COLOR, NETWORK_KIND_TITLE } from './networkScopeModel';
 import {
     FIRST_DIRECTION,
@@ -38,12 +39,7 @@ const NETWORK_COLUMNS: NetworkColumn[] = [
 ];
 const CARRIES: NetworkColumn = { title: CARRIES_COLUMN, key: 'carries', sortable: true };
 
-/** What the network carries, as the networks page listed it: its physical network, bridge or subnets. */
-const carries = (row: OverviewNetworkRow, inputs: NetworkInputs): string => {
-    const value = row.record.physicalNetworkName ?? row.record.bridge
-        ?? networkSummaryFacts(row.record, inputs).find((fact) => fact.label === 'Subnets')?.value;
-    return typeof value === 'string' ? value : '';
-};
+const carries = networkCarries;
 
 const isPrimary = (role: string): boolean => role.toLowerCase() === 'primary';
 

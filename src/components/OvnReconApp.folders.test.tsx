@@ -193,4 +193,33 @@ describe('OvnReconApp: a network folder opens the Networks tab narrowed to it (o
         expect(byTestId('networks-filter-empty')).toBeNull();
         expect(tableNetworks().length).toBeGreaterThan(0);
     });
+
+    it('keeps the table filters in the URL: read on load, written on change, kept beside the folder (ovn-recon-4uo)', async () => {
+        await render(`${networksPath()}?kind=cudn&filter=extra-1`);
+        expect(tableNetworks()).toEqual(['cudn-extra-1']);
+        expect(container.querySelector<HTMLSelectElement>('select[aria-label="Filter by kind"]')!.value).toBe('cudn');
+        expect(container.querySelector<HTMLInputElement>('[data-testid="networks-filter-text"] input')!.value).toBe('extra-1');
+
+        // A change is written to the URL, with what was already there.
+        await act(async () => {
+            const element = container.querySelector<HTMLSelectElement>('select[aria-label="Filter by topology"]')!;
+            Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value')!.set!.call(element, 'Layer2');
+            element.dispatchEvent(new Event('change', { bubbles: true }));
+        });
+        await settle();
+        expect(current.search).toBe('?kind=cudn&topology=Layer2&filter=extra-1');
+        expect(tableNetworks()).toEqual(['cudn-extra-1']);
+
+        // Clear filters goes back to the plain tab.
+        await click(byTestId('networks-clear-filters'));
+        expect(current).toEqual({ pathname: networksPath(), search: '' });
+    });
+
+    it('keeps a filter beside a folder, and removing the folder keeps the filter (ovn-recon-4uo)', async () => {
+        await render(`${networksFolderPath(LAYER2)}&filter=extra-2`);
+        expect(tableNetworks()).toEqual(['cudn-extra-2']);
+        expect(currentFolders()).toEqual([LAYER2_FOLDER]);
+        await click(container.querySelector('[data-testid="networks-folder-filter"] button'));
+        expect(current.search).toBe('?filter=extra-2');
+    });
 });

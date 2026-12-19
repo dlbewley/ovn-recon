@@ -13,6 +13,9 @@ import {
     NO_FILTERS,
     NO_ROLE,
     treeNetworkOf,
+    WITH_FINDINGS,
+    WITH_WARNINGS,
+    anyFilterOn,
 } from './networksTableFilterModel';
 import type { OverviewNetworkRow } from './overviewModel';
 import { TestRouter } from './testRouter';
@@ -45,6 +48,29 @@ const ROWS: OverviewNetworkRow[] = [
 const names = (rows: OverviewNetworkRow[]) => rows.map((candidate) => candidate.record.name);
 
 describe('networksTableFilterModel', () => {
+    it('filters by text in the name or namespace, each on its own, whatever the case', () => {
+        expect(names(filterNetworkRows(ROWS, { ...NO_FILTERS, text: 'VLAN' }))).toEqual(['vlan-10']);
+        expect(names(filterNetworkRows(ROWS, { ...NO_FILTERS, text: ' team ' }))).toEqual(['green', 'l2-no-role', 'bridge']);
+        expect(names(filterNetworkRows(ROWS, { ...NO_FILTERS, text: 'team/gr' }))).toEqual(['green']);
+        // Not across fields other than namespace/name, and not the kind or topology.
+        expect(names(filterNetworkRows(ROWS, { ...NO_FILTERS, text: 'greenteam' }))).toEqual([]);
+        expect(names(filterNetworkRows(ROWS, { ...NO_FILTERS, text: 'layer2' }))).toEqual([]);
+        expect(anyFilterOn({ ...NO_FILTERS, text: '  ' })).toBe(false);
+        expect(anyFilterOn({ ...NO_FILTERS, text: 'x' })).toBe(true);
+    });
+
+    it('filters by findings: any at all, or at least one warning', () => {
+        const withFindings = ROWS.map((candidate, index) => ({
+            ...candidate,
+            findings: index === 0 ? { warning: 1, info: 0, total: 1 } : index === 1 ? { warning: 0, info: 2, total: 2 } : candidate.findings,
+        }));
+        expect(names(filterNetworkRows(withFindings, { ...NO_FILTERS, findings: WITH_FINDINGS }))).toEqual(['vlan-10', 'blue']);
+        expect(names(filterNetworkRows(withFindings, { ...NO_FILTERS, findings: WITH_WARNINGS }))).toEqual(['vlan-10']);
+        // With a text filter too, both must hold.
+        expect(names(filterNetworkRows(withFindings, { ...NO_FILTERS, findings: WITH_FINDINGS, text: 'blu' }))).toEqual(['blue']);
+        expect(anyFilterOn({ ...NO_FILTERS, findings: WITH_FINDINGS })).toBe(true);
+    });
+
     it('offers only the values present, kinds in their own order and an unstated role last', () => {
         const options = filterOptionsOf(ROWS);
         expect(options.kind.map((option) => option.label)).toEqual(['CUDN', 'UDN', 'NAD']);
@@ -61,8 +87,8 @@ describe('networksTableFilterModel', () => {
         expect(names(filterNetworkRows(ROWS, NO_FILTERS))).toEqual(names(ROWS));
         expect(names(filterNetworkRows(ROWS, { ...NO_FILTERS, kind: 'nad' }))).toEqual(['l2-no-role', 'bridge']);
         expect(names(filterNetworkRows(ROWS, { ...NO_FILTERS, role: NO_ROLE }))).toEqual(['l2-no-role', 'bridge']);
-        expect(names(filterNetworkRows(ROWS, { kind: 'cudn', role: 'Primary', topology: ANY }))).toEqual(['blue']);
-        expect(names(filterNetworkRows(ROWS, { kind: 'udn', role: ANY, topology: 'Localnet' }))).toEqual([]);
+        expect(names(filterNetworkRows(ROWS, { ...NO_FILTERS, kind: 'cudn', role: 'Primary' }))).toEqual(['blue']);
+        expect(names(filterNetworkRows(ROWS, { ...NO_FILTERS, kind: 'udn', topology: 'Localnet' }))).toEqual([]);
     });
 
     it('narrows to a folder exactly as the tree files networks in it', () => {
@@ -160,6 +186,32 @@ describe('FilteredNetworksTable', () => {
         expect(shown()).toEqual(['udn-team-green', 'cudn-blue']);
         // Kind, role and topology are filtered, not sorted.
         ['Kind', 'Topology', 'Role'].forEach((title) => expect(sortButton(title)).toBeNull());
+    });
+
+    it('filters by text as it is typed, keeping its own state when the host keeps none', async () => {
+        await render();
+        const input = container.querySelector<HTMLInputElement>('[data-testid="networks-filter-text"] input')!;
+        expect(input.getAttribute('aria-label')).toBe('Filter networks by name, namespace, physical network or subnet');
+        await act(async () => {
+            Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, 'team');
+            input.dispatchEvent(new Event('input', { bubbles: true }));
+        });
+        expect(shown()).toEqual(['udn-team-green', 'nad-team-l2-no-role', 'nad-team-bridge']);
+        expect(byTestId('networks-filter-count')?.textContent).toBe('3 of 5 networks');
+        await click(byTestId('networks-clear-filters'));
+        expect(shown()).toEqual(ALL);
+    });
+
+    it('hands changes to a host that keeps the filters, and shows a value no network has', async () => {
+        const onFiltersChange = jest.fn();
+        const onClearAll = jest.fn();
+        await render({ filters: { ...NO_FILTERS, kind: 'mystery' }, onFiltersChange, onClearAll });
+        expect(shown()).toEqual([]);
+        expect(select('Filter by kind').value).toBe('mystery');
+        await choose('Filter by findings', WITH_WARNINGS);
+        expect(onFiltersChange).toHaveBeenCalledWith({ ...NO_FILTERS, kind: 'mystery', findings: WITH_WARNINGS });
+        await click(byTestId('networks-empty-clear-filters'));
+        expect(onClearAll).toHaveBeenCalledTimes(1);
     });
 
     it('filters by kind on its own', async () => {

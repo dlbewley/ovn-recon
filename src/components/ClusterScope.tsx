@@ -10,10 +10,12 @@ import {
     clusterLogicalPath,
     clusterNetworkConfigPath,
     networksPath,
+    networksTabPath,
+    parseNetworksTabQuery,
     overviewPath,
     searchPath,
-    viewForLocation,
 } from '../routes';
+import { NetworksTableFilters, NO_FILTERS } from './networksTableFilterModel';
 import { unreadNetworksText, unreadNodeStatesText } from './listReads';
 import { ClusterSearchResultsPanel, ClusterSearchState } from './ClusterSearch';
 import NetworkConfigPanel from './NetworkConfigPanel';
@@ -126,10 +128,18 @@ export const ClusterNodesTab: React.FC<{ data: ExplorerData }> = ({ data }) => (
 export const ClusterNetworksTab: React.FC<{ data: ExplorerData; labelKey?: string }> = ({ data, labelKey }) => {
     const location = useLocation();
     const navigate = useNavigate();
-    const folder = React.useMemo(() => {
-        const view = viewForLocation({ pathname: location.pathname, search: location.search });
-        return view?.scope === 'cluster' && view.tab === 'networks' ? view.params.folder : undefined;
-    }, [location.pathname, location.search]);
+    // The folder and every filter live in the URL (ovn-recon-4uo): a reload, the back
+    // button and a shared link keep them. A change replaces the history entry, so
+    // typing in the filter does not leave an entry per letter.
+    const query = React.useMemo(() => parseNetworksTabQuery(location.search), [location.search]);
+    const folder = query.folder ?? undefined;
+    const filters = React.useMemo<NetworksTableFilters>(() => ({
+        kind: query.kind ?? NO_FILTERS.kind,
+        role: query.role ?? NO_FILTERS.role,
+        topology: query.topology ?? NO_FILTERS.topology,
+        text: query.text ?? NO_FILTERS.text,
+        findings: query.findings ?? NO_FILTERS.findings,
+    }), [query]);
     return (
         <TabBody title="OVN Recon - Networks">
             <p style={subtle}>
@@ -141,7 +151,10 @@ export const ClusterNetworksTab: React.FC<{ data: ExplorerData; labelKey?: strin
                 loaded={data.networksLoaded}
                 inputs={data.networkInputs}
                 folder={folder}
-                onClearFolder={() => navigate(networksPath())}
+                filters={filters}
+                onFiltersChange={(next) => navigate(networksTabPath({ folder, ...next }), { replace: true })}
+                onClearFolder={() => navigate(networksTabPath({ ...filters }))}
+                onClearAll={() => navigate(networksTabPath())}
                 labelKey={labelKey}
                 unread={unreadNetworksText(data.reads)}
             />

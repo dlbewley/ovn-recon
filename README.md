@@ -317,7 +317,12 @@ more". A cluster with 10 or fewer networks stays a flat list whatever you chose.
 exactly one folder.
 
 The caret on a folder opens it. Its label opens the Networks tab narrowed to the folder
-(`?folder=<dimension>:<value>`), where the table also has kind, role and topology filters.
+(`?folder=<dimension>:<value>`).
+
+The Networks table has its own filters: free text (name, namespace, physical network or subnet),
+kind, role, topology and findings. They are kept in the URL beside the folder, so a reload, the
+back button and a shared link keep the view. Name, physical network or subnets, nodes wired and
+findings sort from their headers; a third click returns to findings first.
 
 The Label option reads a label that is already on your networks. OVN Recon never writes it. There
 is no built-in key; `recon.bewley.net/folder` is one example. To put a CUDN in a folder, label it
@@ -336,7 +341,7 @@ Every view has its own URL:
 |---|---|
 | `/ovn-recon` | Cluster, Nodes tab |
 | `/ovn-recon/node-network-state` | Cluster, Nodes tab (kept for older bookmarks) |
-| `/ovn-recon/networks` | Cluster, Networks tab; `?folder=<dimension>:<value>` narrows it to a tree folder |
+| `/ovn-recon/networks` | Cluster, Networks tab; `?folder=<dimension>:<value>` narrows it to a tree folder, and `?kind=`, `?role=`, `?topology=`, `?filter=`, `?findings=` hold the table's filters |
 | `/ovn-recon/findings` | Cluster, Findings tab |
 | `/ovn-recon/network-config` | Cluster, Network config tab (the Cluster Network Operator's settings, read-only) |
 | `/ovn-recon/ovn` | Cluster, Logical topology tab (collector) |

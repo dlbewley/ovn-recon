@@ -23,6 +23,8 @@ import {
     NETWORKS_PATH,
     networkPath,
     networksFolderPath,
+    networksTabPath,
+    parseNetworksTabQuery,
     networksPath,
     nodeFindingsPath,
     nodeLogicalPath,
@@ -263,6 +265,26 @@ describe('routes (ovn-recon-gbr.2)', () => {
             for (const raw of [null, '', 'type', ':x', 'type:']) expect(parseFolderParam(raw)).toBeNull();
             expect(viewForLocation({ pathname: '/ovn-recon/networks', search: '?folder=type' }))
                 .toEqual({ scope: 'cluster', tab: 'networks', params: {} });
+        });
+
+        it('builds and reads the Networks tab filters, leaving blank ones out', () => {
+            expect(networksTabPath()).toBe(networksPath());
+            expect(networksTabPath({ kind: '', text: '' })).toBe(networksPath());
+            const query = {
+                folder: { dimension: 'namespace', value: ':cluster-scoped' },
+                kind: 'cudn',
+                role: '-',
+                topology: 'Layer2',
+                text: 'team a/vlan 10',
+                findings: 'warning',
+            };
+            const url = networksTabPath(query);
+            expect(url.startsWith(`${networksPath()}?folder=namespace::cluster-scoped&kind=cudn&role=-&topology=Layer2&filter=`)).toBe(true);
+            expect(parseNetworksTabQuery(url.slice(url.indexOf('?')))).toEqual(query);
+            expect(parseNetworksTabQuery('?kind=&filter=')).toEqual({});
+            expect(parseNetworksTabQuery(undefined)).toEqual({});
+            // The folder alone is the path a tree folder opens.
+            expect(networksTabPath({ folder: query.folder })).toBe(networksFolderPath(query.folder));
         });
     });
 });

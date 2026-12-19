@@ -8,6 +8,7 @@ import {
     FormSelect,
     FormSelectOption,
     Label,
+    SearchInput,
     Toolbar,
     ToolbarContent,
     ToolbarGroup,
@@ -23,6 +24,7 @@ import {
     FilterOption,
     filterNetworkRows,
     filterOptionsOf,
+    FINDINGS_FILTER_OPTIONS,
     folderFilterLabel,
     NetworksTableFilters,
     NO_FILTERS,
@@ -31,12 +33,13 @@ import NetworksTable from './NetworksTable';
 import type { OverviewNetworkRow } from './overviewModel';
 
 /**
- * The Networks tab's table with its filters (ovn-recon-4uo.6): selects for kind, role
- * and topology, kept here (they last while the tab is open), and the tree folder the
- * URL names, drawn as a label whose close button removes it (`onClearFolder`, which
- * goes to the plain Networks tab). When the filters leave nothing, an empty state
- * offers to clear them all. The rows' findings are the shell's, read and never
- * evaluated again.
+ * The Networks tab's table with its filters (ovn-recon-4uo.6): free text, selects for
+ * kind, role, topology and findings, and the tree folder the URL names, drawn as a
+ * label whose close button removes it (`onClearFolder`). The tab hands the filters in
+ * from the URL and takes changes back (`filters`, `onFiltersChange`), so a reload or a
+ * shared link keeps them; without those props the table keeps them itself. When the
+ * filters leave nothing, an empty state offers to clear them all. The rows' findings
+ * are the shell's, read and never evaluated again.
  */
 
 export interface FilteredNetworksTableProps {
@@ -47,6 +50,11 @@ export interface FilteredNetworksTableProps {
     folder?: NetworkFolderRef | null;
     /** Remove the folder filter. */
     onClearFolder?: () => void;
+    /** The filters, when the host keeps them (the URL); the table keeps its own otherwise. */
+    filters?: NetworksTableFilters;
+    onFiltersChange?: (filters: NetworksTableFilters) => void;
+    /** Remove the folder and every filter at once; defaults to doing each in turn. */
+    onClearAll?: () => void;
     /**
      * The label key the viewer groups networks by (ovn-recon-4uo.4), from their tree
      * preferences: what a `label:<value>` folder is read with.
@@ -74,27 +82,37 @@ const FilterSelect: React.FC<{
         >
             <FormSelectOption value={ANY} label={anyLabel} />
             {options.map((option) => <FormSelectOption key={option.value} value={option.value} label={option.label} />)}
+            {/* A value from the URL that no network has is still shown as what is chosen. */}
+            {value !== ANY && !options.some((option) => option.value === value) && (
+                <FormSelectOption value={value} label={value} />
+            )}
         </FormSelect>
     </ToolbarItem>
 );
 
 const FilteredNetworksTable: React.FC<FilteredNetworksTableProps> = ({
-    rows, loaded, inputs, folder, onClearFolder, labelKey, unread,
+    rows, loaded, inputs, folder, onClearFolder, labelKey, unread, filters: given, onFiltersChange, onClearAll,
 }) => {
-    const [filters, setFilters] = React.useState<NetworksTableFilters>(NO_FILTERS);
+    const [own, setOwn] = React.useState<NetworksTableFilters>(NO_FILTERS);
+    const filters = given ?? own;
+    const change = (next: NetworksTableFilters) => (onFiltersChange ? onFiltersChange(next) : setOwn(next));
     const options = React.useMemo(() => filterOptionsOf(rows), [rows]);
     const shown = React.useMemo(
-        () => filterNetworkRows(rows, filters, folder, { labelKey }),
-        [rows, filters, folder, labelKey],
+        () => filterNetworkRows(rows, filters, folder, { labelKey }, inputs),
+        [rows, filters, folder, labelKey, inputs],
     );
     const folderLabel = React.useMemo(
         () => (folder ? folderFilterLabel(folder, rows, { labelKey }) : undefined),
         [folder, rows, labelKey],
     );
     const filtering = anyFilterOn(filters) || Boolean(folder);
-    const set = (key: keyof NetworksTableFilters) => (value: string) => setFilters((current) => ({ ...current, [key]: value }));
+    const set = (key: keyof NetworksTableFilters) => (value: string) => change({ ...filters, [key]: value });
     const clearAll = () => {
-        setFilters(NO_FILTERS);
+        if (onClearAll) {
+            onClearAll();
+            return;
+        }
+        change(NO_FILTERS);
         if (folder) onClearFolder?.();
     };
 
@@ -107,6 +125,16 @@ const FilteredNetworksTable: React.FC<FilteredNetworksTableProps> = ({
                 style={{ marginBlockStart: 'var(--pf-t--global--spacer--md)' }}
             >
                 <ToolbarContent>
+                    <ToolbarItem>
+                        <SearchInput
+                            aria-label="Filter networks by name, namespace, physical network or subnet"
+                            placeholder="Filter by name, namespace or subnet"
+                            value={filters.text}
+                            onChange={(_event, value) => set('text')(value)}
+                            onClear={() => set('text')('')}
+                            data-testid="networks-filter-text"
+                        />
+                    </ToolbarItem>
                     <ToolbarGroup variant="filter-group">
                         <FilterSelect
                             id="networks-filter-kind"
@@ -131,6 +159,14 @@ const FilteredNetworksTable: React.FC<FilteredNetworksTableProps> = ({
                             value={filters.topology}
                             options={options.topology}
                             onChange={set('topology')}
+                        />
+                        <FilterSelect
+                            id="networks-filter-findings"
+                            label="Filter by findings"
+                            anyLabel="Any findings state"
+                            value={filters.findings}
+                            options={FINDINGS_FILTER_OPTIONS}
+                            onChange={set('findings')}
                         />
                     </ToolbarGroup>
                     {folder && folderLabel && (

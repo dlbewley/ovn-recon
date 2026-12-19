@@ -89,12 +89,67 @@ export const NETWORKS_PATH = `${BASE_PATH}/${NETWORKS_SEGMENT}`;
 export const networksPath = (): string => NETWORKS_PATH;
 
 /**
+ * What the Networks tab's query string holds (ovn-recon-4uo): a tree folder and the
+ * table's own filters, so a reload, the back button and a shared link keep them. The
+ * values are a network's kind, role, topology, part of a name, and whether it has
+ * findings; nothing about the viewer.
+ */
+export interface NetworksTabQuery {
+    folder?: NetworkFolderRef | null;
+    kind?: string;
+    role?: string;
+    topology?: string;
+    /** Free text, matched against the name, namespace and what the network carries. */
+    text?: string;
+    findings?: string;
+}
+
+/** The query parameter of each of the Networks table's filters. */
+export const NETWORKS_FILTER_PARAMS = {
+    kind: 'kind',
+    role: 'role',
+    topology: 'topology',
+    text: 'filter',
+    findings: 'findings',
+} as const;
+
+type NetworksFilterKey = keyof typeof NETWORKS_FILTER_PARAMS;
+const NETWORKS_FILTER_KEYS = Object.keys(NETWORKS_FILTER_PARAMS) as NetworksFilterKey[];
+
+/**
+ * The Networks tab with a folder and filters on it:
+ * `/ovn-recon/networks?folder=<dimension>:<value>&kind=...&filter=...`. A blank value
+ * is left out, so no filters at all is the plain tab's path.
+ */
+export const networksTabPath = (query: NetworksTabQuery = {}): string => {
+    const pairs: string[] = [];
+    if (query.folder) pairs.push(`${FOLDER_PARAM}=${encodeSelectValue(`${query.folder.dimension}:${query.folder.value}`)}`);
+    NETWORKS_FILTER_KEYS.forEach((key) => {
+        const value = query[key];
+        if (value) pairs.push(`${NETWORKS_FILTER_PARAMS[key]}=${encodeSelectValue(value)}`);
+    });
+    return pairs.length > 0 ? `${NETWORKS_PATH}?${pairs.join('&')}` : NETWORKS_PATH;
+};
+
+/** What a Networks tab query string asks for; blank and missing parameters are left out. */
+export const parseNetworksTabQuery = (search: string | undefined): NetworksTabQuery => {
+    const params = new URLSearchParams(search ?? '');
+    const query: NetworksTabQuery = {};
+    const folder = parseFolderParam(params.get(FOLDER_PARAM));
+    if (folder) query.folder = folder;
+    NETWORKS_FILTER_KEYS.forEach((key) => {
+        const value = params.get(NETWORKS_FILTER_PARAMS[key]);
+        if (value) query[key] = value;
+    });
+    return query;
+};
+
+/**
  * The Networks tab narrowed to one tree folder (ovn-recon-4uo.6):
  * `/ovn-recon/networks?folder=<dimension>:<value>`. The dimension never holds a colon,
  * so the value may.
  */
-export const networksFolderPath = ({ dimension, value }: NetworkFolderRef): string =>
-    `${NETWORKS_PATH}?${FOLDER_PARAM}=${encodeSelectValue(`${dimension}:${value}`)}`;
+export const networksFolderPath = (folder: NetworkFolderRef): string => networksTabPath({ folder });
 
 /** The folder a `?folder=` value names; null when it is blank or has no dimension or value. */
 export const parseFolderParam = (raw: string | null | undefined): NetworkFolderRef | null => {

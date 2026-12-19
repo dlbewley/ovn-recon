@@ -7,7 +7,7 @@ import {
     NETWORK_DIMENSIONS,
     NetworkFolderContext,
 } from './explorerTreeModel';
-import type { NetworkKind } from './networkPageModel';
+import { NetworkInputs, NetworkKind, networkSummaryFacts } from './networkPageModel';
 import { NETWORK_KIND_LABEL, OverviewNetworkRow } from './overviewModel';
 
 /**
@@ -17,7 +17,9 @@ import { NETWORK_KIND_LABEL, OverviewNetworkRow } from './overviewModel';
  * table keeps exactly the networks the tree files in that folder, because both read
  * the same fields through `treeNetworkOf` and the same `NETWORK_DIMENSIONS[...].folderOf`.
  * And kind, role and topology, the low-cardinality fields that make poor folders, each
- * offering only the values present. All of them must hold.
+ * offering only the values present, plus free text and whether the network has
+ * findings (ovn-recon-4uo). All of them must hold. Every one is kept in the URL
+ * (`networksTabPath`), so a reload or a shared link keeps the view.
  */
 
 /**
@@ -46,13 +48,34 @@ export const ANY = '';
 /** The role filter's value for a network that states no role (its Role cell is empty). */
 export const NO_ROLE = '-';
 
+/** The findings filter's values: any finding at all, or at least one warning. */
+export const WITH_FINDINGS = 'any';
+export const WITH_WARNINGS = 'warning';
+
 export interface NetworksTableFilters {
     kind: string;
     role: string;
     topology: string;
+    /** Free text: part of the name, namespace, or what the network carries. */
+    text: string;
+    /** `WITH_FINDINGS`, `WITH_WARNINGS`, or `ANY`. */
+    findings: string;
 }
 
-export const NO_FILTERS: NetworksTableFilters = { kind: ANY, role: ANY, topology: ANY };
+export const NO_FILTERS: NetworksTableFilters = { kind: ANY, role: ANY, topology: ANY, text: '', findings: ANY };
+
+/** The findings filter's options, fixed: it does not depend on the rows. */
+export const FINDINGS_FILTER_OPTIONS: { value: string; label: string }[] = [
+    { value: WITH_FINDINGS, label: 'With findings' },
+    { value: WITH_WARNINGS, label: 'With warnings' },
+];
+
+/** What the network carries, as the table's column reads: its physical network, bridge or subnets. */
+export const networkCarries = (row: OverviewNetworkRow, inputs: NetworkInputs): string => {
+    const value = row.record.physicalNetworkName ?? row.record.bridge
+        ?? networkSummaryFacts(row.record, inputs).find((fact) => fact.label === 'Subnets')?.value;
+    return typeof value === 'string' ? value : '';
+};
 
 export interface FilterOption {
     value: string;
@@ -84,20 +107,45 @@ export const filterOptionsOf = (rows: OverviewNetworkRow[]): NetworksFilterOptio
 };
 
 export const anyFilterOn = (filters: NetworksTableFilters): boolean =>
-    filters.kind !== ANY || filters.role !== ANY || filters.topology !== ANY;
+    filters.kind !== ANY || filters.role !== ANY || filters.topology !== ANY
+    || filters.text.trim() !== '' || filters.findings !== ANY;
 
-/** The rows every filter on keeps, in their order; a folder narrows to its own networks. */
+const hasFindings = (row: OverviewNetworkRow, filter: string): boolean => {
+    if (filter === ANY) return true;
+    if (filter === WITH_WARNINGS) return row.findings.warning > 0;
+    // Any other value on the URL is read as "with findings" rather than matching nothing.
+    return row.findings.total > 0;
+};
+
+/**
+ * The rows every filter on keeps, in their order; a folder narrows to its own networks.
+ * The text is a case-insensitive substring of the name, the namespace or, with
+ * `inputs`, what the network carries (the "Physical network or subnets" cell), each
+ * matched on its own.
+ */
 export const filterNetworkRows = (
     rows: OverviewNetworkRow[],
     filters: NetworksTableFilters,
     folder?: NetworkFolderRef | null,
     context: NetworkFolderContext = {},
-): OverviewNetworkRow[] => rows.filter((row) => (
-    (filters.kind === ANY || row.record.kind === filters.kind)
-    && (filters.role === ANY || (row.record.role || NO_ROLE) === filters.role)
-    && (filters.topology === ANY || row.record.topology === filters.topology)
-    && (!folder || inNetworkFolder(folder, treeNetworkOf(row), context))
-));
+    inputs?: NetworkInputs,
+): OverviewNetworkRow[] => {
+    const needle = filters.text.trim().toLowerCase();
+    const named = (row: OverviewNetworkRow): boolean => needle === '' || [
+        row.record.name,
+        row.record.namespace ?? '',
+        row.record.namespace ? `${row.record.namespace}/${row.record.name}` : '',
+        inputs ? networkCarries(row, inputs) : '',
+    ].some((value) => value.toLowerCase().includes(needle));
+    return rows.filter((row) => (
+        (filters.kind === ANY || row.record.kind === filters.kind)
+        && (filters.role === ANY || (row.record.role || NO_ROLE) === filters.role)
+        && (filters.topology === ANY || row.record.topology === filters.topology)
+        && hasFindings(row, filters.findings)
+        && (!folder || inNetworkFolder(folder, treeNetworkOf(row), context))
+        && named(row)
+    ));
+};
 
 /**
  * What the folder filter's label says: "Type: Secondary · Localnet", or for a label
