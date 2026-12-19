@@ -116,9 +116,12 @@ export const ClusterNodesTab: React.FC<{ data: ExplorerData }> = ({ data }) => (
 /**
  * Networks: every network, findings first, with what the networks page listed, and
  * filters (ovn-recon-4uo.6). A tree folder on the URL (`?folder=`) narrows it to that
- * folder's networks; removing the filter goes to the plain tab.
+ * folder's networks; removing the filter goes to the plain tab. A label folder
+ * (`?folder=label:<value>`, ovn-recon-4uo.4) is read with the viewer's own label key,
+ * `labelKey`, from the shell's tree preferences: the URL does not carry the key, so it
+ * means the same only to a viewer grouping by the same key.
  */
-export const ClusterNetworksTab: React.FC<{ data: ExplorerData }> = ({ data }) => {
+export const ClusterNetworksTab: React.FC<{ data: ExplorerData; labelKey?: string }> = ({ data, labelKey }) => {
     const location = useLocation();
     const navigate = useNavigate();
     const folder = React.useMemo(() => {
@@ -137,6 +140,7 @@ export const ClusterNetworksTab: React.FC<{ data: ExplorerData }> = ({ data }) =
                 inputs={data.networkInputs}
                 folder={folder}
                 onClearFolder={() => navigate(networksPath())}
+                labelKey={labelKey}
             />
         </TabBody>
     );

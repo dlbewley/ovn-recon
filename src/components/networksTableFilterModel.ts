@@ -5,6 +5,7 @@ import {
     inNetworkFolder,
     isNetworkDimension,
     NETWORK_DIMENSIONS,
+    NetworkFolderContext,
 } from './explorerTreeModel';
 import type { NetworkKind } from './networkPageModel';
 import { NETWORK_KIND_LABEL, OverviewNetworkRow } from './overviewModel';
@@ -33,6 +34,7 @@ export const treeNetworkOf = (row: OverviewNetworkRow, matches?: number): Explor
         cniType: record.cniType,
         clusterDefault: record.clusterDefault,
         physicalNetworkName: record.physicalNetworkName,
+        labels: record.resource?.metadata?.labels,
     };
     return record.namespace === undefined
         ? { kind: record.kind, name: record.name, findings, matches, ...grouping }
@@ -89,20 +91,28 @@ export const filterNetworkRows = (
     rows: OverviewNetworkRow[],
     filters: NetworksTableFilters,
     folder?: NetworkFolderRef | null,
+    context: NetworkFolderContext = {},
 ): OverviewNetworkRow[] => rows.filter((row) => (
     (filters.kind === ANY || row.record.kind === filters.kind)
     && (filters.role === ANY || (row.record.role || NO_ROLE) === filters.role)
     && (filters.topology === ANY || row.record.topology === filters.topology)
-    && (!folder || inNetworkFolder(folder, treeNetworkOf(row)))
+    && (!folder || inNetworkFolder(folder, treeNetworkOf(row), context))
 ));
 
 /**
- * What the folder filter's label says: "Type: Secondary · Localnet". A folder no
- * network is in, or of a dimension the tree does not have, is named as the URL spells
- * it, so the user can see what is being asked for and remove it.
+ * What the folder filter's label says: "Type: Secondary · Localnet", or for a label
+ * folder the key, "example.com/team: payments". A folder no network is in, or of a
+ * dimension the tree does not have (or that this viewer cannot make: a label folder
+ * with no key set), is named as the URL spells it, so the user can see what is being
+ * asked for and remove it.
  */
-export const folderFilterLabel = (folder: NetworkFolderRef, rows: OverviewNetworkRow[]): string => {
-    const found = findNetworkFolder(folder, rows.map((row) => treeNetworkOf(row)));
-    const dimension = isNetworkDimension(folder.dimension) ? NETWORK_DIMENSIONS[folder.dimension].label : folder.dimension;
+export const folderFilterLabel = (
+    folder: NetworkFolderRef,
+    rows: OverviewNetworkRow[],
+    context: NetworkFolderContext = {},
+): string => {
+    const found = findNetworkFolder(folder, rows.map((row) => treeNetworkOf(row)), context);
+    const known = isNetworkDimension(folder.dimension) ? NETWORK_DIMENSIONS[folder.dimension] : undefined;
+    const dimension = (known && (known.filterLabel ? known.filterLabel(context) : known.label)) ?? folder.dimension;
     return `${dimension}: ${found ? found.folder.label : folder.value}`;
 };

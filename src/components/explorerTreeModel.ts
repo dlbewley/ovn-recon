@@ -36,6 +36,11 @@ import { NETWORK_KIND_LABEL } from './overviewModel';
  * A folder is also a place to go (ovn-recon-4uo.6): the Networks tab narrowed to it,
  * `?folder=<dimension>:<value>`. While that URL is open the folder is the selection
  * (`selectedItemId` with the tree's networks), and so it and Networks are open.
+ *
+ * Dimensions: Type (ovn-recon-4uo.1), Namespace and Physical network (ovn-recon-4uo.3),
+ * and a label the user names (ovn-recon-4uo.4). The label is read, never written: OVN
+ * Recon offers no way to move a network between folders. Users label with oc or the
+ * console.
  */
 
 /** How many networks the tree lists before "Show N more", ungrouped (`groupBy: 'none'`). */
@@ -117,8 +122,16 @@ export type ExplorerTreeNetwork = NetworkAddress & {
     cniType?: string;
     /** The NAD of the cluster's default pod network: listed first, in no folder. */
     clusterDefault?: boolean;
-    /** A Localnet network's physical network. Not read yet: for the physical-network dimension. */
+    /**
+     * A Localnet network's physical network, read or inferred (the record says which;
+     * the tree does not mark an inferred one). The Physical network folders (ovn-recon-4uo.3).
+     */
     physicalNetworkName?: string;
+    /**
+     * The CUDN's, UDN's or NAD's own labels, for the Label folders (ovn-recon-4uo.4). A NAD
+     * a CUDN or UDN generated is not listed on its own, so its owner's labels are what count.
+     */
+    labels?: Record<string, string>;
 };
 
 // --- Network folders (ovn-recon-4uo.1) ---------------------------------------------------
@@ -127,7 +140,7 @@ export type ExplorerTreeNetwork = NetworkAddress & {
  * What the Networks group is grouped by. 'none' is the flat list; every other value is
  * a dimension with an entry in `NETWORK_DIMENSIONS`.
  */
-export type NetworkGroupBy = 'none' | 'type';
+export type NetworkGroupBy = 'none' | 'type' | 'namespace' | 'physical-network' | 'label';
 /** A dimension that makes folders: every `NetworkGroupBy` but 'none'. */
 export type NetworkDimensionId = Exclude<NetworkGroupBy, 'none'>;
 /** What the shell groups by until the user chooses (ovn-recon-4uo.2). */
@@ -136,7 +149,39 @@ export const DEFAULT_NETWORK_GROUP_BY: NetworkGroupBy = 'type';
 export const NETWORK_GROUP_BY_OPTIONS: ReadonlyArray<{ value: NetworkGroupBy; label: string }> = [
     { value: 'none', label: 'None' },
     { value: 'type', label: 'Type' },
+    { value: 'namespace', label: 'Namespace' },
+    { value: 'physical-network', label: 'Physical network' },
+    // The tree asks for the key right under the menu.
+    { value: 'label', label: 'Label\u2026' },
 ];
+
+/**
+ * What a dimension may need besides the network (ovn-recon-4uo.4): the label key the
+ * user groups by, from their tree preferences. Every caller that asks which folder a
+ * network is in (the tree, the selection, the Networks tab's folder filter) passes the
+ * same one, so tree and table cannot disagree.
+ */
+export interface NetworkFolderContext {
+    /** The label key to group by; unset, or not a valid key, groups nothing. */
+    labelKey?: string;
+}
+
+const DNS_LABEL = '[a-z0-9]([-a-z0-9]*[a-z0-9])?';
+const LABEL_PREFIX = new RegExp(`^${DNS_LABEL}(\\.${DNS_LABEL})*$`);
+const LABEL_NAME = /^[A-Za-z0-9]([-A-Za-z0-9_.]*[A-Za-z0-9])?$/;
+
+/**
+ * A Kubernetes label key: an optional DNS subdomain prefix of at most 253 characters and
+ * a slash, then a name of at most 63, alphanumeric at both ends with `-`, `_` and `.` inside.
+ */
+export const isValidLabelKey = (key: unknown): key is string => {
+    if (typeof key !== 'string' || key === '') return false;
+    const slash = key.indexOf('/');
+    const prefix = slash < 0 ? undefined : key.slice(0, slash);
+    const name = slash < 0 ? key : key.slice(slash + 1);
+    if (prefix !== undefined && (prefix.length > 253 || !LABEL_PREFIX.test(prefix))) return false;
+    return name.length <= 63 && LABEL_NAME.test(name);
+};
 
 /** One folder of a dimension: `value` goes into the folder's id, `label` is what is drawn. */
 export interface NetworkFolder {
@@ -152,9 +197,17 @@ export interface NetworkDimension {
      * folders. Two networks are in the same folder when the values are equal; the label
      * drawn is the first one seen for a value.
      */
-    folderOf: (network: ExplorerTreeNetwork) => NetworkFolder | undefined;
+    folderOf: (network: ExplorerTreeNetwork, context: NetworkFolderContext) => NetworkFolder | undefined;
     /** The dimension's own order of folders (folders holding findings are put first after it). */
     compare: (a: NetworkFolder, b: NetworkFolder) => number;
+    /**
+     * What the Networks tab's folder filter calls the dimension, when it is not `label`
+     * (the Label folders are named by their key). Undefined: this viewer cannot make
+     * the dimension's folders, and a folder URL of it is treated as an unknown one.
+     */
+    filterLabel?: (context: NetworkFolderContext) => string | undefined;
+    /** The dimension cannot group without its context (a label key): with none, the list is flat. */
+    usable?: (context: NetworkFolderContext) => boolean;
 }
 
 /**
@@ -163,8 +216,15 @@ export interface NetworkDimension {
  * (ovn-recon-4uo.2). The tree and the shell's selection both ask here, so a folder URL
  * on such a cluster selects Cluster rather than a folder that is not drawn.
  */
-export const effectiveNetworkGroupBy = (groupBy: NetworkGroupBy, networkCount: number): NetworkGroupBy =>
-    (networkCount <= TREE_NETWORK_LIMIT ? 'none' : groupBy);
+export const effectiveNetworkGroupBy = (
+    groupBy: NetworkGroupBy,
+    networkCount: number,
+    context: NetworkFolderContext = {},
+): NetworkGroupBy => {
+    if (networkCount <= TREE_NETWORK_LIMIT || groupBy === 'none') return 'none';
+    // "Label…" with no valid key groups nothing (ovn-recon-4uo.4).
+    return NETWORK_DIMENSIONS[groupBy].usable?.(context) === false ? 'none' : groupBy;
+};
 
 /** A folder's id: stable, so it can be kept in `openGroups` and `uncapped`. */
 export const networkFolderId = (dimension: NetworkDimensionId, value: string): string =>
@@ -175,8 +235,12 @@ export const isNetworkDimension = (dimension: string): dimension is NetworkDimen
     Object.prototype.hasOwnProperty.call(NETWORK_DIMENSIONS, dimension);
 
 /** The network is in the folder: the dimension puts it there, exactly as the tree does. */
-export const inNetworkFolder = (ref: NetworkFolderRef, network: ExplorerTreeNetwork): boolean =>
-    isNetworkDimension(ref.dimension) && NETWORK_DIMENSIONS[ref.dimension].folderOf(network)?.value === ref.value;
+export const inNetworkFolder = (
+    ref: NetworkFolderRef,
+    network: ExplorerTreeNetwork,
+    context: NetworkFolderContext = {},
+): boolean =>
+    isNetworkDimension(ref.dimension) && NETWORK_DIMENSIONS[ref.dimension].folderOf(network, context)?.value === ref.value;
 
 /**
  * The folder a URL names, as these networks make it (ovn-recon-4uo.6): undefined for a
@@ -185,11 +249,12 @@ export const inNetworkFolder = (ref: NetworkFolderRef, network: ExplorerTreeNetw
 export const findNetworkFolder = (
     ref: NetworkFolderRef,
     networks: ExplorerTreeNetwork[],
+    context: NetworkFolderContext = {},
 ): { dimension: NetworkDimensionId; folder: NetworkFolder } | undefined => {
     if (!isNetworkDimension(ref.dimension)) return undefined;
     const dimension = NETWORK_DIMENSIONS[ref.dimension];
     for (const network of networks) {
-        const folder = dimension.folderOf(network);
+        const folder = dimension.folderOf(network, context);
         if (folder?.value === ref.value) return { dimension: ref.dimension, folder };
     }
     return undefined;
@@ -227,20 +292,87 @@ const typeFolderOf = (network: ExplorerTreeNetwork): NetworkFolder | undefined =
     return typeFolder(`${role}-${topology}`);
 };
 
+// Values of the folders a dimension makes itself, rather than from a name or label value
+// it reads. Each starts with a colon, which no namespace name, physical network name
+// (OVN-Kubernetes refuses `:` and `,` there) or label value can hold, so none can
+// collide with a real one. A folder URL carries them as written: `namespace::cluster-scoped`.
+export const CLUSTER_SCOPED_FOLDER: NetworkFolder = { value: ':cluster-scoped', label: 'Cluster-scoped' };
+export const NO_PHYSICAL_NETWORK_FOLDER: NetworkFolder = { value: ':none', label: 'No physical network' };
+export const UNLABELLED_FOLDER: NetworkFolder = { value: ':unlabelled', label: 'Unlabelled' };
+/** A label set to the empty string, which Kubernetes allows: a folder of its own. */
+export const EMPTY_LABEL_VALUE_FOLDER: NetworkFolder = { value: ':empty', label: '(empty)' };
+
+const byName = (a: NetworkFolder, b: NetworkFolder): number =>
+    a.label.localeCompare(b.label, undefined, { numeric: true });
+
+/** `first` ahead of every other folder, `last` after them, the rest by name. */
+const byNameWith = (pinned: { first?: NetworkFolder; last?: NetworkFolder }) =>
+    (a: NetworkFolder, b: NetworkFolder): number => {
+        const rank = (folder: NetworkFolder): number =>
+            (folder.value === pinned.first?.value ? 0 : folder.value === pinned.last?.value ? 2 : 1);
+        return rank(a) - rank(b) || byName(a, b);
+    };
+
+/**
+ * Namespace (ovn-recon-4uo.3): a UDN or NAD under its namespace, every CUDN under one
+ * Cluster-scoped folder (listing a CUDN under each namespace it selects would repeat it).
+ */
+const namespaceFolderOf = (network: ExplorerTreeNetwork): NetworkFolder | undefined => {
+    if (network.clusterDefault) return undefined;
+    if (network.kind === 'cudn' || !network.namespace) return CLUSTER_SCOPED_FOLDER;
+    return { value: network.namespace, label: network.namespace };
+};
+
+/** Physical network (ovn-recon-4uo.3): what rides on physnet X. */
+const physicalNetworkFolderOf = (network: ExplorerTreeNetwork): NetworkFolder | undefined => {
+    if (network.clusterDefault) return undefined;
+    const name = network.physicalNetworkName;
+    return (network.topology ?? '').toLowerCase() === 'localnet' && name
+        ? { value: name, label: name }
+        : NO_PHYSICAL_NETWORK_FOLDER;
+};
+
+/** Label (ovn-recon-4uo.4): the value of the key the user names, read from the network's own labels. */
+const labelFolderOf = (network: ExplorerTreeNetwork, { labelKey }: NetworkFolderContext): NetworkFolder | undefined => {
+    if (network.clusterDefault || !isValidLabelKey(labelKey)) return undefined;
+    const value = network.labels?.[labelKey];
+    if (value === undefined) return UNLABELLED_FOLDER;
+    return value === '' ? EMPTY_LABEL_VALUE_FOLDER : { value, label: value };
+};
+
 /**
  * Every dimension the Networks group can be grouped by. To add one (namespace,
- * physical network, a label): add its name to `NetworkGroupBy`, and an entry here that
- * says which folder a network is in and how folders are ordered. `buildExplorerTree`
- * does the rest (ids, counts, badges, opening, the cap), and `ExplorerTree` draws
- * whatever comes back. A dimension that needs a field the tree's networks lack adds it
- * to `ExplorerTreeNetwork` and to the shell's `treeNetworks`; one that needs a
- * parameter (a label key) will have to widen `folderOf`.
+ * physical network, a label): add its name to `NetworkGroupBy`, a row to
+ * `NETWORK_GROUP_BY_OPTIONS`, and an entry here that says which folder a network is in
+ * and how folders are ordered. `buildExplorerTree` does the rest (ids, counts, badges,
+ * opening, the cap), and `ExplorerTree` draws whatever comes back. A dimension that
+ * needs a field the tree's networks lack adds it to `ExplorerTreeNetwork` and to
+ * `treeNetworkOf`; one that needs a parameter reads it from `NetworkFolderContext`.
  */
 export const NETWORK_DIMENSIONS: Record<NetworkDimensionId, NetworkDimension> = {
     type: {
         label: 'Type',
         folderOf: typeFolderOf,
         compare: (a, b) => typeFolderRank(a) - typeFolderRank(b),
+    },
+    namespace: {
+        label: 'Namespace',
+        folderOf: namespaceFolderOf,
+        compare: byNameWith({ first: CLUSTER_SCOPED_FOLDER }),
+    },
+    'physical-network': {
+        label: 'Physical network',
+        folderOf: physicalNetworkFolderOf,
+        compare: byNameWith({ last: NO_PHYSICAL_NETWORK_FOLDER }),
+    },
+    label: {
+        label: 'Label',
+        folderOf: labelFolderOf,
+        compare: byNameWith({ last: UNLABELLED_FOLDER }),
+        // Named by the key: "example.com/team: payments". A folder URL is meaningful only to
+        // a viewer grouping by the same key; with none, it is an unknown folder.
+        filterLabel: ({ labelKey }) => (isValidLabelKey(labelKey) ? labelKey : undefined),
+        usable: ({ labelKey }) => isValidLabelKey(labelKey),
     },
 };
 
@@ -262,6 +394,8 @@ export interface ExplorerTreeInput {
     uncapped?: ReadonlySet<string>;
     /** What to group the networks by; 'none' (the default here) is the flat list. */
     groupBy?: NetworkGroupBy;
+    /** The label key, for `groupBy: 'label'` (ovn-recon-4uo.4). */
+    labelKey?: string;
     /** The selected item's id (`selectedItemId`), or null. */
     selectedId: string | null;
     /**
@@ -292,12 +426,14 @@ export const networkItemId = (network: Pick<ExplorerTreeNetwork, 'kind' | 'name'
  */
 export const selectedItemId = (
     view: ExplorerView | null,
-    folders?: { groupBy: NetworkGroupBy; networks: ExplorerTreeNetwork[] },
+    folders?: { groupBy: NetworkGroupBy; networks: ExplorerTreeNetwork[]; labelKey?: string },
 ): string | null => {
     if (!view) return null;
     if (view.scope === 'cluster') {
         const ref = view.tab === 'networks' ? view.params.folder : undefined;
-        const found = ref && folders && folders.groupBy === ref.dimension ? findNetworkFolder(ref, folders.networks) : undefined;
+        const found = ref && folders && folders.groupBy === ref.dimension
+            ? findNetworkFolder(ref, folders.networks, { labelKey: folders.labelKey })
+            : undefined;
         return found ? networkFolderId(found.dimension, found.folder.value) : CLUSTER_ITEM_ID;
     }
     if (view.scope === 'node') return nodeItemId(view.params.node);
@@ -354,6 +490,7 @@ export const buildExplorerTree = ({
     showAllNetworks = false,
     uncapped,
     groupBy = 'none',
+    labelKey,
     selectedId,
     findingsOnly = false,
     matchesOnly = false,
@@ -399,7 +536,10 @@ export const buildExplorerTree = ({
             return {
             id: networkItemId(network),
             kind: 'network',
-            label: networkLabel(network),
+            // Inside a namespace folder the namespace goes without saying (the filter still reads it).
+            label: groupBy === 'namespace' && namespaceFolderOf(network)?.value === network.namespace
+                ? network.name
+                : networkLabel(network),
             detail: NETWORK_KIND_LABEL[network.kind],
             network: network.namespace === undefined
                 ? { kind: network.kind, name: network.name }
@@ -444,7 +584,8 @@ export const buildExplorerTree = ({
         networkChildren = capped(NETWORKS_GROUP_ID, networkItems, limit);
     } else {
         const dimension = NETWORK_DIMENSIONS[groupBy];
-        const folderOfItem = new Map(networks.map((network) => [networkItemId(network), dimension.folderOf(network)]));
+        const context: NetworkFolderContext = { labelKey };
+        const folderOfItem = new Map(networks.map((network) => [networkItemId(network), dimension.folderOf(network, context)]));
         const loose: ExplorerTreeItem[] = [];
         // Only what the filter left: a folder with no member to list is not drawn.
         const folders = new Map<string, { folder: NetworkFolder; members: ExplorerTreeItem[] }>();

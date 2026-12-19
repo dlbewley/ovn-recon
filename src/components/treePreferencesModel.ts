@@ -1,6 +1,6 @@
 import * as React from 'react';
 
-import { DEFAULT_NETWORK_GROUP_BY, NETWORK_GROUP_BY_OPTIONS, NetworkGroupBy } from './explorerTreeModel';
+import { DEFAULT_NETWORK_GROUP_BY, isValidLabelKey, NETWORK_GROUP_BY_OPTIONS, NetworkGroupBy } from './explorerTreeModel';
 
 /**
  * What the explorer remembers about its tree (ovn-recon-gbr.9), and where.
@@ -40,6 +40,11 @@ export interface TreePreferences {
     collapsed: boolean;
     /** What the Networks group is grouped by (ovn-recon-4uo.2); absent in older stored values. */
     networkGroupBy: NetworkGroupBy;
+    /**
+     * The label key the Networks group is grouped by with "Label…" (ovn-recon-4uo.4).
+     * Unset until the user names one; a stored key that is not a valid label key is dropped.
+     */
+    networkLabelKey?: string;
 }
 
 export const DEFAULT_TREE_PREFERENCES: TreePreferences = {
@@ -71,6 +76,7 @@ export const sanitizeTreePreferences = (stored: unknown): TreePreferences => {
         // A value this build has no folders for (an older or newer plugin wrote it) is the default.
         networkGroupBy: NETWORK_GROUP_BY_OPTIONS.find((option) => option.value === value.networkGroupBy)?.value
             ?? DEFAULT_NETWORK_GROUP_BY,
+        ...(isValidLabelKey(value.networkLabelKey) ? { networkLabelKey: value.networkLabelKey } : {}),
     };
 };
 

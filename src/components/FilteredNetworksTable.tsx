@@ -47,6 +47,11 @@ export interface FilteredNetworksTableProps {
     folder?: NetworkFolderRef | null;
     /** Remove the folder filter. */
     onClearFolder?: () => void;
+    /**
+     * The label key the viewer groups networks by (ovn-recon-4uo.4), from their tree
+     * preferences: what a `label:<value>` folder is read with.
+     */
+    labelKey?: string;
 }
 
 const FilterSelect: React.FC<{
@@ -71,11 +76,19 @@ const FilterSelect: React.FC<{
     </ToolbarItem>
 );
 
-const FilteredNetworksTable: React.FC<FilteredNetworksTableProps> = ({ rows, loaded, inputs, folder, onClearFolder }) => {
+const FilteredNetworksTable: React.FC<FilteredNetworksTableProps> = ({
+    rows, loaded, inputs, folder, onClearFolder, labelKey,
+}) => {
     const [filters, setFilters] = React.useState<NetworksTableFilters>(NO_FILTERS);
     const options = React.useMemo(() => filterOptionsOf(rows), [rows]);
-    const shown = React.useMemo(() => filterNetworkRows(rows, filters, folder), [rows, filters, folder]);
-    const folderLabel = React.useMemo(() => (folder ? folderFilterLabel(folder, rows) : undefined), [folder, rows]);
+    const shown = React.useMemo(
+        () => filterNetworkRows(rows, filters, folder, { labelKey }),
+        [rows, filters, folder, labelKey],
+    );
+    const folderLabel = React.useMemo(
+        () => (folder ? folderFilterLabel(folder, rows, { labelKey }) : undefined),
+        [folder, rows, labelKey],
+    );
     const filtering = anyFilterOn(filters) || Boolean(folder);
     const set = (key: keyof NetworksTableFilters) => (value: string) => setFilters((current) => ({ ...current, [key]: value }));
     const clearAll = () => {

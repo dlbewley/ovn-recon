@@ -295,9 +295,11 @@ const OvnReconApp: React.FC = () => {
         [data.networkRows, marks],
     );
     // A folder on the Networks tab's URL is the selection while the tree draws it (ovn-recon-4uo.6).
+    const labelKey = preferences.networkLabelKey;
     const selectedId = selectedItemId(view, {
-        groupBy: effectiveNetworkGroupBy(preferences.networkGroupBy, treeNetworks.length),
+        groupBy: effectiveNetworkGroupBy(preferences.networkGroupBy, treeNetworks.length, { labelKey }),
         networks: treeNetworks,
+        labelKey,
     });
 
     const selectItem = (item: ExplorerTreeItem) => {
@@ -410,6 +412,8 @@ const OvnReconApp: React.FC = () => {
                     uncapped={uncapped}
                     groupBy={preferences.networkGroupBy}
                     onGroupByChange={(networkGroupBy) => setPreferences({ networkGroupBy })}
+                    labelKey={labelKey}
+                    onLabelKeyChange={(networkLabelKey) => setPreferences({ networkLabelKey })}
                     findingsOnly={findingsOnly}
                     onFindingsOnlyChange={setFindingsOnly}
                     matchesOnly={matchesOnly}
@@ -481,7 +485,7 @@ const OvnReconApp: React.FC = () => {
                             <Routes>
                                 <Route index element={<ClusterIndex view={view} data={data} />} />
                                 <Route path={SHELL_ROUTES.nodesAlias} element={<ClusterIndex view={view} data={data} />} />
-                                <Route path={SHELL_ROUTES.networks} element={<ClusterNetworksTab data={data} />} />
+                                <Route path={SHELL_ROUTES.networks} element={<ClusterNetworksTab data={data} labelKey={labelKey} />} />
                                 <Route path={SHELL_ROUTES.findings} element={<ClusterFindingsTab data={data} />} />
                                 <Route path={SHELL_ROUTES.networkConfig} element={<ClusterNetworkConfigTab data={data} />} />
                                 <Route path={SHELL_ROUTES.clusterLogical} element={<ClusterLogicalTab />} />
