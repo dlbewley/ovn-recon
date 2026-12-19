@@ -24,9 +24,53 @@ spec:
       kind: OvnRecon
       name: ovnrecons.recon.bewley.net
       specDescriptors:
+      - description: |-
+          Enabled auto-registers the plugin in the Console operator configuration.
+          Defaults to true — the plugin appears in the console without further
+          action. Set false to deploy the plugin resources without registering.
+        displayName: Show OVN Recon in the console
+        path: consolePlugin.enabled
+      - description: |-
+          ResourceTabs adds an "OVN Recon" tab to the Node,
+          ClusterUserDefinedNetwork, UserDefinedNetwork and
+          NetworkAttachmentDefinition details pages. Defaults to false.
+        displayName: OVN Recon tab on resource pages
+        path: consolePlugin.integration.resourceTabs
+      - description: |-
+          ResourceActions adds an "Open in OVN Recon" action to the actions menu
+          of Node, ClusterUserDefinedNetwork, UserDefinedNetwork and
+          NetworkAttachmentDefinition resources. Defaults to false.
+        displayName: Open in OVN Recon action
+        path: consolePlugin.integration.resourceActions
+      - description: |-
+          Enabled logs every HTTP request served by the plugin backend.
+          Defaults to false.
+        displayName: Access log
+        path: consolePlugin.logging.accessLog.enabled
+      - description: |-
+          Enabled toggles logical topology features backed by the collector service.
+          Defaults to true; set false to disable the collector and the logical views.
+        displayName: Collector and logical topology views
+        path: collector.enabled
+      - description: Cache controls collector-side snapshot caching.
+        displayName: Cache
+        path: collector.cache
+        x-descriptors:
+        - urn:alm:descriptor:com.tectonic.ui:fieldDependency:collector.enabled:true
       - description: Enabled toggles the snapshot cache. Defaults to true.
         displayName: Snapshot cache
         path: collector.cache.enabled
+      - description: TTLSeconds is how long a cached zone snapshot stays fresh. Defaults
+          to 120.
+        displayName: Seconds a snapshot stays fresh
+        path: collector.cache.ttlSeconds
+        x-descriptors:
+        - urn:alm:descriptor:com.tectonic.ui:fieldDependency:collector.cache.enabled:true
+      - description: Storage selects the volume backing the cache directory.
+        displayName: Storage
+        path: collector.cache.storage
+        x-descriptors:
+        - urn:alm:descriptor:com.tectonic.ui:fieldDependency:collector.cache.enabled:true
       - description: |-
           Managed has the operator create and own the claim (RWO, owner-referenced
           to the OvnRecon for garbage collection), so PVC caching needs no
@@ -37,10 +81,35 @@ spec:
         displayName: Operator-managed volume claim
         path: collector.cache.storage.managed
       - description: |-
-          Enabled toggles logical topology features backed by the collector service.
-          Defaults to true; set false to disable the collector and the logical views.
-        displayName: Collector and logical topology views
-        path: collector.enabled
+          Size of the managed claim. Defaults to 1Gi: deliberately generous, the
+          cache needs only a few MiB, but some provisioners enforce minimum sizes.
+        displayName: Claim size
+        path: collector.cache.storage.size
+        x-descriptors:
+        - urn:alm:descriptor:com.tectonic.ui:fieldDependency:collector.cache.storage.managed:true
+      - description: StorageClassName for the managed claim; empty uses the cluster
+          default.
+        displayName: Claim storage class
+        path: collector.cache.storage.storageClassName
+        x-descriptors:
+        - urn:alm:descriptor:com.tectonic.ui:fieldDependency:collector.cache.storage.managed:true
+      - description: |-
+          ProbeNamespaces defines namespaces where collector is allowed to probe OVN pods.
+          Defaults to openshift-ovn-kubernetes and openshift-frr-k8s.
+        displayName: Probe namespaces
+        path: collector.probeNamespaces
+        x-descriptors:
+        - urn:alm:descriptor:com.tectonic.ui:fieldDependency:collector.enabled:true
+      - description: Image configuration for the OVN collector container image.
+        displayName: Image
+        path: collector.image
+        x-descriptors:
+        - urn:alm:descriptor:com.tectonic.ui:fieldDependency:collector.enabled:true
+      - description: Logging controls for the collector service.
+        displayName: Logging
+        path: collector.logging
+        x-descriptors:
+        - urn:alm:descriptor:com.tectonic.ui:fieldDependency:collector.enabled:true
       - description: |-
           IncludeProbeOutput logs the raw output of every ovn-nbctl/ovn-sbctl
           probe command the collector runs. Verbose — each snapshot logs the
@@ -49,34 +118,31 @@ spec:
         displayName: Log raw probe output
         path: collector.logging.includeProbeOutput
       - description: |-
-          Enabled auto-registers the plugin in the Console operator configuration.
-          Defaults to true — the plugin appears in the console without further
-          action. Set false to deploy the plugin resources without registering.
-        displayName: Show OVN Recon in the console
-        path: consolePlugin.enabled
-      - description: |-
-          ResourceActions adds an "Open in OVN Recon" action to the actions menu
-          of Node, ClusterUserDefinedNetwork, UserDefinedNetwork and
-          NetworkAttachmentDefinition resources. Defaults to false.
-        displayName: Open in OVN Recon action
-        path: consolePlugin.integration.resourceActions
-      - description: |-
-          ResourceTabs adds an "OVN Recon" tab to the Node,
-          ClusterUserDefinedNetwork, UserDefinedNetwork and
-          NetworkAttachmentDefinition details pages. Defaults to false.
-        displayName: OVN Recon tab on resource pages
-        path: consolePlugin.integration.resourceTabs
-      - description: |-
-          Enabled logs every HTTP request served by the plugin backend.
-          Defaults to false.
-        displayName: Access log
-        path: consolePlugin.logging.accessLog.enabled
+          MCP configures the read-only Model Context Protocol server the
+          collector serves at /mcp, and its registration with an MCP gateway.
+          Off by default.
+        displayName: MCP server
+        path: mcp
+        x-descriptors:
+        - urn:alm:descriptor:com.tectonic.ui:fieldDependency:collector.enabled:true
       - description: |-
           Enabled turns on the collector's MCP endpoint and, when a gateway is
           resolved, its registration. Defaults to false. It needs the collector
           (spec.collector.enabled), which serves the endpoint.
-        displayName: MCP server
+        displayName: Enable the MCP server
         path: mcp.enabled
+      - description: Gateway selects the MCP gateway the endpoint is registered with.
+        displayName: Gateway
+        path: mcp.gateway
+        x-descriptors:
+        - urn:alm:descriptor:com.tectonic.ui:fieldDependency:mcp.enabled:true
+      - description: |-
+          Auth says who checks a caller of the endpoint: a gateway in front of
+          the collector (the default), or the collector itself.
+        displayName: Authentication
+        path: mcp.auth
+        x-descriptors:
+        - urn:alm:descriptor:com.tectonic.ui:fieldDependency:mcp.enabled:true
       version: v1beta1
   description: |-
     OVN Recon Operator manages the OVN Recon OpenShift Console Plugin deployment and registration.
