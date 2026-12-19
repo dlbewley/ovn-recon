@@ -28,12 +28,14 @@ interface MockWatched {
 // [data, loaded, error] by `group/kind/name`; anything else loads as empty.
 const mockObjects: Record<string, [unknown, boolean, unknown]> = {};
 const mockRequests: MockWatched[] = [];
+// The user may read the named objects but list nothing, as with a role on these objects alone.
+let mockListsForbidden = false;
 
 jest.mock('@openshift-console/dynamic-plugin-sdk', () => ({
     DocumentTitle: ({ children }: { children: React.ReactNode }) => <span data-testid="document-title">{children}</span>,
     useK8sWatchResource: (resource: MockWatched) => {
         mockRequests.push(resource);
-        if (resource.isList) return [[], true, undefined];
+        if (resource.isList) return mockListsForbidden ? [[], true, { code: 403, message: 'forbidden' }] : [[], true, undefined];
         const { group = 'core', kind } = resource.groupVersionKind;
         return mockObjects[`${group}/${kind}/${resource.name}`] ?? [undefined, true, { code: 404, message: 'not found' }];
     },
@@ -61,6 +63,7 @@ describe('the Network config tab, drawn by the shell', () => {
         root = createRoot(container);
         Object.keys(mockObjects).forEach((key) => delete mockObjects[key]);
         mockRequests.length = 0;
+        mockListsForbidden = false;
         Object.entries(KEYS).forEach(([id, key]) => { mockObjects[key] = [fixture[id], true, undefined]; });
         global.fetch = jest.fn().mockRejectedValue(new Error('no collector in this test')) as unknown as typeof fetch;
     });
@@ -97,7 +100,13 @@ describe('the Network config tab, drawn by the shell', () => {
         expect(chips.map(text)).toEqual([
             'Network type: OVNKubernetes', 'Gateway mode: Shared', 'Transport: Geneve', 'MTU: 1400', 'IPsec: Disabled', 'Routing: None',
         ]);
-        chips.forEach((chip) => expect(chip.getAttribute('href')).toBe(clusterNetworkConfigPath()));
+        // Each chip opens its own setting, and the setting is there to be opened.
+        expect(chips.map((chip) => chip.getAttribute('href'))).toEqual([
+            'network-type', 'routing-via-host', 'transport', 'cluster-mtu', 'ipsec-mode', 'route-advertisements',
+        ].map((id) => clusterNetworkConfigPath(id)));
+        await act(async () => { chips[1].dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true })); });
+        expect(row('routing-via-host')!.getAttribute('aria-current')).toBe('true');
+        chips.forEach((chip) => expect(document.getElementById(chip.getAttribute('href')!.split('#')[1])).not.toBeNull());
     });
 
     it('draws the grouped settings, each set or left to its default, with its source', async () => {
@@ -123,8 +132,7 @@ describe('the Network config tab, drawn by the shell', () => {
         const panel = byTestId('network-config')!;
         const cards = [...panel.querySelectorAll('[data-testid="network-config-capabilities"], [data-testid^="network-config-section-"]')];
         expect(cards[0].getAttribute('data-testid')).toBe('network-config-capabilities');
-        expect([...panel.querySelectorAll('[data-testid^="network-config-capability-"]')]
-            .filter((element) => element.tagName === 'SECTION')
+        expect([...panel.querySelectorAll('tbody[data-testid^="network-config-capability-"]')]
             .map((element) => element.getAttribute('data-testid')!.replace('network-config-capability-', ''))).toEqual([
             'route-advertisements', 'evpn', 'no-overlay', 'uplink-optional', 'multi-network-policy', 'ipsec', 'hybrid-overlay',
         ]);
@@ -137,11 +145,29 @@ describe('the Network config tab, drawn by the shell', () => {
         expect(text(forwarding)).toContain('Not met');
         expect(text(forwarding)).toContain('Restricted');
         expect(text(forwarding)).toContain('spec.defaultNetwork.ovnKubernetesConfig.gatewayConfig.ipForwarding');
+        // What is missing is said without opening the row; what is met is not.
+        const missing = text(evpn.querySelector('[data-testid="network-config-capability-missing"]'));
+        expect(missing).toContain('IP forwarding is Global (now: Restricted)');
+        expect(missing).not.toContain('bare metal');
         expect(evpn.querySelector('[data-testid="network-config-prerequisite-platform-bare-metal"]')!.getAttribute('data-state')).toBe('met');
         expect(text(byTestId('network-config-capability-no-overlay'))).toContain('Feature gate NoOverlayMode is enabled');
         // Lists load as empty here: no RouteAdvertisements, and VTEPs listed with none.
         expect(text(byTestId('network-config-capability-route-advertisements'))).toContain('No RouteAdvertisements resources exist');
         expect(text(evpn)).toContain('No VTEP resources exist');
+    });
+
+    it('does not say that none exist of what the user may not list', async () => {
+        mockListsForbidden = true;
+        await render(clusterNetworkConfigPath());
+        const tab = text(byTestId('network-config'));
+        expect(tab).toContain('RouteAdvertisements could not be listed');
+        expect(tab).toContain('VTEPs could not be listed');
+        expect(tab).toContain('whether one does is not known');
+        expect(tab).not.toContain('No RouteAdvertisements resources exist');
+        expect(tab).not.toContain('none exists yet');
+        expect(tab).not.toContain('No network ID is in use');
+        expect(tab).not.toContain('No node reports its subnet');
+        expect(text(row('mtu') ?? row('cluster-mtu'))).toContain('1400');
     });
 
     it('links each section to its API reference and each source to its console page', async () => {
@@ -166,7 +192,22 @@ describe('the Network config tab, drawn by the shell', () => {
         const rows = [...byTestId('network-config-conditions')!.querySelectorAll('tbody tr')];
         expect(rows).toHaveLength(10);
         expect(rows[0].getAttribute('data-severity')).toBe('danger');
+        const toggle = byTestId('network-config-conditions')!.querySelector('button')!;
+        expect(text(toggle)).toBe('1 of 10 conditions need attention');
+        expect(toggle.getAttribute('aria-expanded')).toBe('true');
+        const order = [...byTestId('network-config')!.querySelectorAll('[data-testid]')].map((element) => element.getAttribute('data-testid'));
+        expect(order.indexOf('network-config-conditions')).toBeLessThan(order.indexOf('network-config-capabilities'));
         expect(text(rows[0])).toContain('RolloutHung');
+    });
+
+    it('folds healthy conditions and the sources away at the end', async () => {
+        await render(clusterNetworkConfigPath());
+        const toggleOf = (id: string) => byTestId(id)!.querySelector('button')!;
+        expect(text(toggleOf('network-config-conditions'))).toBe('All 10 conditions are as expected');
+        expect(toggleOf('network-config-conditions').getAttribute('aria-expanded')).toBe('false');
+        expect(text(toggleOf('network-config-sources'))).toBe('5 read, 4 not present');
+        const order = [...byTestId('network-config')!.querySelectorAll('[data-testid]')].map((element) => element.getAttribute('data-testid'));
+        expect(order.indexOf('network-config-conditions')).toBeGreaterThan(order.indexOf('network-config-settings'));
     });
 
     it('names a source the user may not read and still draws the rest', async () => {

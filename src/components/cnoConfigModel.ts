@@ -17,7 +17,7 @@ import type {
     Vtep,
 } from '../types';
 import { AppliedComparison, appliedNotice, compareAppliedSpec, gatewayModeNotice } from './cnoAppliedModel';
-import { buildMasqueradeLayout, MasqueradeLayout } from './masqueradeLayoutModel';
+import { buildMasqueradeLayout, MasqueradeLayout, UnlistedKinds } from './masqueradeLayoutModel';
 
 /**
  * The cluster's network configuration as the Network config tab draws it
@@ -100,7 +100,7 @@ export interface CnoConfigInputs {
     configMaps: Record<CnoConfigMapId, Source<ConfigMap>>;
     /** The Nodes the shell already watches, for the masquerade subnet in effect. */
     nodes: K8sResourceCommon[];
-    /** The RouteAdvertisements the shell watches, for the capability checklist; absent reads as unknown. */
+    /** The RouteAdvertisements the shell watches, for the capability checklist; undefined where they may not be listed. */
     routeAdvertisements?: RouteAdvertisements[];
     /** Every VTEP; undefined where the kind is not served or may not be listed. */
     vteps?: Vtep[];
@@ -111,6 +111,8 @@ export interface CnoConfigInputs {
     nads?: NetworkAttachmentDefinition[];
     cudns?: ClusterUserDefinedNetwork[];
     udns?: UserDefinedNetwork[];
+    /** Which of the lists above were refused, so that empty does not read as "none exist". */
+    unlisted?: UnlistedKinds;
 }
 
 const LOADING: Source<never> = { status: 'loading' };
@@ -206,6 +208,7 @@ export const DEFAULTS = {
 
 /** The gates the Cluster Network Operator reads when it renders OVN-Kubernetes. */
 export const CNO_FEATURE_GATES = [
+    'EVPN',
     'NoOverlayMode',
     'OVNKubernetesUplinkMode',
     'DNSNameResolver',
@@ -225,6 +228,12 @@ export interface ConfigRow {
     label: string;
     value: string;
     origin: RowOrigin;
+    /**
+     * Set to something other than the platform default: what somebody chose. False for a
+     * default the operator wrote back, for what every install sets (the cluster and
+     * service networks), and for a reported value.
+     */
+    changed: boolean;
     /** The resource the value was read from, by its `SOURCE_LABELS` name (or a ConfigMap's). */
     source: string;
     /** The field's path in that resource. */
@@ -246,6 +255,8 @@ export interface SummaryChip {
     id: string;
     label: string;
     value: string;
+    /** The settings row that says more: what the chip opens. */
+    rowId: string;
 }
 
 export type ConditionSeverity = 'none' | 'info' | 'warning' | 'danger';
@@ -292,7 +303,7 @@ export interface Capability {
     id: string;
     label: string;
     status: CapabilityStatus;
-    /** "Prerequisites met", "2 of 5 prerequisites met". */
+    /** "Prerequisites met", "2 of 5 prerequisites met", "Not offered by this release". */
     statusText: string;
     prerequisites: Prerequisite[];
     /** What is known beyond the prerequisites: the resources that use the feature, a caveat. */
@@ -332,20 +343,25 @@ interface RowOptions {
     immutable?: string;
     note?: string;
     source?: string;
+    /** A value with no fixed default that every install sets, or the operator writes: not a change. */
+    expected?: boolean;
 }
 
 /** A spec field: `set` when present, else its default, else unset. */
 const specRow = (id: string, label: string, sourcePath: string, value: unknown, options: RowOptions = {}): ConfigRow => {
-    const { fallback, unsetText, immutable, note, source = SOURCE_LABELS.operator } = options;
+    const { fallback, unsetText, immutable, note, source = SOURCE_LABELS.operator, expected = false } = options;
     const base = { id, label, source, sourcePath, ...(immutable ? { immutable } : {}), ...(note ? { note } : {}) };
-    if (isSet(value)) return { ...base, value: Array.isArray(value) ? value.join(', ') : String(value), origin: 'set' };
-    if (fallback !== undefined) return { ...base, value: fallback, origin: 'default' };
-    return { ...base, value: unsetText ?? 'Not set', origin: 'unset' };
+    if (isSet(value)) {
+        const text = Array.isArray(value) ? value.join(', ') : String(value);
+        return { ...base, value: text, origin: 'set', changed: !expected && text !== fallback };
+    }
+    if (fallback !== undefined) return { ...base, value: fallback, origin: 'default', changed: false };
+    return { ...base, value: unsetText ?? 'Not set', origin: 'unset', changed: false };
 };
 
 /** A value read from a status, a ConfigMap or a Node. */
 const reportedRow = (id: string, label: string, source: string, sourcePath: string, value: string, note?: string): ConfigRow =>
-    ({ id, label, value, origin: 'reported', source, sourcePath, ...(note ? { note } : {}) });
+    ({ id, label, value, origin: 'reported', changed: false, source, sourcePath, ...(note ? { note } : {}) });
 
 const isV6 = (cidr: string | undefined): boolean => Boolean(cidr?.includes(':'));
 
@@ -457,22 +473,28 @@ const featureGateState = (featureGate: FeatureGate, version: string | undefined)
 
 // --- Capabilities ------------------------------------------------------------------
 
+/** What a feature gate the running release does not list reads as. */
+const GATE_NOT_LISTED = 'Not listed in this release';
+
 const capability = (id: string, label: string, prerequisites: Prerequisite[], notes: (string | undefined)[] = []): Capability => {
     const met = prerequisites.filter((prerequisite) => prerequisite.state === 'met').length;
     const unmet = prerequisites.some((prerequisite) => prerequisite.state === 'unmet');
     const status: CapabilityStatus = met === prerequisites.length ? 'ready' : unmet ? 'not-ready' : 'unknown';
     const statusText = status === 'ready'
         ? 'Prerequisites met'
-        : `${met} of ${prerequisites.length} prerequisite${prerequisites.length === 1 ? '' : 's'} met`;
+        : prerequisites.some((prerequisite) => prerequisite.actual === GATE_NOT_LISTED)
+            ? 'Not offered by this release'
+            : `${met} of ${prerequisites.length} prerequisite${prerequisites.length === 1 ? '' : 's'} met`;
     return { id, label, status, statusText, prerequisites, notes: notes.filter((note): note is string => Boolean(note)) };
 };
 
 const plural = (count: number, noun: string): string => `${count} ${noun}${count === 1 ? '' : 's'}`;
 
-const isAccepted = (resource: RouteAdvertisements): boolean => {
-    const conditions = (resource as { status?: { conditions?: OperatorCondition[] } }).status?.conditions ?? [];
-    return conditions.some((condition) => condition.type === 'Accepted' && condition.status === 'True');
-};
+const acceptedCondition = (resource: RouteAdvertisements): OperatorCondition | undefined =>
+    (resource as { status?: { conditions?: OperatorCondition[] } }).status?.conditions
+        ?.find((condition) => condition.type === 'Accepted');
+
+const isAccepted = (resource: RouteAdvertisements): boolean => acceptedCondition(resource)?.status === 'True';
 
 /**
  * The checklist: one entry per advanced feature, each prerequisite met, unmet or
@@ -495,7 +517,7 @@ const buildCapabilities = (
         const enabled = gates?.get(name);
         const base = { id: `gate-${name}`, label: `Feature gate ${name} is enabled`, source: SOURCE_LABELS.featureGate, sourcePath: 'status.featureGates' };
         if (gates === undefined) return { ...base, state: 'unknown', actual: 'The FeatureGate could not be read' };
-        if (enabled === undefined) return { ...base, state: 'unmet', actual: 'Not listed in this release' };
+        if (enabled === undefined) return { ...base, state: 'unmet', actual: GATE_NOT_LISTED };
         return { ...base, state: enabled ? 'met' : 'unmet', actual: enabled ? 'Enabled' : 'Disabled' };
     };
 
@@ -509,14 +531,23 @@ const buildCapabilities = (
         `${OVN}.gatewayConfig.routingViaHost`, gateway?.routingViaHost === true, String(gateway?.routingViaHost ?? DEFAULTS.routingViaHost));
     const ipsecMode = ovn?.ipsecConfig?.mode ?? DEFAULTS.ipsecMode;
     const transport = ovn?.transport ?? DEFAULTS.transport;
+    // On by default since 4.22. A release that does not list it has no switch to check:
+    // too old for EVPN, where the VTEP note says the kind is not served, or past the gate.
+    const evpnGate = gates === undefined || gates.has('EVPN') ? [gate('EVPN')] : [];
 
     const resources = inputs.routeAdvertisements;
     const advertisementsNote = resources === undefined
-        ? undefined
+        ? 'RouteAdvertisements could not be listed: the kind is not served here, or is not visible to you'
         : resources.length === 0
             ? 'No RouteAdvertisements resources exist'
             : `${plural(resources.length, 'RouteAdvertisements resource')}, ${resources.filter(isAccepted).length} accepted${
                 advertisements === 'Enabled' ? '' : '; they are ignored while route advertisements are not Enabled'}`;
+    // Named only while the setting is on: off, none is accepted and the note above says why.
+    const refused = advertisements === 'Enabled' ? (resources ?? []).filter((resource) => !isAccepted(resource)) : [];
+    const refusedNotes = refused.map((resource) => {
+        const reason = acceptedCondition(resource)?.message;
+        return `RouteAdvertisements ${resource.metadata?.name ?? '?'} is not accepted${reason ? `: ${reason}` : ''}`;
+    });
 
     const vteps = inputs.vteps;
     const vtepNote = vteps === undefined
@@ -533,8 +564,9 @@ const buildCapabilities = (
     const hybrid = ovn?.hybridOverlayConfig;
 
     return [
-        capability('route-advertisements', 'BGP route advertisements', [frr, advertisementsEnabled], [advertisementsNote]),
+        capability('route-advertisements', 'BGP route advertisements', [frr, advertisementsEnabled], [advertisementsNote, ...refusedNotes]),
         capability('evpn', 'BGP EVPN on primary ClusterUserDefinedNetworks', [
+            ...evpnGate,
             frr,
             advertisementsEnabled,
             routingViaHost,
@@ -577,7 +609,11 @@ const buildCapabilities = (
                 spec?.disableMultiNetwork !== true, String(spec?.disableMultiNetwork ?? false)),
             check('use-multi-network-policy', 'useMultiNetworkPolicy is true', 'spec.useMultiNetworkPolicy',
                 spec?.useMultiNetworkPolicy === true, String(spec?.useMultiNetworkPolicy ?? false)),
-        ], ['MultiNetworkPolicy resources are ignored until both are met']),
+        ], [
+            spec?.disableMultiNetwork !== true && spec?.useMultiNetworkPolicy === true
+                ? undefined
+                : 'MultiNetworkPolicy resources are ignored until both are met',
+        ]),
         capability('ipsec', 'IPsec encryption', [
             check('ipsec-mode', 'IPsec mode is Full or External', `${OVN}.ipsecConfig.mode`, ipsecMode === 'Full' || ipsecMode === 'External', ipsecMode),
         ], [
@@ -616,6 +652,8 @@ const sourceSummaries = (inputs: CnoConfigInputs): SourceSummary[] => {
     ];
 };
 
+const NO_EXTERNAL_IPS = 'No CIDRs allowed (external IPs are refused)';
+
 export const buildCnoConfigModel = (inputs: CnoConfigInputs, now: number = Date.now()): CnoConfigModel => {
     const operator = inputs.operatorNetwork.data;
     const config = inputs.configNetwork.data;
@@ -643,20 +681,20 @@ export const buildCnoConfigModel = (inputs: CnoConfigInputs, now: number = Date.
     // --- Summary -------------------------------------------------------------------
     const summary: SummaryChip[] = [];
     if (operator || config) {
-        if (networkType) summary.push({ id: 'network-type', label: 'Network type', value: networkType });
+        if (networkType) summary.push({ id: 'network-type', label: 'Network type', value: networkType, rowId: operator ? 'network-type' : 'status-network-type' });
         if (operator) {
-            summary.push({ id: 'gateway-mode', label: 'Gateway mode', value: localGateway ? 'Local' : 'Shared' });
-            summary.push({ id: 'transport', label: 'Transport', value: transport });
+            summary.push({ id: 'gateway-mode', label: 'Gateway mode', value: localGateway ? 'Local' : 'Shared', rowId: 'routing-via-host' });
+            summary.push({ id: 'transport', label: 'Transport', value: transport, rowId: 'transport' });
         }
         const mtu = clusterMtu ?? ovn?.mtu;
-        if (mtu !== undefined) summary.push({ id: 'mtu', label: 'MTU', value: String(mtu) });
+        if (mtu !== undefined) summary.push({ id: 'mtu', label: 'MTU', value: String(mtu), rowId: clusterMtu !== undefined && operator ? 'cluster-mtu' : 'mtu' });
         if (operator) {
-            summary.push({ id: 'ipsec', label: 'IPsec', value: ipsecMode });
+            summary.push({ id: 'ipsec', label: 'IPsec', value: ipsecMode, rowId: 'ipsec-mode' });
             const routing = [
                 ...providers,
                 ...(routeAdvertisements === 'Enabled' ? ['route advertisements'] : []),
             ];
-            summary.push({ id: 'routing', label: 'Routing', value: routing.length > 0 ? routing.join(' + ') : 'None' });
+            summary.push({ id: 'routing', label: 'Routing', value: routing.length > 0 ? routing.join(' + ') : 'None', rowId: 'route-advertisements' });
         }
     }
 
@@ -712,16 +750,17 @@ export const buildCnoConfigModel = (inputs: CnoConfigInputs, now: number = Date.
         const addressing: ConfigRow[] = [
             specRow('network-type', 'Network plugin', 'spec.defaultNetwork.type', spec?.defaultNetwork?.type, {
                 immutable: 'Changed only through a network type migration',
+                expected: true,
             }),
             ...clusterNetwork.map((entry, index) => specRow(
                 `cluster-network-${index}`,
                 'Cluster network',
                 `spec.clusterNetwork[${index}]`,
                 entry.cidr ? `${entry.cidr}, host prefix /${entry.hostPrefix ?? '?'}` : undefined,
-                { note: clusterNetworkCapacity(entry) },
+                { note: clusterNetworkCapacity(entry), expected: true },
             )),
             ...(clusterNetwork.length === 0 ? [specRow('cluster-network', 'Cluster network', 'spec.clusterNetwork', undefined)] : []),
-            specRow('service-network', 'Service network', 'spec.serviceNetwork', spec?.serviceNetwork),
+            specRow('service-network', 'Service network', 'spec.serviceNetwork', spec?.serviceNetwork, { expected: true }),
             reportedRow('ip-families', 'IP families', SOURCE_LABELS.operator, 'spec.clusterNetwork, spec.serviceNetwork', families),
         ];
         const perFamily = (
@@ -795,6 +834,7 @@ export const buildCnoConfigModel = (inputs: CnoConfigInputs, now: number = Date.
                 unsetText: 'Left to the operator (host MTU less the encapsulation overhead)',
                 immutable: 'Changed only through an MTU migration (spec.migration.mtu)',
                 note: ovn?.mtu !== undefined ? writtenBack : undefined,
+                expected: true,
             }),
         ];
         if (clusterMtu !== undefined) {
@@ -955,7 +995,7 @@ export const buildCnoConfigModel = (inputs: CnoConfigInputs, now: number = Date.
                 ...(external.policy?.allowedCIDRs?.length ? [`allowed ${external.policy.allowedCIDRs.join(', ')}`] : []),
                 ...(external.policy?.rejectedCIDRs?.length ? [`rejected ${external.policy.rejectedCIDRs.join(', ')}`] : []),
                 ...(external.autoAssignCIDRs?.length ? [`auto-assign ${external.autoAssignCIDRs.join(', ')}`] : []),
-            ].join('; ') || 'No CIDRs allowed (external IPs are refused)'
+            ].join('; ') || NO_EXTERNAL_IPS
             : undefined;
         const source = SOURCE_LABELS.config;
         sections.push({
@@ -969,7 +1009,12 @@ export const buildCnoConfigModel = (inputs: CnoConfigInputs, now: number = Date.
                 specRow('service-node-port-range', 'Service node port range', 'spec.serviceNodePortRange', config.spec?.serviceNodePortRange, {
                     fallback: DEFAULTS.serviceNodePortRange, source,
                 }),
-                specRow('external-ip', 'External IP policy', 'spec.externalIP', externalText, { unsetText: 'Not set (external IPs are refused)', source }),
+                specRow('external-ip', 'External IP policy', 'spec.externalIP', externalText, {
+                    unsetText: 'Not set (external IPs are refused)',
+                    source,
+                    // The installer writes an empty policy, which refuses external IPs as no policy does.
+                    expected: externalText === NO_EXTERNAL_IPS,
+                }),
                 specRow('network-diagnostics', 'Network diagnostics mode', 'spec.networkDiagnostics.mode', config.spec?.networkDiagnostics?.mode, {
                     unsetText: 'Left to the platform', source,
                 }),
@@ -1030,7 +1075,7 @@ export const buildCnoConfigModel = (inputs: CnoConfigInputs, now: number = Date.
                     const enabled = state.get(name);
                     return reportedRow(
                         `gate-${name}`, name, source, 'status.featureGates',
-                        enabled === undefined ? 'Not listed in this release' : enabled ? 'Enabled' : 'Disabled',
+                        enabled === undefined ? GATE_NOT_LISTED : enabled ? 'Enabled' : 'Disabled',
                     );
                 }),
             ],
@@ -1068,6 +1113,7 @@ export const buildCnoConfigModel = (inputs: CnoConfigInputs, now: number = Date.
             nads: inputs.nads,
             cudns: inputs.cudns,
             udns: inputs.udns,
+            unlisted: inputs.unlisted,
         }),
     };
 };

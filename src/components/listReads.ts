@@ -47,7 +47,8 @@ const LABEL: Record<keyof ClusterReads, string> = {
     multiNetworkPolicies: 'MultiNetworkPolicies',
 };
 
-const isUnread = (status: SourceStatus): boolean => status === 'forbidden' || status === 'error';
+/** Refused or failed. A kind the cluster does not serve is not unread: it has none. */
+export const isUnread = (status: SourceStatus): boolean => status === 'forbidden' || status === 'error';
 
 interface Unread {
     label: string;

@@ -81,11 +81,11 @@ describe('NetworkConfigPanel: the masquerade subnet', () => {
         expect(byId('network-config-masquerade-immutable')?.textContent).toContain('cannot be changed once a user-defined network exists');
     });
 
-    it('comes after the addressing section', () => {
+    it('comes after the settings', () => {
         render();
-        const cards = [...container.querySelectorAll('[data-testid^="network-config-section-"], [data-testid="network-config-masquerade"]')]
+        const cards = [...container.querySelectorAll('[data-testid="network-config-settings"], [data-testid="network-config-masquerade"]')]
             .map((card) => card.getAttribute('data-testid'));
-        expect(cards.indexOf('network-config-masquerade')).toBe(cards.indexOf('network-config-section-addressing') + 1);
+        expect(cards).toEqual(['network-config-settings', 'network-config-masquerade']);
     });
 
     it('opens the address layout, with each network linked to its page', () => {

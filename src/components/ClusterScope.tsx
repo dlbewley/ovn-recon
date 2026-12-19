@@ -73,7 +73,7 @@ export const ClusterScopeHeader: React.FC<ClusterScopeHeaderProps> = ({ tab, dat
                 </FlexItem>
             </Flex>
             {data.networkConfigModel.summary.length > 0 && (
-                // The cluster network configuration in one line; each chip opens the Network config tab.
+                // The cluster network configuration in one line; each chip opens its setting on the Network config tab.
                 <Flex
                     spaceItems={{ default: 'spaceItemsSm' }}
                     style={{ marginBlockStart: 'var(--pf-t--global--spacer--sm)' }}
@@ -81,7 +81,7 @@ export const ClusterScopeHeader: React.FC<ClusterScopeHeaderProps> = ({ tab, dat
                 >
                     {data.networkConfigModel.summary.map((chip) => (
                         <FlexItem key={chip.id}>
-                            <Link to={clusterNetworkConfigPath()} data-testid={`cluster-network-summary-${chip.id}`}>
+                            <Link to={clusterNetworkConfigPath(chip.rowId)} data-testid={`cluster-network-summary-${chip.id}`}>
                                 <Label isCompact variant="outline">{chip.label}: {chip.value}</Label>
                             </Link>
                         </FlexItem>
@@ -159,7 +159,7 @@ export const ClusterFindingsTab: React.FC<{ data: ExplorerData }> = ({ data }) =
  */
 export const ClusterNetworkConfigTab: React.FC<{ data: ExplorerData }> = ({ data }) => (
     <TabBody title="OVN Recon - Network config">
-        <NetworkConfigPanel model={data.networkConfigModel} />
+        <NetworkConfigPanel model={data.networkConfigModel} findings={data.findings} />
     </TabBody>
 );
 

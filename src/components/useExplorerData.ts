@@ -6,7 +6,7 @@ import type { ClusterNetworkConfig, Finding } from '../insights/types';
 import { useClusterFindings, useHeldZoneDatabases, useHideInfoFindings, visibleFindings } from '../insights/ui/useFindings';
 import { rememberedCollectorSnapshot } from './collectorApi';
 import { buildCnoConfigModel, CnoConfigInputs, CnoConfigModel } from './cnoConfigModel';
-import { CountRead, networksRead, nodesRead, unreadFindingInputsText } from './listReads';
+import { CountRead, isUnread, networksRead, nodesRead, unreadFindingInputsText } from './listReads';
 import type { NetworkInputs } from './networkPageModel';
 import { findingCountsByNode, NodeSummary, nodeRole, OverviewNetworkRow, overviewNetworkRows, summarizeNode } from './overviewModel';
 import { ClusterWatches, useClusterWatches } from './useClusterWatches';
@@ -97,9 +97,23 @@ export const useExplorerModel = (data: ClusterWatches): ExplorerData => {
 
     // The network configuration is modelled once: the Network config tab draws the
     // model, and the cno-* rules (ovn-recon-n7r.3) read the same model and sources.
+    // A refused list is empty too: the model is told which, so it does not say none exist.
     const networkConfigInputs = React.useMemo<CnoConfigInputs>(
-        () => ({ ...networkConfig, nodes, routeAdvertisements, vteps, nads, cudns, udns }),
-        [networkConfig, nodes, routeAdvertisements, vteps, nads, cudns, udns],
+        () => ({
+            ...networkConfig,
+            nodes,
+            routeAdvertisements: isUnread(reads.routeAdvertisements) || reads.routeAdvertisements === 'absent' ? undefined : routeAdvertisements,
+            vteps,
+            nads,
+            cudns,
+            udns,
+            unlisted: {
+                nodes: isUnread(reads.nodes),
+                nads: isUnread(reads.nads),
+                networks: isUnread(reads.cudns) || isUnread(reads.udns),
+            },
+        }),
+        [networkConfig, nodes, routeAdvertisements, vteps, nads, cudns, udns, reads],
     );
     const networkConfigModel = React.useMemo(() => buildCnoConfigModel(networkConfigInputs), [networkConfigInputs]);
     const networkConfigForFindings = React.useMemo<ClusterNetworkConfig>(
