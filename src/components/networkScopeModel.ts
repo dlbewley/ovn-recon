@@ -25,6 +25,16 @@ export const NETWORK_KIND_TITLE: Record<NetworkKind, string> = {
     nad: 'NetworkAttachmentDefinition',
 };
 
+/**
+ * A kind's pill colour, the same in the network header and the Networks table, so a
+ * column of kinds can be scanned by colour. A CUDN keeps the blue the header always had.
+ */
+export const NETWORK_KIND_COLOR: Record<NetworkKind, 'blue' | 'teal' | 'grey'> = {
+    cudn: 'blue',
+    udn: 'teal',
+    nad: 'grey',
+};
+
 /** `namespace/name` for a UDN or NAD, the name alone for a CUDN: as the tree labels it. */
 export const networkDisplayName = (address: Pick<NetworkAddress, 'name' | 'namespace'>): string =>
     (address.namespace ? `${address.namespace}/${address.name}` : address.name);

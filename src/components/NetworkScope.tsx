@@ -7,6 +7,7 @@ import { resourceTarget } from '../linkOut/registry';
 import { networkPath } from '../routes';
 import { ProvenanceLabel } from '../topology/facts';
 import {
+    NETWORK_KIND_COLOR,
     NETWORK_KIND_TITLE,
     networkDisplayName,
     networkHeaderFacts,
@@ -54,7 +55,7 @@ export const NetworkScopeHeader: React.FC<{ view: NetworkView; data: ExplorerDat
                 </FlexItem>
                 <FlexItem>
                     <LabelGroup>
-                        <Label isCompact color="blue" title={NETWORK_KIND_TITLE[address.kind]}>
+                        <Label isCompact color={NETWORK_KIND_COLOR[address.kind]} title={NETWORK_KIND_TITLE[address.kind]}>
                             {NETWORK_KIND_LABEL[address.kind]}
                         </Label>
                         {record && networkNotCreated(record) && (

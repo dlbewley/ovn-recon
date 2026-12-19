@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { Link } from 'react-router';
+import { Link, useLocation, useNavigate } from 'react-router';
 import { Flex, FlexItem, Label, PageSection, Spinner, Title } from '@patternfly/react-core';
 import { DocumentTitle } from '@openshift-console/dynamic-plugin-sdk';
 
@@ -10,13 +10,16 @@ import {
     clusterLogicalPath,
     clusterNetworkConfigPath,
     networksPath,
+    networksTabPath,
+    parseNetworksTabQuery,
     overviewPath,
     searchPath,
 } from '../routes';
+import { NetworksTableFilters, NO_FILTERS } from './networksTableFilterModel';
 import { unreadNetworksText, unreadNodeStatesText } from './listReads';
 import { ClusterSearchResultsPanel, ClusterSearchState } from './ClusterSearch';
 import NetworkConfigPanel from './NetworkConfigPanel';
-import NetworksTable from './NetworksTable';
+import FilteredNetworksTable from './FilteredNetworksTable';
 import NodesTable from './NodesTable';
 import ScopeTabs, { ScopeTab } from './ScopeTabs';
 import { ExplorerData, statedFindingCount } from './useExplorerData';
@@ -114,21 +117,50 @@ export const ClusterNodesTab: React.FC<{ data: ExplorerData }> = ({ data }) => (
     </TabBody>
 );
 
-/** Networks: every network, findings first, with what the networks page listed. */
-export const ClusterNetworksTab: React.FC<{ data: ExplorerData }> = ({ data }) => (
-    <TabBody title="OVN Recon - Networks">
-        <p style={subtle}>
-            Every ClusterUserDefinedNetwork, UserDefinedNetwork, and NetworkAttachmentDefinition that neither of
-            them generated.
-        </p>
-        <NetworksTable
-            rows={data.networkRows}
-            loaded={data.networksLoaded}
-            inputs={data.networkInputs}
-            unread={unreadNetworksText(data.reads)}
-        />
-    </TabBody>
-);
+/**
+ * Networks: every network, findings first, with what the networks page listed, and
+ * filters (ovn-recon-4uo.6). A tree folder on the URL (`?folder=`) narrows it to that
+ * folder's networks; removing the filter goes to the plain tab. A label folder
+ * (`?folder=label:<value>`, ovn-recon-4uo.4) is read with the viewer's own label key,
+ * `labelKey`, from the shell's tree preferences: the URL does not carry the key, so it
+ * means the same only to a viewer grouping by the same key.
+ */
+export const ClusterNetworksTab: React.FC<{ data: ExplorerData; labelKey?: string }> = ({ data, labelKey }) => {
+    const location = useLocation();
+    const navigate = useNavigate();
+    // The folder and every filter live in the URL (ovn-recon-4uo): a reload, the back
+    // button and a shared link keep them. A change replaces the history entry, so
+    // typing in the filter does not leave an entry per letter.
+    const query = React.useMemo(() => parseNetworksTabQuery(location.search), [location.search]);
+    const folder = query.folder ?? undefined;
+    const filters = React.useMemo<NetworksTableFilters>(() => ({
+        kind: query.kind ?? NO_FILTERS.kind,
+        role: query.role ?? NO_FILTERS.role,
+        topology: query.topology ?? NO_FILTERS.topology,
+        text: query.text ?? NO_FILTERS.text,
+        findings: query.findings ?? NO_FILTERS.findings,
+    }), [query]);
+    return (
+        <TabBody title="OVN Recon - Networks">
+            <p style={subtle}>
+                Every ClusterUserDefinedNetwork, UserDefinedNetwork, and NetworkAttachmentDefinition that neither of
+                them generated.
+            </p>
+            <FilteredNetworksTable
+                rows={data.networkRows}
+                loaded={data.networksLoaded}
+                inputs={data.networkInputs}
+                folder={folder}
+                filters={filters}
+                onFiltersChange={(next) => navigate(networksTabPath({ folder, ...next }), { replace: true })}
+                onClearFolder={() => navigate(networksTabPath({ ...filters }))}
+                onClearAll={() => navigate(networksTabPath())}
+                labelKey={labelKey}
+                unread={unreadNetworksText(data.reads)}
+            />
+        </TabBody>
+    );
+};
 
 /**
  * Findings: every finding grouped by rule, each linked to its subject, as the

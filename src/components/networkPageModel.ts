@@ -1048,7 +1048,7 @@ export const networkAttachmentNames = (record: NetworkRecord, inputs: NetworkInp
 };
 
 /** Whether OVN holds this network's attachments: anything but a NAD of another CNI. */
-export const isOvnNetwork = (record: NetworkRecord): boolean =>
+export const isOvnNetwork = (record: Pick<NetworkRecord, 'kind' | 'cniType'>): boolean =>
     record.kind !== 'nad' || record.cniType === OVN_CNI_TYPE;
 
 /** Per-node counts from pods that were read, each workload once across the network's NADs. */

@@ -20,6 +20,7 @@ import { DocumentTitle } from '@openshift-console/dynamic-plugin-sdk';
 import {
     ExplorerView,
     networkPath,
+    networksFolderPath,
     nodePhysicalPath,
     overviewPath,
     searchPath,
@@ -41,12 +42,14 @@ import CollectorStatus from './CollectorStatus';
 import ExplorerTree from './ExplorerTree';
 import { NetworkScopeBody, NetworkScopeHeader } from './NetworkScope';
 import { NodeScopeBody, NodeScopeHeader } from './NodeScope';
+import { treeNetworkOf } from './networksTableFilterModel';
 import {
     ExplorerTreeItem,
     ExplorerTreeNetwork,
     ExplorerTreeNode,
     NETWORKS_GROUP_ID,
     NODES_GROUP_ID,
+    effectiveNetworkGroupBy,
     selectedItemId,
 } from './explorerTreeModel';
 import {
@@ -256,9 +259,9 @@ const OvnReconApp: React.FC = () => {
     const [filter, setFilter] = React.useState('');
     const [openGroups, setOpenGroups] = React.useState<ReadonlySet<string>>(() => readOpenGroups([NODES_GROUP_ID]));
     React.useEffect(() => writeOpenGroups(openGroups), [openGroups]);
-    const [showAllNetworks, setShowAllNetworks] = React.useState(false);
+    // Groups whose "Show N more" was chosen: the Networks group's own list, or a folder.
+    const [uncapped, setUncapped] = React.useState<ReadonlySet<string>>(() => new Set());
     const [findingsOnly, setFindingsOnly] = React.useState(false);
-    const selectedId = selectedItemId(view);
 
     // A group that holds the selection is open, and stays open once the selection moves.
     React.useEffect(() => {
@@ -286,24 +289,35 @@ const OvnReconApp: React.FC = () => {
         [data.summaries, data.roles, data.findingCounts, marks],
     );
     // Badges are the tables' own counts (ovn-recon-gbr.7): one evaluation, in the shell.
+    // What the tree's folders are made from (ovn-recon-4uo.1), read as the Networks
+    // tab's folder filter reads it (`treeNetworkOf`, ovn-recon-4uo.6).
     const treeNetworks = React.useMemo<ExplorerTreeNetwork[]>(
-        () => data.networkRows.map(({ key, record, findings }) => {
-            const matches = marks.networks.get(key);
-            return record.namespace === undefined
-                ? { kind: record.kind, name: record.name, findings, matches }
-                : { kind: record.kind, namespace: record.namespace, name: record.name, findings, matches };
-        }),
+        () => data.networkRows.map((row) => treeNetworkOf(row, marks.networks.get(row.key))),
         [data.networkRows, marks],
     );
+    // A folder on the Networks tab's URL is the selection while the tree draws it (ovn-recon-4uo.6).
+    const labelKey = preferences.networkLabelKey;
+    const selectedId = selectedItemId(view, {
+        groupBy: effectiveNetworkGroupBy(preferences.networkGroupBy, treeNetworks.length, { labelKey }),
+        networks: treeNetworks,
+        labelKey,
+    });
 
     const selectItem = (item: ExplorerTreeItem) => {
         if (item.kind === 'more') {
-            setShowAllNetworks(true);
+            const group = item.moreOf ?? NETWORKS_GROUP_ID;
+            setUncapped((current) => new Set([...current, group]));
         } else if (item.id !== selectedId) {
             // Selecting what is already selected stays on its tab.
             if (item.kind === 'cluster') navigate(overviewPath());
             else if (item.kind === 'node' && item.node) navigate(nodePhysicalPath(item.node));
             else if (item.kind === 'network' && item.network) navigate(networkPath(item.network));
+            else if (item.kind === 'group' && item.folder) {
+                // A folder is the Networks tab narrowed to it; it and Networks stay open after.
+                toggleGroup(NETWORKS_GROUP_ID, true);
+                toggleGroup(item.id, true);
+                navigate(networksFolderPath(item.folder));
+            }
         }
     };
 
@@ -398,7 +412,11 @@ const OvnReconApp: React.FC = () => {
                     onFilterChange={setFilter}
                     openGroups={openGroups}
                     onGroupToggle={toggleGroup}
-                    showAllNetworks={showAllNetworks}
+                    uncapped={uncapped}
+                    groupBy={preferences.networkGroupBy}
+                    onGroupByChange={(networkGroupBy) => setPreferences({ networkGroupBy })}
+                    labelKey={labelKey}
+                    onLabelKeyChange={(networkLabelKey) => setPreferences({ networkLabelKey })}
                     findingsOnly={findingsOnly}
                     onFindingsOnlyChange={setFindingsOnly}
                     matchesOnly={matchesOnly}
@@ -470,7 +488,7 @@ const OvnReconApp: React.FC = () => {
                             <Routes>
                                 <Route index element={<ClusterIndex view={view} data={data} />} />
                                 <Route path={SHELL_ROUTES.nodesAlias} element={<ClusterIndex view={view} data={data} />} />
-                                <Route path={SHELL_ROUTES.networks} element={<ClusterNetworksTab data={data} />} />
+                                <Route path={SHELL_ROUTES.networks} element={<ClusterNetworksTab data={data} labelKey={labelKey} />} />
                                 <Route path={SHELL_ROUTES.findings} element={<ClusterFindingsTab data={data} />} />
                                 <Route path={SHELL_ROUTES.networkConfig} element={<ClusterNetworkConfigTab data={data} />} />
                                 <Route path={SHELL_ROUTES.clusterLogical} element={<ClusterLogicalTab />} />

@@ -7,7 +7,7 @@ import { MemoryRouter, NavigateFunction, Route, Routes, useLocation, useNavigate
 
 import { BASE_PATH, networksPath, nodePhysicalPath, overviewPath, searchPath } from '../routes';
 import { ClusterUserDefinedNetwork, LookupHit, LookupResponse, NetworkAttachmentDefinition, NodeNetworkState } from '../types';
-import { NETWORKS_GROUP_ID, networkItemId, nodeItemId, NODES_GROUP_ID } from './explorerTreeModel';
+import { networkFolderId, NETWORKS_GROUP_ID, networkItemId, nodeItemId, NODES_GROUP_ID } from './explorerTreeModel';
 import OvnReconApp from './OvnReconApp';
 
 /**
@@ -86,6 +86,17 @@ const lookupResponse = (value: string): LookupResponse => {
     } as LookupResponse;
 };
 
+/**
+ * Folders only draw past TREE_NETWORK_LIMIT networks (ovn-recon-4uo.2): these Layer2 CUDNs
+ * lift the fixture's six over it, in a folder of their own.
+ */
+const fillerCudns = Array.from({ length: 6 }, (_, index): ClusterUserDefinedNetwork => ({
+    apiVersion: 'k8s.ovn.org/v1',
+    kind: 'ClusterUserDefinedNetwork',
+    metadata: { name: `filler-${index}` },
+    spec: { network: { topology: 'Layer2', layer2: { role: 'Secondary', subnets: [`10.${index}.0.0/24`] } } },
+} as unknown as ClusterUserDefinedNetwork));
+
 describe('OvnReconApp search (ovn-recon-gbr.8)', () => {
     let container: HTMLDivElement;
     let root: Root;
@@ -108,7 +119,7 @@ describe('OvnReconApp search (ovn-recon-gbr.8)', () => {
         Object.keys(mockWatches).forEach((key) => delete mockWatches[key]);
         mockWatches.NodeNetworkState = [coverage.nns, true, undefined];
         mockWatches.Node = [coverage.nns.map((nns) => ({ metadata: { name: nns.metadata?.name, labels: {} } })), true, undefined];
-        mockWatches.ClusterUserDefinedNetwork = [coverage.cudns, true, undefined];
+        mockWatches.ClusterUserDefinedNetwork = [[...coverage.cudns, ...fillerCudns], true, undefined];
         mockWatches.NetworkAttachmentDefinition = [coverage.nads, true, undefined];
         global.fetch = jest.fn((url: string) => {
             const lookup = /\/lookup\/ip\/([^/]+)$/.exec(String(url));
@@ -179,6 +190,9 @@ describe('OvnReconApp search (ovn-recon-gbr.8)', () => {
         });
         await settle();
     };
+    /** A group's caret: it opens and closes the group, where a folder's label goes to it (ovn-recon-4uo.6). */
+    const caret = (id: string): HTMLElement | null => byTestId(`explorer-tree-${id}`)
+        ?.closest('[role="treeitem"]')?.querySelector<HTMLElement>('.pf-v6-c-tree-view__node-toggle') ?? null;
     const clearBox = async () => {
         await click(byTestId('explorer-search')!.querySelector('button[aria-label="Reset"]'));
     };
@@ -259,7 +273,12 @@ describe('OvnReconApp search (ovn-recon-gbr.8)', () => {
             expect(mark(nodeItemId('worker-3'))).toBe('1 search match');
             // Networks is closed: the group carries the mark.
             expect(mark(NETWORKS_GROUP_ID)).toBe('1 search match');
+            // Opened, its closed folder carries it; and that opened, the CUDN.
+            const folder = networkFolderId('type', 'secondary-localnet');
             await click(byTestId(`explorer-tree-${NETWORKS_GROUP_ID}`));
+            expect(mark(folder)).toBe('1 search match');
+            expect(marked()).toEqual([nodeItemId('worker-3'), folder]);
+            await click(caret(folder));
             expect(mark(cudn)).toBe('1 search match');
             expect(marked()).toEqual([nodeItemId('worker-3'), cudn]);
         });

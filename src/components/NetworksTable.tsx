@@ -1,24 +1,60 @@
 import * as React from 'react';
 import { Link } from 'react-router';
 import { Label } from '@patternfly/react-core';
-import { Table, Tbody, Td, Th, Thead, Tr } from '@patternfly/react-table';
+import { Table, Tbody, Td, Th, Thead, ThProps, Tr } from '@patternfly/react-table';
 
 import { describeCounts, SeverityCountsInline } from '../insights/ui/FindingsViews';
-import { NetworkInputs, networkSummaryFacts } from './networkPageModel';
+import type { NetworkInputs } from './networkPageModel';
+import { networkCarries } from './networksTableFilterModel';
+import { NETWORK_KIND_COLOR, NETWORK_KIND_TITLE } from './networkScopeModel';
+import {
+    FIRST_DIRECTION,
+    NetworkSort,
+    NetworkSortKey,
+    networkRowLabel,
+    nextNetworkSort,
+    sortNetworkRows,
+} from './networksTableSortModel';
 import { NETWORK_KIND_LABEL, OverviewNetworkRow } from './overviewModel';
 
-const NETWORK_COLUMNS = ['Name', 'Kind', 'Topology', 'Role', 'Nodes wired', 'Findings'];
 const CARRIES_COLUMN = 'Physical network or subnets';
 
-/** What the network carries, as the networks page listed it: its physical network, bridge or subnets. */
-const carries = (row: OverviewNetworkRow, inputs: NetworkInputs): string => {
-    const value = row.record.physicalNetworkName ?? row.record.bridge
-        ?? networkSummaryFacts(row.record, inputs).find((fact) => fact.label === 'Subnets')?.value;
-    return typeof value === 'string' ? value : '';
-};
+interface NetworkColumn {
+    title: string;
+    key: NetworkSortKey;
+    /**
+     * Kind, topology and role have no sort button: the filters above the table narrow
+     * by them, and three more buttons made the table wider than the scope at 1440 px.
+     */
+    sortable: boolean;
+}
 
-const networkLabel = (row: OverviewNetworkRow): string =>
-    (row.record.namespace ? `${row.record.namespace}/${row.record.name}` : row.record.name);
+const NETWORK_COLUMNS: NetworkColumn[] = [
+    { title: 'Name', key: 'name', sortable: true },
+    { title: 'Kind', key: 'kind', sortable: false },
+    { title: 'Topology', key: 'topology', sortable: false },
+    { title: 'Role', key: 'role', sortable: false },
+    { title: 'Nodes wired', key: 'wired', sortable: true },
+    { title: 'Findings', key: 'findings', sortable: true },
+];
+const CARRIES: NetworkColumn = { title: CARRIES_COLUMN, key: 'carries', sortable: true };
+
+const carries = networkCarries;
+
+const isPrimary = (role: string): boolean => role.toLowerCase() === 'primary';
+
+const networkLabel = networkRowLabel;
+
+/**
+ * A sortable header costs 44 px beside its title in PatternFly, which pushed the table past the scope's width at 1440 px with the tree open. The sort icon
+ * sits closer to its title here, and a short title sets its column's width.
+ */
+const SORT_SPACING = {
+    '--pf-v6-c-table__sort-indicator--MarginInlineStart': 'var(--pf-t--global--spacer--xs)',
+    '--pf-v6-c-table__sort--MinWidth': '0',
+} as React.CSSProperties;
+
+const NO_BREAK: React.CSSProperties = { whiteSpace: 'nowrap' };
 
 const networkTestId = (row: OverviewNetworkRow): string =>
     [row.record.kind, row.record.namespace, row.record.name].filter(Boolean).join('-');
@@ -44,21 +80,52 @@ export interface NetworksTableProps {
  * page. Lifted out of the overview (ovn-recon-gbr.3) so a host other than the
  * overview page can draw it.
  */
-const NetworksTable: React.FC<NetworksTableProps> = ({ rows, loaded, inputs, unread }) => {
+const NetworksTable: React.FC<NetworksTableProps> = ({ rows: unsorted, loaded, inputs, unread }) => {
     const columns = inputs
-        ? [...NETWORK_COLUMNS.slice(0, 4), CARRIES_COLUMN, ...NETWORK_COLUMNS.slice(4)]
+        ? [...NETWORK_COLUMNS.slice(0, 4), CARRIES, ...NETWORK_COLUMNS.slice(4)]
         : NETWORK_COLUMNS;
+    // Unsorted is the order handed over (findings first); a header's third click returns to it.
+    const [sort, setSort] = React.useState<NetworkSort | null>(null);
+    const rows = React.useMemo(
+        () => sortNetworkRows(unsorted, sort, inputs ? (row) => carries(row, inputs) : undefined),
+        [unsorted, sort, inputs],
+    );
+    const sortParams = (column: NetworkColumn, index: number): ThProps['sort'] => (!column.sortable ? undefined : {
+        columnIndex: index,
+        sortBy: {
+            ...(sort ? { index: columns.findIndex((candidate) => candidate.key === sort.key), direction: sort.direction } : {}),
+            defaultDirection: FIRST_DIRECTION[column.key],
+        },
+        onSort: () => setSort((current) => nextNetworkSort(current, column.key)),
+    });
     return (
-        <Table aria-label="Networks" variant="compact">
+        <Table aria-label="Networks" variant="compact" style={SORT_SPACING}>
             <Thead>
                 {/* nowrap: a compact table otherwise cuts "Nodes wired" short with room to spare. */}
-                <Tr>{columns.map((column) => <Th key={column} modifier="nowrap">{column}</Th>)}</Tr>
+                <Tr>
+                    {columns.map((column, index) => (
+                        <Th
+                            key={column.key}
+                            // The long title may wrap onto a second line, no further.
+                            modifier={column.key === 'carries' ? 'wrap' : 'nowrap'}
+                            {...(column.key === 'carries' ? { style: { minWidth: '10rem' } } : {})}
+                            sort={sortParams(column, index)}
+                        >
+                            {column.title}
+                        </Th>
+                    ))}
+                </Tr>
             </Thead>
             <Tbody>
                 {loaded && rows.map((row) => (
                     <Tr key={row.key} data-testid={`overview-network-${networkTestId(row)}`}>
                         <Td dataLabel="Name">
-                            <Link to={row.path}>{networkLabel(row)}</Link>
+                            {/* A name that must wrap breaks after its namespace, never inside either part. */}
+                            <Link to={row.path}>
+                                {row.record.namespace && <span style={NO_BREAK}>{`${row.record.namespace}/`}</span>}
+                                {row.record.namespace && <wbr />}
+                                <span style={NO_BREAK}>{row.record.name}</span>
+                            </Link>
                             {row.notCreated && (
                                 <Label
                                     isCompact
@@ -70,9 +137,25 @@ const NetworksTable: React.FC<NetworksTableProps> = ({ rows, loaded, inputs, unr
                                 </Label>
                             )}
                         </Td>
-                        <Td dataLabel="Kind">{NETWORK_KIND_LABEL[row.record.kind]}</Td>
+                        {/* Kind and role as pills, so each column scans by colour; topology stays text. */}
+                        <Td dataLabel="Kind">
+                            <Label isCompact color={NETWORK_KIND_COLOR[row.record.kind]} title={NETWORK_KIND_TITLE[row.record.kind]}>
+                                {NETWORK_KIND_LABEL[row.record.kind]}
+                            </Label>
+                        </Td>
                         <Td dataLabel="Topology">{row.record.topology}</Td>
-                        <Td dataLabel="Role">{row.record.role ?? ''}</Td>
+                        <Td dataLabel="Role">
+                            {row.record.role && (
+                                // Primary filled, Secondary outlined: the few primary networks stand out.
+                                <Label
+                                    isCompact
+                                    color={isPrimary(row.record.role) ? 'purple' : 'grey'}
+                                    variant={isPrimary(row.record.role) ? 'filled' : 'outline'}
+                                >
+                                    {row.record.role}
+                                </Label>
+                            )}
+                        </Td>
                         {inputs && <Td dataLabel={CARRIES_COLUMN}>{carries(row, inputs)}</Td>}
                         <Td dataLabel="Nodes wired">
                             {row.wired ? `${row.wired.wired} of ${row.wired.total}` : '-'}
