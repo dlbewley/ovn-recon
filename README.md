@@ -308,7 +308,7 @@ settings.
 | Type (default) | Role and topology together: Primary · Layer2, Primary · Layer3, Secondary · Localnet, Secondary · Layer2, Secondary · Layer3, Other CNIs and Unknown topology. |
 | Namespace | One folder per namespace. ClusterUserDefinedNetworks are in one "Cluster-scoped" folder. |
 | Physical network | One folder per Localnet physical network. Every other network is under "No physical network". |
-| Label... | One folder per value of a label key you name. Networks without the label are under "Unlabelled". The key is kept in your user settings. |
+| Label… | One folder per value of a label key you name. Networks without the label are under "Unlabelled". The key is kept in your user settings, so a link to a label folder only means the same thing to someone grouping by the same key. |
 
 Folders are one level deep and start closed. Each shows how many networks it holds, and carries the
 finding and search-match badges of what is inside, so a closed folder still tells you where to
@@ -327,7 +327,7 @@ yourself:
 oc label clusteruserdefinednetwork <cudn-name> recon.bewley.net/folder=payments
 ```
 
-Then choose Group by Label, enter `recon.bewley.net/folder`, and the CUDN is listed under
+Then choose Group by Label…, enter `recon.bewley.net/folder`, and the CUDN is listed under
 "payments". For a UDN or a NAD, label the object in its own namespace the same way.
 
 Every view has its own URL:
