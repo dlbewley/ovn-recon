@@ -10,7 +10,7 @@ import { makeFinding, nodeRef } from '../insights/refs';
 import { PHYSICAL_RULES } from '../insights/registry';
 import type { PhysicalRule } from '../insights/types';
 import { FindingsEvaluatorContext } from '../insights/ui/useFindings';
-import { BASE_PATH, clusterFindingsPath, networksPath, overviewPath } from '../routes';
+import { BASE_PATH, clusterFindingsPath, networksPath, nodeFindingsPath, overviewPath } from '../routes';
 import { ClusterLogicalTopology, ClusterUserDefinedNetwork, NetworkAttachmentDefinition, NodeNetworkState } from '../types';
 import { statusFromAggregate } from './collectorApi';
 import OvnReconApp from './OvnReconApp';
@@ -70,6 +70,13 @@ const coverage = {
     cudns: items<ClusterUserDefinedNetwork>('cudn', 'cluster-localnet-coverage.json'),
     nads: items<NetworkAttachmentDefinition>('nad', 'cluster-localnet-coverage.json'),
 };
+
+/** What the SDK's watch hook reports for a kind the cluster does not serve (NoModelError). */
+const NO_MODEL = new Error('Model does not exist');
+/** What it reports for a list the user may not read: the watch never loads. */
+const FORBIDDEN: [unknown, boolean, unknown] = [undefined, false, { code: 403, message: 'nodenetworkstates is forbidden' }];
+const FAILED: [unknown, boolean, unknown] = [undefined, false, new Error('timeout')];
+const EMPTY: [unknown, boolean, unknown] = [[], true, undefined];
 
 const roleOf = (name: string | undefined): string => (name?.startsWith('control') ? 'control-plane' : 'worker');
 
@@ -273,10 +280,10 @@ describe('the Cluster scope, drawn by the shell', () => {
         });
 
         it('lists every node and reports no findings when only the optional sources are absent', async () => {
-            mockWatches.ClusterUserDefinedNetwork = [undefined, false, new Error('no such kind')];
-            mockWatches.UserDefinedNetwork = [undefined, false, new Error('no such kind')];
+            mockWatches.ClusterUserDefinedNetwork = [undefined, true, NO_MODEL];
+            mockWatches.UserDefinedNetwork = [undefined, true, NO_MODEL];
             mockWatches.NetworkAttachmentDefinition = [null, true, undefined];
-            mockWatches.NodeNetworkConfigurationEnactment = [undefined, false, new Error('no such kind')];
+            mockWatches.NodeNetworkConfigurationEnactment = [undefined, true, NO_MODEL];
             await render(overviewPath());
 
             expect(content().querySelectorAll('[data-testid^="overview-node-"]')).toHaveLength(10);
@@ -386,6 +393,91 @@ describe('the Cluster scope, drawn by the shell', () => {
             expect(panel.querySelector('[data-testid="findings-unavailable"]')).not.toBeNull();
             expect(panel.querySelector('[data-testid="findings-none"]')).toBeNull();
             expect(panel.querySelector('[data-testid="count-warning"]')).toBeNull();
+        });
+    });
+
+    // ovn-recon-apq: a refused list is empty too, and 0 would say the cluster has none.
+    describe('counts of lists that could not be read', () => {
+        const KINDS = [
+            'NodeNetworkState', 'Node', 'ClusterUserDefinedNetwork', 'UserDefinedNetwork', 'NetworkAttachmentDefinition',
+        ];
+        const watchAll = (answer: [unknown, boolean, unknown]) => KINDS.forEach((kind) => { mockWatches[kind] = answer; });
+        const tabCount = (tab: string) =>
+            byTestId(`cluster-tab-${tab}`)!.querySelector('.pf-v6-c-badge')?.textContent ?? null;
+        const group = (id: string) => byTestId(`explorer-tree-${id}`)!;
+        const groupCount = (id: string) =>
+            group(id).closest('[role="treeitem"]')!.querySelector('.pf-v6-c-tree-view__node-count')?.textContent ?? null;
+
+        it.each([
+            ['forbidden', FORBIDDEN, 'not visible to you', 'are not visible to you'],
+            ['failed', FAILED, 'could not be read', 'could not be read'],
+        ])('leaves every count out when the lists are %s, and says why', async (_name, answer, note, sentence) => {
+            watchAll(answer);
+            await render(overviewPath());
+
+            expect([tabCount('nodes'), tabCount('networks'), tabCount('findings')]).toEqual([null, null, null]);
+            expect([groupCount('nodes'), groupCount('networks')]).toEqual([null, null]);
+            expect(group('nodes').textContent).toBe(`Nodes${note}`);
+            expect(group('networks').textContent).toBe(`Networks${note}`);
+            expect(content().textContent).toContain('Physical and logical network topology');
+            expect(content().textContent).not.toMatch(/\b0 |no node reports/);
+            expect(content().textContent).toContain('Error loading NodeNetworkStates');
+
+            await act(async () => { root.unmount(); });
+            root = createRoot(container);
+            await render(networksPath());
+            expect(byTestId('networks-unread')!.textContent).toContain(sentence);
+            expect(content().textContent).not.toContain('No networks found.');
+
+            await act(async () => { root.unmount(); });
+            root = createRoot(container);
+            await render(clusterFindingsPath());
+            expect(byTestId('findings-unavailable')!.textContent).toContain(`NodeNetworkStates ${sentence}`);
+            expect(byTestId('findings-unavailable')!.textContent).toContain('findings that need them may be missing');
+            expect(byTestId('findings-none')).toBeNull();
+        });
+
+        it('still says 0 for lists that loaded with no objects', async () => {
+            watchAll(EMPTY);
+            await render(overviewPath());
+
+            expect([tabCount('nodes'), tabCount('networks'), tabCount('findings')]).toEqual(['0', '0', '0']);
+            expect([groupCount('nodes'), groupCount('networks')].map((text) => text?.startsWith('0'))).toEqual([true, true]);
+            expect(group('nodes').textContent).toBe('Nodes');
+            expect(content().textContent).toContain('network topology across 0 nodes');
+            expect(content().textContent).toContain('0 nodes with NodeNetworkState');
+            expect(byTestId('overview-fleet-summary')!.textContent).toContain('no node reports LLDP neighbors');
+        });
+
+        it('lists the network kinds that answered, without a total, when one is refused', async () => {
+            mockWatches.UserDefinedNetwork = FORBIDDEN;
+            await render(networksPath());
+
+            expect(byTestId('overview-network-cudn-machinenet')).not.toBeNull();
+            expect(byTestId('networks-unread')!.textContent).toBe('UserDefinedNetworks are not visible to you.');
+            expect(tabCount('networks')).toBeNull();
+            expect(group('networks').textContent).toContain('some not visible to you');
+            // The nodes were read, so they are counted; findings that were found are too.
+            expect(tabCount('nodes')).toBe('10');
+            expect(tabCount('findings')).toBe('3');
+        });
+
+        it('does not say there are no findings when only an input other than the nodes was refused', async () => {
+            mockWatches.ClusterUserDefinedNetwork = EMPTY;
+            mockWatches.NetworkAttachmentDefinition = EMPTY;
+            mockWatches.RouteAdvertisements = FORBIDDEN;
+            await render(clusterFindingsPath());
+
+            expect(tabCount('findings')).toBeNull();
+            expect(byTestId('findings-none')).toBeNull();
+            expect(byTestId('findings-unavailable')!.textContent)
+                .toBe('RouteAdvertisements are not visible to you, so findings that need them may be missing.');
+
+            await act(async () => { root.unmount(); });
+            root = createRoot(container);
+            await render(nodeFindingsPath('worker-1'));
+            expect(byTestId('node-tab-findings')!.querySelector('.pf-v6-c-badge')).toBeNull();
+            expect(byTestId('findings-none')).toBeNull();
         });
     });
 });

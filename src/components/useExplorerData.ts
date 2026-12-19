@@ -6,6 +6,7 @@ import type { ClusterNetworkConfig, Finding } from '../insights/types';
 import { useClusterFindings, useHeldZoneDatabases, useHideInfoFindings, visibleFindings } from '../insights/ui/useFindings';
 import { rememberedCollectorSnapshot } from './collectorApi';
 import { buildCnoConfigModel, CnoConfigInputs, CnoConfigModel } from './cnoConfigModel';
+import { CountRead, networksRead, nodesRead, unreadFindingInputsText } from './listReads';
 import type { NetworkInputs } from './networkPageModel';
 import { findingCountsByNode, NodeSummary, nodeRole, OverviewNetworkRow, overviewNetworkRows, summarizeNode } from './overviewModel';
 import { ClusterWatches, useClusterWatches } from './useClusterWatches';
@@ -38,9 +39,29 @@ export interface ExplorerData extends ClusterWatches {
     networkConfigModel: CnoConfigModel;
     /** The NodeNetworkState watch has settled: loaded, or failed. */
     nodeNetworkStatesSettled: boolean;
+    /** Whether the nodes, and the networks, can be counted, and what to say if not (ovn-recon-apq). */
+    nodesRead: CountRead;
+    networksRead: CountRead;
+    /**
+     * What the findings could not be checked against besides NodeNetworkStates, as a
+     * sentence; undefined when every input answered.
+     */
+    unreadFindingInputs?: string;
     /** The collector gate is known and on: the logical views are offered. */
     showLogical: boolean;
 }
+
+/**
+ * A count of findings to state: one above 0 always, since those were found, but 0 only
+ * when everything the rules read was readable (ovn-recon-apq).
+ */
+export const statedFindingCount = (
+    data: Pick<ExplorerData, 'nodeNetworkStatesSettled' | 'nodeNetworkStatesError' | 'unreadFindingInputs'>,
+    count: number,
+): number | undefined => {
+    if (!data.nodeNetworkStatesSettled) return undefined;
+    return count > 0 || (!data.nodeNetworkStatesError && !data.unreadFindingInputs) ? count : undefined;
+};
 
 /** The derived half, for a host that gathers the watches itself (and for tests). */
 export const useExplorerModel = (data: ClusterWatches): ExplorerData => {
@@ -58,6 +79,7 @@ export const useExplorerModel = (data: ClusterWatches): ExplorerData => {
         multiNetworkPolicies,
         networkConfig,
         bgp,
+        reads,
         collector,
         attachments,
     } = data;
@@ -132,6 +154,10 @@ export const useExplorerModel = (data: ClusterWatches): ExplorerData => {
         [networkInputs, nodeNetworkStates, nnsLoaded, nnsError, findings],
     );
 
+    // Kept the same object while nothing settles, so the tree is not rebuilt each render.
+    const nodeCount = React.useMemo(() => nodesRead(reads), [reads]);
+    const networkCount = React.useMemo(() => networksRead(reads), [reads]);
+
     return {
         ...data,
         summaries,
@@ -146,6 +172,9 @@ export const useExplorerModel = (data: ClusterWatches): ExplorerData => {
         networkRows,
         networkConfigModel,
         nodeNetworkStatesSettled: nnsLoaded || Boolean(nnsError),
+        nodesRead: nodeCount,
+        networksRead: networkCount,
+        unreadFindingInputs: unreadFindingInputsText(reads, bgp, networkConfig),
         showLogical: collector.gateLoaded && collector.enabled,
     };
 };

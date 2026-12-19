@@ -41,6 +41,15 @@ const childIds = (items: ExplorerTreeItem[], id: string): string[] =>
     (group(items, id).children ?? []).map((item) => item.id);
 
 describe('explorerTreeModel', () => {
+    it('leaves a group\'s count out, with the reason, when it could not be read (ovn-recon-apq)', () => {
+        const tree = buildExplorerTree(input({ nodes: [], nodesRead: { known: false, note: 'not visible to you' } }));
+        expect(group(tree, NODES_GROUP_ID)).not.toHaveProperty('count');
+        expect(group(tree, NODES_GROUP_ID).detail).toBe('not visible to you');
+        // A list that answered with nothing says so.
+        expect(group(buildExplorerTree(input({ nodes: [] })), NODES_GROUP_ID)).toMatchObject({ count: 0 });
+        expect(group(tree, NETWORKS_GROUP_ID)).toMatchObject({ count: 14 });
+    });
+
     it('has three roots: Cluster, then Nodes and Networks with their counts', () => {
         const tree = buildExplorerTree(input());
         expect(tree.map((item) => [item.id, item.label, item.count])).toEqual([

@@ -13,12 +13,13 @@ import {
     overviewPath,
     searchPath,
 } from '../routes';
+import { unreadNetworksText, unreadNodeStatesText } from './listReads';
 import { ClusterSearchResultsPanel, ClusterSearchState } from './ClusterSearch';
 import NetworkConfigPanel from './NetworkConfigPanel';
 import NetworksTable from './NetworksTable';
 import NodesTable from './NodesTable';
 import ScopeTabs, { ScopeTab } from './ScopeTabs';
-import type { ExplorerData } from './useExplorerData';
+import { ExplorerData, statedFindingCount } from './useExplorerData';
 
 /**
  * The Cluster scope of the explorer (ovn-recon-gbr.4), its landing selection: a
@@ -48,13 +49,13 @@ export interface ClusterScopeHeaderProps {
  */
 export const ClusterScopeHeader: React.FC<ClusterScopeHeaderProps> = ({ tab, data, query }) => {
     const tabs: ScopeTab[] = [
-        { key: 'nodes', title: 'Nodes', path: overviewPath(), count: data.nodeNetworkStatesSettled ? data.summaries.length : undefined },
-        { key: 'networks', title: 'Networks', path: networksPath(), count: data.networksLoaded ? data.networkRows.length : undefined },
+        { key: 'nodes', title: 'Nodes', path: overviewPath(), count: data.nodesRead.known ? data.summaries.length : undefined },
+        { key: 'networks', title: 'Networks', path: networksPath(), count: data.networksRead.known ? data.networkRows.length : undefined },
         // After Networks, ahead of Findings, while the collector is on (or its URL is open).
         ...(data.showLogical || tab === 'logical'
             ? [{ key: 'logical', title: 'Logical topology', path: clusterLogicalPath() }]
             : []),
-        { key: 'findings', title: 'Findings', path: clusterFindingsPath(), count: data.nodeNetworkStatesSettled ? data.findings.length : undefined },
+        { key: 'findings', title: 'Findings', path: clusterFindingsPath(), count: statedFindingCount(data, data.findings.length) },
         { key: 'config', title: 'Network config', path: clusterNetworkConfigPath() },
     ];
     // Open until the search is cleared, so a followed result can come back to it (ovn-recon-gbr.8).
@@ -66,7 +67,8 @@ export const ClusterScopeHeader: React.FC<ClusterScopeHeaderProps> = ({ tab, dat
                 <FlexItem><Title headingLevel="h2" size="xl">Cluster</Title></FlexItem>
                 <FlexItem>
                     <span style={subtle}>
-                        Physical and logical network topology across {plural(data.summaries.length, 'node')}
+                        Physical and logical network topology
+                        {data.nodesRead.known && ` across ${plural(data.summaries.length, 'node')}`}
                     </span>
                 </FlexItem>
             </Flex>
@@ -119,7 +121,12 @@ export const ClusterNetworksTab: React.FC<{ data: ExplorerData }> = ({ data }) =
             Every ClusterUserDefinedNetwork, UserDefinedNetwork, and NetworkAttachmentDefinition that neither of
             them generated.
         </p>
-        <NetworksTable rows={data.networkRows} loaded={data.networksLoaded} inputs={data.networkInputs} />
+        <NetworksTable
+            rows={data.networkRows}
+            loaded={data.networksLoaded}
+            inputs={data.networkInputs}
+            unread={unreadNetworksText(data.reads)}
+        />
     </TabBody>
 );
 
@@ -138,9 +145,10 @@ export const ClusterFindingsTab: React.FC<{ data: ExplorerData }> = ({ data }) =
             onHideInfoChange={data.setHideInfo}
             nodeNames={data.nodeNames}
             loaded={data.nodeNetworkStatesSettled}
-            unavailable={data.nodeNetworkStatesError
-                ? 'NodeNetworkStates could not be read, so node findings are unknown.'
-                : undefined}
+            unavailable={[
+                data.nodeNetworkStatesError && `${unreadNodeStatesText(data.reads)}, so node findings are unknown.`,
+                data.unreadFindingInputs,
+            ].filter(Boolean).join(' ') || undefined}
         />
     </TabBody>
 );
