@@ -5,6 +5,7 @@ import { Table, Tbody, Td, Th, Thead, Tr } from '@patternfly/react-table';
 
 import { describeCounts, SeverityCountsInline } from '../insights/ui/FindingsViews';
 import { NetworkInputs, networkSummaryFacts } from './networkPageModel';
+import { NETWORK_KIND_COLOR, NETWORK_KIND_TITLE } from './networkScopeModel';
 import { NETWORK_KIND_LABEL, OverviewNetworkRow } from './overviewModel';
 
 const NETWORK_COLUMNS = ['Name', 'Kind', 'Topology', 'Role', 'Nodes wired', 'Findings'];
@@ -16,6 +17,8 @@ const carries = (row: OverviewNetworkRow, inputs: NetworkInputs): string => {
         ?? networkSummaryFacts(row.record, inputs).find((fact) => fact.label === 'Subnets')?.value;
     return typeof value === 'string' ? value : '';
 };
+
+const isPrimary = (role: string): boolean => role.toLowerCase() === 'primary';
 
 const networkLabel = (row: OverviewNetworkRow): string =>
     (row.record.namespace ? `${row.record.namespace}/${row.record.name}` : row.record.name);
@@ -70,9 +73,25 @@ const NetworksTable: React.FC<NetworksTableProps> = ({ rows, loaded, inputs, unr
                                 </Label>
                             )}
                         </Td>
-                        <Td dataLabel="Kind">{NETWORK_KIND_LABEL[row.record.kind]}</Td>
+                        {/* Kind and role as pills, so each column scans by colour; topology stays text. */}
+                        <Td dataLabel="Kind">
+                            <Label isCompact color={NETWORK_KIND_COLOR[row.record.kind]} title={NETWORK_KIND_TITLE[row.record.kind]}>
+                                {NETWORK_KIND_LABEL[row.record.kind]}
+                            </Label>
+                        </Td>
                         <Td dataLabel="Topology">{row.record.topology}</Td>
-                        <Td dataLabel="Role">{row.record.role ?? ''}</Td>
+                        <Td dataLabel="Role">
+                            {row.record.role && (
+                                // Primary filled, Secondary outlined: the few primary networks stand out.
+                                <Label
+                                    isCompact
+                                    color={isPrimary(row.record.role) ? 'purple' : 'grey'}
+                                    variant={isPrimary(row.record.role) ? 'filled' : 'outline'}
+                                >
+                                    {row.record.role}
+                                </Label>
+                            )}
+                        </Td>
                         {inputs && <Td dataLabel={CARRIES_COLUMN}>{carries(row, inputs)}</Td>}
                         <Td dataLabel="Nodes wired">
                             {row.wired ? `${row.wired.wired} of ${row.wired.total}` : '-'}
