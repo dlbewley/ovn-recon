@@ -137,6 +137,31 @@ describe('FilteredNetworksTable', () => {
         expect(Array.from(select('Filter by kind').options).map((option) => option.textContent)).toEqual(['All kinds', 'CUDN', 'UDN', 'NAD']);
     });
 
+    it('sorts by a header: its first direction, the other, then back to the order handed over', async () => {
+        await render();
+        const header = (title: string): HTMLElement => Array.from(container.querySelectorAll<HTMLElement>('thead th'))
+            .find((th) => th.textContent?.trim() === title)!;
+        const sortButton = (title: string) => header(title).querySelector('button');
+        const sorted = [...ALL].sort((a, b) => a.replace(/^[a-z]+-/, '').localeCompare(b.replace(/^[a-z]+-/, '')));
+
+        await click(sortButton('Name'));
+        expect(header('Name').getAttribute('aria-sort')).toBe('ascending');
+        expect(shown().map((id) => id.replace(/^[a-z]+-/, ''))).toEqual(sorted.map((id) => id.replace(/^[a-z]+-/, '')));
+        await click(sortButton('Name'));
+        expect(header('Name').getAttribute('aria-sort')).toBe('descending');
+        await click(sortButton('Name'));
+        expect(header('Name').getAttribute('aria-sort') ?? 'none').toBe('none');
+        expect(shown()).toEqual(ALL);
+
+        // A sort holds while a filter narrows the rows.
+        await click(sortButton('Name'));
+        await click(sortButton('Name'));
+        await choose('Filter by role', 'Primary');
+        expect(shown()).toEqual(['udn-team-green', 'cudn-blue']);
+        // Kind, role and topology are filtered, not sorted.
+        ['Kind', 'Topology', 'Role'].forEach((title) => expect(sortButton(title)).toBeNull());
+    });
+
     it('filters by kind on its own', async () => {
         await render();
         await choose('Filter by kind', 'udn');
