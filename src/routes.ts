@@ -82,8 +82,15 @@ export const clusterLogicalPath = (construct?: Pick<LadderConstruct, 'kind' | 'n
 /** The cluster's Findings tab. */
 export const clusterFindingsPath = (): string => `${BASE_PATH}/${FINDINGS_SEGMENT}`;
 
-/** The cluster's Network config tab: the Cluster Network Operator's settings (ovn-recon-n7r). */
-export const clusterNetworkConfigPath = (): string => `${BASE_PATH}/${NETWORK_CONFIG_SEGMENT}`;
+/** The element id of one setting on the Network config tab, which its URL's hash names. */
+export const networkConfigAnchor = (rowId: string): string => `network-config-row-${rowId}`;
+
+/**
+ * The cluster's Network config tab: the Cluster Network Operator's settings
+ * (ovn-recon-n7r); with a row's id, that setting on it.
+ */
+export const clusterNetworkConfigPath = (rowId?: string): string =>
+    `${BASE_PATH}/${NETWORK_CONFIG_SEGMENT}${rowId ? `#${networkConfigAnchor(rowId)}` : ''}`;
 
 /** The cluster's Search results tab, `/ovn-recon/search?q=`. */
 export const searchPath = (text: string): string => `${BASE_PATH}/${SEARCH_SEGMENT}${querySearch(text)}`;

@@ -46,6 +46,16 @@ export interface MasqueradeLayoutInputs {
     nads?: readonly NetworkAttachmentDefinition[];
     cudns?: readonly ClusterUserDefinedNetwork[];
     udns?: readonly UserDefinedNetwork[];
+    /** Lists the user may not read: they arrive empty, which must not read as "none exist". */
+    unlisted?: UnlistedKinds;
+}
+
+/** The cluster-wide lists that could not be read. */
+export interface UnlistedKinds {
+    nodes?: boolean;
+    nads?: boolean;
+    /** The CUDNs or the UDNs. */
+    networks?: boolean;
 }
 
 export interface MasqueradeLayoutNote {
@@ -171,7 +181,7 @@ const nodesReporting = (nodes: readonly K8sResourceCommon[], cidr: string): numb
     nodes.filter((node) => nodeMasqueradeSubnets(node).some((subnet) => sameSubnet(subnet, cidr))).length;
 
 export const buildMasqueradeLayout = (inputs: MasqueradeLayoutInputs): MasqueradeLayout => {
-    const { families, configured = {}, nodes = [], nads = [], cudns = [], udns = [] } = inputs;
+    const { families, configured = {}, nodes = [], nads = [], cudns = [], udns = [], unlisted = {} } = inputs;
     const networkIds = allNetworkIds(nads);
     const primaryIds = primaryNetworkIds(nads);
     const highestNetworkId = networkIds.length > 0 ? networkIds[networkIds.length - 1] : undefined;
@@ -275,7 +285,9 @@ export const buildMasqueradeLayout = (inputs: MasqueradeLayoutInputs): Masquerad
             notes.push({
                 id: 'no-node-report',
                 severity: 'info',
-                text: 'No node reports its subnet, so this is the default for a new cluster; '
+                text: (unlisted.nodes
+                    ? 'The Nodes could not be read, so this is the default for a new cluster; '
+                    : 'No node reports its subnet, so this is the default for a new cluster; ')
                     + 'an upgraded cluster keeps the subnet it was installed with.',
             });
         }
@@ -283,7 +295,9 @@ export const buildMasqueradeLayout = (inputs: MasqueradeLayoutInputs): Masquerad
     });
 
     const usageText = networkIds.length === 0
-        ? 'No network ID is in use, going by the NetworkAttachmentDefinitions you can read'
+        ? unlisted.nads
+            ? 'The network IDs in use are not known: the NetworkAttachmentDefinitions could not be read'
+            : 'No network ID is in use, going by the NetworkAttachmentDefinitions you can read'
         : `${plural(networkIds.length, 'network ID')} in use (highest ${highestNetworkId}), `
             + `${primaryIds.length} by primary networks, which hold a pair each`;
 
@@ -296,6 +310,7 @@ export const buildMasqueradeLayout = (inputs: MasqueradeLayoutInputs): Masquerad
         userDefinedNetworks,
         immutableText: userDefinedNetworks > 0
             ? `The masquerade subnet cannot be changed once a user-defined network exists, and ${plural(userDefinedNetworks, 'exists', 'exist')}.`
-            : 'The masquerade subnet cannot be changed once a user-defined network exists; none exists yet.',
+            : `The masquerade subnet cannot be changed once a user-defined network exists; ${
+                unlisted.networks ? 'whether one does is not known, as not every network could be read' : 'none exists yet'}.`,
     };
 };

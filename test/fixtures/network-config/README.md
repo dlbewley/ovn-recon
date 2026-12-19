@@ -12,6 +12,9 @@ Inputs of the Network config tab's model (`cnoConfigModel.ts`, `cnoAppliedModel.
   (`ovn-kubernetes-config-overrides` and `gateway-mode-config` were absent), and the
   cluster's RouteAdvertisements. That cluster runs local gateway mode with FRR, route
   advertisements, IP forwarding Global and MultiNetworkPolicy on.
+- `ocp-5.0-capture.json` is the same of a real OpenShift 5.0.3 cluster upgraded from 4.22
+  (ovn-recon-n7r.6), configured as above, with two RouteAdvertisements of which one is not
+  accepted. 5.0.3 lists the `EVPN` feature gate (as 4.22 does) and not `OVNKubernetesUplinkMode`.
 
 Sanitising removed `managedFields`, UIDs, resource versions, creation timestamps and
 annotations; set every condition's `lastTransitionTime` to one fixed time; kept only the

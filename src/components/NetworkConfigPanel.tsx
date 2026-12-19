@@ -4,148 +4,29 @@ import { Table, Tbody, Td, Th, Thead, Tr } from '@patternfly/react-table';
 import { Link } from 'react-router';
 
 import { ConsoleLink } from '../linkOut/LinkOut';
-import AppliedSpecCard from './AppliedSpecCard';
+import { isNetworkConfigRef } from '../insights/cno';
+import type { Finding } from '../insights/types';
+import { FindingsSection } from '../insights/ui/FindingsViews';
 import { resourceTarget } from '../linkOut/registry';
 import { networkPath } from '../routes';
-import type {
-    Capability, CapabilityStatus, CnoConfigModel, ConditionRow, ConditionSeverity, ConfigRow, ConfigSection, PrerequisiteState,
-    RowOrigin, SourceSummary
-} from './cnoConfigModel';
+import AppliedSpecCard from './AppliedSpecCard';
+import type { CnoConfigModel, ConditionRow, ConditionSeverity, SourceSummary } from './cnoConfigModel';
 import type { MasqueradeFamilyLayout, MasqueradeLayout, MasqueradeLayoutNote, MasqueradeSubnetLayout } from './masqueradeLayoutModel';
+import NetworkConfigCapabilities from './NetworkConfigCapabilities';
+import NetworkConfigSettings from './NetworkConfigSettings';
 
 /**
- * The Network config tab's body (ovn-recon-n7r.1): the capability checklist first
- * (n7r.2), then the cluster network configuration as `cnoConfigModel` grouped it, with
- * the masquerade subnet's capacity and address layout after the addressing section
- * (n7r.4). Read-only; it draws no page chrome, and every link to a console page goes
+ * The Network config tab's body (ovn-recon-n7r.1): what needs attention first (sources
+ * that could not be read, notices, the findings about these objects, a spec not applied,
+ * conditions that are not as expected), then the capability checklist (n7r.2), the
+ * settings as one table (`NetworkConfigSettings`, n7r.6) and the masquerade subnet's
+ * capacity and address layout (n7r.4). Healthy conditions and the sources are folded at
+ * the end. Read-only; it draws no page chrome, and every link to a console page goes
  * through the link-out registry.
  */
 
 const subtle: React.CSSProperties = { color: 'var(--pf-t--global--text--color--subtle)' };
 const small: React.CSSProperties = { ...subtle, fontSize: 'var(--pf-t--global--font--size--sm)' };
-
-const ORIGIN: Record<RowOrigin, { text: string; color: 'blue' | 'grey' | 'teal' }> = {
-    set: { text: 'Set', color: 'blue' },
-    default: { text: 'Default', color: 'grey' },
-    reported: { text: 'Reported', color: 'teal' },
-    unset: { text: 'Not set', color: 'grey' },
-};
-
-const SettingRow: React.FC<{ row: ConfigRow }> = ({ row }) => (
-    <Tr data-testid={`network-config-row-${row.id}`}>
-        <Td dataLabel="Setting">{row.label}</Td>
-        <Td dataLabel="Value">
-            <span data-testid="network-config-value">{row.value}</span>
-            {row.note && <div style={small}>{row.note}</div>}
-        </Td>
-        <Td dataLabel="Set or default">
-            <Label isCompact color={ORIGIN[row.origin].color} data-testid="network-config-origin">{ORIGIN[row.origin].text}</Label>
-            {row.immutable && (
-                <>
-                    {' '}
-                    <Label isCompact color="orange" data-testid="network-config-immutable">Immutable</Label>
-                    <div style={small}>{row.immutable}</div>
-                </>
-            )}
-        </Td>
-        <Td dataLabel="Source">
-            <div style={small}>{row.source}</div>
-            <code style={{ fontSize: 'var(--pf-t--global--font--size--sm)', overflowWrap: 'anywhere' }}>{row.sourcePath}</code>
-        </Td>
-    </Tr>
-);
-
-const SectionCard: React.FC<{ section: ConfigSection }> = ({ section }) => (
-    <Card data-testid={`network-config-section-${section.id}`}>
-        <CardTitle>
-            {section.title}
-            <span style={{ ...small, fontWeight: 'normal', marginInlineStart: 'var(--pf-t--global--spacer--md)' }}>
-                <ConsoleLink target={{ type: 'api-resource', kind: section.docs }} hideWhenAbsent />
-            </span>
-        </CardTitle>
-        <CardBody>
-            <Table variant="compact" aria-label={section.title}>
-                <Thead>
-                    <Tr>
-                        <Th width={25}>Setting</Th>
-                        <Th width={30}>Value</Th>
-                        <Th width={20}>Set or default</Th>
-                        <Th>Source</Th>
-                    </Tr>
-                </Thead>
-                <Tbody>
-                    {section.rows.map((row) => <SettingRow key={row.id} row={row} />)}
-                </Tbody>
-            </Table>
-        </CardBody>
-    </Card>
-);
-
-const CAPABILITY_COLOR: Record<CapabilityStatus, 'green' | 'grey' | 'blue'> = {
-    ready: 'green',
-    'not-ready': 'grey',
-    unknown: 'blue',
-};
-
-const PREREQUISITE: Record<PrerequisiteState, { text: string; color: 'green' | 'orange' | 'blue' }> = {
-    met: { text: 'Met', color: 'green' },
-    unmet: { text: 'Not met', color: 'orange' },
-    unknown: { text: 'Unknown', color: 'blue' },
-};
-
-const CapabilityBlock: React.FC<{ capability: Capability }> = ({ capability }) => (
-    <section
-        aria-label={capability.label}
-        data-testid={`network-config-capability-${capability.id}`}
-        data-status={capability.status}
-        style={{ marginBlockEnd: 'var(--pf-t--global--spacer--lg)' }}
-    >
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--pf-t--global--spacer--sm)', alignItems: 'baseline' }}>
-            <strong>{capability.label}</strong>
-            <Label isCompact color={CAPABILITY_COLOR[capability.status]} data-testid="network-config-capability-status">
-                {capability.statusText}
-            </Label>
-        </div>
-        <Table variant="compact" aria-label={`${capability.label} prerequisites`}>
-            <Thead>
-                <Tr>
-                    <Th width={10}>State</Th>
-                    <Th width={30}>Prerequisite</Th>
-                    <Th width={25}>Actual</Th>
-                    <Th>Source</Th>
-                </Tr>
-            </Thead>
-            <Tbody>
-                {capability.prerequisites.map((prerequisite) => (
-                    <Tr key={prerequisite.id} data-testid={`network-config-prerequisite-${prerequisite.id}`} data-state={prerequisite.state}>
-                        <Td dataLabel="State">
-                            <Label isCompact color={PREREQUISITE[prerequisite.state].color}>{PREREQUISITE[prerequisite.state].text}</Label>
-                        </Td>
-                        <Td dataLabel="Prerequisite">{prerequisite.label}</Td>
-                        <Td dataLabel="Actual" style={{ overflowWrap: 'anywhere' }}>{prerequisite.actual}</Td>
-                        <Td dataLabel="Source">
-                            <div style={small}>{prerequisite.source}</div>
-                            <code style={{ fontSize: 'var(--pf-t--global--font--size--sm)', overflowWrap: 'anywhere' }}>{prerequisite.sourcePath}</code>
-                        </Td>
-                    </Tr>
-                ))}
-            </Tbody>
-        </Table>
-        {capability.notes.map((note) => <div key={note} style={small}>{note}</div>)}
-    </section>
-);
-
-const CapabilitiesCard: React.FC<{ capabilities: Capability[] }> = ({ capabilities }) => (
-    <Card data-testid="network-config-capabilities">
-        <CardTitle>Capabilities</CardTitle>
-        <CardBody>
-            <p style={{ ...subtle, marginBlockEnd: 'var(--pf-t--global--spacer--md)' }}>
-                What each advanced feature needs from this configuration, and whether it is there.
-            </p>
-            {capabilities.map((capability) => <CapabilityBlock key={capability.id} capability={capability} />)}
-        </CardBody>
-    </Card>
-);
 
 const code: React.CSSProperties = { fontSize: 'var(--pf-t--global--font--size--sm)', overflowWrap: 'anywhere' };
 
@@ -279,93 +160,159 @@ const CONDITION_COLOR: Record<ConditionSeverity, 'red' | 'orange' | 'blue' | 'gr
     none: 'grey',
 };
 
-const ConditionsCard: React.FC<{ conditions: ConditionRow[] }> = ({ conditions }) => (
-    <Card data-testid="network-config-conditions">
-        <CardTitle>Operator conditions</CardTitle>
-        <CardBody>
-            <Table variant="compact" aria-label="Operator conditions">
-                <Thead>
-                    <Tr>
-                        <Th>Source</Th>
-                        <Th>Condition</Th>
-                        <Th>Status</Th>
-                        <Th>Reason</Th>
-                        <Th>Message</Th>
-                        <Th>Since</Th>
-                    </Tr>
-                </Thead>
-                <Tbody>
-                    {conditions.map((condition) => (
-                        <Tr key={condition.id} data-testid={`network-config-condition-${condition.type}`} data-severity={condition.severity}>
-                            <Td dataLabel="Source">{condition.source}</Td>
-                            <Td dataLabel="Condition">{condition.type}</Td>
-                            <Td dataLabel="Status">
-                                <Label isCompact color={CONDITION_COLOR[condition.severity]}>{condition.status}</Label>
-                                {condition.note && <div style={small}>{condition.note}</div>}
-                            </Td>
-                            <Td dataLabel="Reason">{condition.reason}</Td>
-                            <Td dataLabel="Message" style={{ overflowWrap: 'anywhere' }}>{condition.message}</Td>
-                            <Td dataLabel="Since">{condition.lastTransitionTime ?? ''}</Td>
-                        </Tr>
-                    ))}
-                </Tbody>
-            </Table>
-        </CardBody>
-    </Card>
-);
+/** The sources whose absence leaves rows out: named, never a spinner that does not end. */
+const missingSources = (sources: SourceSummary[]): SourceSummary[] =>
+    sources.filter((source) => !source.optional && source.status !== 'ok' && source.status !== 'loading');
+
+/** Whether any condition asks for attention; the card then leads the tab, open. */
+const needsAttention = (conditions: ConditionRow[]): boolean => conditions.some((condition) => condition.severity !== 'none');
+
+/** A table that matters only when something is wrong: closed until asked for, unless `open`. */
+const Fold: React.FC<{ text: string; open: boolean; children: React.ReactNode }> = ({ text, open, children }) => {
+    const [expanded, setExpanded] = React.useState(open);
+    return (
+        <ExpandableSection toggleText={text} isExpanded={expanded} onToggle={(_event, next) => setExpanded(next)}>
+            {children}
+        </ExpandableSection>
+    );
+};
+
+const ConditionsCard: React.FC<{ conditions: ConditionRow[] }> = ({ conditions }) => {
+    const attention = conditions.filter((condition) => condition.severity !== 'none').length;
+    return (
+        <Card data-testid="network-config-conditions">
+            <CardTitle>Operator conditions</CardTitle>
+            <CardBody>
+                <Fold
+                    text={attention > 0 ? `${attention} of ${conditions.length} conditions need attention` : `All ${conditions.length} conditions are as expected`}
+                    open={attention > 0}
+                >
+                    <Table variant="compact" aria-label="Operator conditions">
+                        <Thead>
+                            <Tr>
+                                <Th>Source</Th>
+                                <Th>Condition</Th>
+                                <Th>Status</Th>
+                                <Th>Reason</Th>
+                                <Th>Message</Th>
+                                <Th>Since</Th>
+                            </Tr>
+                        </Thead>
+                        <Tbody>
+                            {conditions.map((condition) => (
+                                <Tr key={condition.id} data-testid={`network-config-condition-${condition.type}`} data-severity={condition.severity}>
+                                    <Td dataLabel="Source">{condition.source}</Td>
+                                    <Td dataLabel="Condition">{condition.type}</Td>
+                                    <Td dataLabel="Status">
+                                        <Label isCompact color={CONDITION_COLOR[condition.severity]}>{condition.status}</Label>
+                                        {condition.note && <div style={small}>{condition.note}</div>}
+                                    </Td>
+                                    <Td dataLabel="Reason">{condition.reason}</Td>
+                                    <Td dataLabel="Message" style={{ overflowWrap: 'anywhere' }}>{condition.message}</Td>
+                                    <Td dataLabel="Since">{condition.lastTransitionTime ? new Date(condition.lastTransitionTime).toLocaleString() : ''}</Td>
+                                </Tr>
+                            ))}
+                        </Tbody>
+                    </Table>
+                </Fold>
+            </CardBody>
+        </Card>
+    );
+};
+
+const SOURCE_COUNTS: [SourceSummary['status'], string][] = [
+    ['ok', 'read'], ['loading', 'loading'], ['forbidden', 'not visible to you'], ['error', 'could not be read'], ['absent', 'not present'],
+];
+
+/** "7 read, 2 not present": the sources in one line. */
+const sourceCounts = (sources: SourceSummary[]): string => SOURCE_COUNTS
+    .map(([status, text]) => [sources.filter((source) => source.status === status).length, text] as const)
+    .filter(([count]) => count > 0)
+    .map(([count, text]) => `${count} ${text}`)
+    .join(', ');
 
 const SourcesCard: React.FC<{ sources: SourceSummary[] }> = ({ sources }) => (
     <Card data-testid="network-config-sources">
         <CardTitle>Sources</CardTitle>
         <CardBody>
             <p style={subtle}>Read with your own permissions; nothing here is changed by OVN Recon.</p>
-            <Table variant="compact" aria-label="Sources">
-                <Thead>
-                    <Tr>
-                        <Th>Source</Th>
-                        <Th>Resource</Th>
-                        <Th>State</Th>
-                    </Tr>
-                </Thead>
-                <Tbody>
-                    {sources.map((source) => (
-                        <Tr key={source.id} data-testid={`network-config-source-${source.id}`} data-status={source.status}>
-                            <Td dataLabel="Source">{source.label}</Td>
-                            <Td dataLabel="Resource">
-                                {source.status === 'ok' ? (
-                                    <ConsoleLink target={resourceTarget(source.resource)}>
-                                        {source.resource.kind} {source.resource.namespace ? `${source.resource.namespace}/` : ''}{source.resource.name}
-                                    </ConsoleLink>
-                                ) : (
-                                    <>{source.resource.kind} {source.resource.namespace ? `${source.resource.namespace}/` : ''}{source.resource.name}</>
-                                )}
-                                <div style={small}>{source.resource.apiVersion}</div>
-                            </Td>
-                            <Td dataLabel="State">
-                                {source.text}
-                                {source.optional && <span style={subtle}> (optional)</span>}
-                                {source.message && <div style={small}>{source.message}</div>}
-                            </Td>
+            <Fold text={sourceCounts(sources)} open={missingSources(sources).length > 0}>
+                <Table variant="compact" aria-label="Sources">
+                    <Thead>
+                        <Tr>
+                            <Th>Source</Th>
+                            <Th>Resource</Th>
+                            <Th>State</Th>
                         </Tr>
-                    ))}
-                </Tbody>
-            </Table>
+                    </Thead>
+                    <Tbody>
+                        {sources.map((source) => (
+                            <Tr key={source.id} data-testid={`network-config-source-${source.id}`} data-status={source.status}>
+                                <Td dataLabel="Source">{source.label}</Td>
+                                <Td dataLabel="Resource">
+                                    {source.status === 'ok' ? (
+                                        <ConsoleLink target={resourceTarget(source.resource)}>
+                                            {source.resource.kind} {source.resource.namespace ? `${source.resource.namespace}/` : ''}{source.resource.name}
+                                        </ConsoleLink>
+                                    ) : (
+                                        <>{source.resource.kind} {source.resource.namespace ? `${source.resource.namespace}/` : ''}{source.resource.name}</>
+                                    )}
+                                    <div style={small}>{source.resource.apiVersion}</div>
+                                </Td>
+                                <Td dataLabel="State">
+                                    {source.text}
+                                    {source.optional && <span style={subtle}> (optional)</span>}
+                                    {source.message && <div style={small}>{source.message}</div>}
+                                </Td>
+                            </Tr>
+                        ))}
+                    </Tbody>
+                </Table>
+            </Fold>
         </CardBody>
     </Card>
 );
 
-/** The sources whose absence leaves rows out: named, never a spinner that does not end. */
-const missingSources = (sources: SourceSummary[]): SourceSummary[] =>
-    sources.filter((source) => !source.optional && source.status !== 'ok' && source.status !== 'loading');
+/**
+ * The rules that say what a notice says, with evidence and a remedy: their finding is
+ * drawn in place of the notice. With info findings hidden, the notice stays.
+ */
+const NOTICE_RULE: Record<string, string> = {
+    migration: 'cno-migration-in-progress',
+    'management-state': 'cno-operator-unhealthy',
+    'unsupported-overrides': 'cno-unsupported-overrides',
+    'overrides-configmap': 'cno-unsupported-overrides',
+};
 
-const NetworkConfigPanel: React.FC<{ model: CnoConfigModel }> = ({ model }) => {
+const NO_FINDINGS: Finding[] = [];
+
+const NetworkConfigPanel: React.FC<{
+    model: CnoConfigModel;
+    /** The cluster's findings; those about the objects this tab draws are shown on it. */
+    findings?: Finding[];
+}> = ({ model, findings = NO_FINDINGS }) => {
     if (model.loading) return <Spinner size="lg" aria-label="Loading the cluster network configuration" />;
     const missing = missingSources(model.sources);
+    // What an ordinary user sees: none of these objects is readable without a cluster role,
+    // and on 5.0 cluster-reader covers all of them but the operator's Network.
+    const nothingRead = model.sections.length === 0;
+    const own = findings.filter(({ subject }) => subject.kind === 'k8s' && isNetworkConfigRef(subject.ref));
+    const notices = model.notices.filter((notice) => !own.some((finding) => finding.ruleId === NOTICE_RULE[notice.id]));
+    const attention = needsAttention(model.conditions);
+    const conditions = model.conditions.length > 0 && (
+        // Keyed by place: a condition that turns bad opens the card it moves.
+        <StackItem key={attention ? 'conditions-first' : 'conditions-last'}><ConditionsCard conditions={model.conditions} /></StackItem>
+    );
     return (
         <Stack hasGutter data-testid="network-config">
             {missing.length > 0 && (
                 <StackItem>
-                    <Alert isInline variant="warning" title="Some of the configuration could not be read" data-testid="network-config-missing">
+                    <Alert
+                        isInline
+                        variant="warning"
+                        title={nothingRead ? 'The cluster network configuration could not be read' : 'Some of the configuration could not be read'}
+                        data-testid="network-config-missing"
+                    >
                         <ul>
                             {missing.map((source) => (
                                 <li key={source.id}>
@@ -373,31 +320,27 @@ const NetworkConfigPanel: React.FC<{ model: CnoConfigModel }> = ({ model }) => {
                                 </li>
                             ))}
                         </ul>
-                        The rest is shown below.
+                        {nothingRead
+                            ? missing.some((source) => source.status === 'forbidden')
+                                && 'It is read with your own permissions. The cluster-reader role shows part of it; the operator\'s settings need read access to networks.operator.openshift.io.'
+                            : 'The rest is shown below.'}
                     </Alert>
                 </StackItem>
             )}
-            {model.notices.map((notice) => (
+            {notices.map((notice) => (
                 <StackItem key={notice.id}>
                     <Alert isInline variant={notice.severity} title={notice.title} data-testid={`network-config-notice-${notice.id}`}>
                         {notice.body}
                     </Alert>
                 </StackItem>
             ))}
+            {own.length > 0 && <StackItem data-testid="network-config-findings"><FindingsSection findings={own} /></StackItem>}
             {model.applied.status === 'differs' && <StackItem><AppliedSpecCard comparison={model.applied} /></StackItem>}
-            {model.capabilities.length > 0 && <StackItem><CapabilitiesCard capabilities={model.capabilities} /></StackItem>}
-            {model.sections.map((section) => (
-                <React.Fragment key={section.id}>
-                    <StackItem><SectionCard section={section} /></StackItem>
-                    {section.id === 'addressing' && model.masquerade.families.length > 0 && (
-                        <StackItem><MasqueradeCard masquerade={model.masquerade} /></StackItem>
-                    )}
-                </React.Fragment>
-            ))}
-            {model.masquerade.families.length > 0 && !model.sections.some((section) => section.id === 'addressing') && (
-                <StackItem><MasqueradeCard masquerade={model.masquerade} /></StackItem>
-            )}
-            {model.conditions.length > 0 && <StackItem><ConditionsCard conditions={model.conditions} /></StackItem>}
+            {attention && conditions}
+            {model.capabilities.length > 0 && <StackItem><NetworkConfigCapabilities capabilities={model.capabilities} /></StackItem>}
+            {model.sections.length > 0 && <StackItem><NetworkConfigSettings sections={model.sections} /></StackItem>}
+            {model.masquerade.families.length > 0 && <StackItem><MasqueradeCard masquerade={model.masquerade} /></StackItem>}
+            {!attention && conditions}
             <StackItem><SourcesCard sources={model.sources} /></StackItem>
         </Stack>
     );

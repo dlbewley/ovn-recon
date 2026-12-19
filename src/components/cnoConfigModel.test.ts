@@ -439,7 +439,10 @@ describe('buildCnoConfigModel', () => {
                 vteps: [{ metadata: { name: 'vtep-1' }, spec: { mode: 'Unmanaged', cidrs: ['192.0.2.0/24'] } }],
             }), NOW);
             expect(capabilityOf(model, 'route-advertisements')).toMatchObject({ status: 'ready', statusText: 'Prerequisites met' });
-            expect(capabilityOf(model, 'route-advertisements').notes).toEqual(['2 RouteAdvertisements resources, 1 accepted']);
+            expect(capabilityOf(model, 'route-advertisements').notes).toEqual([
+                '2 RouteAdvertisements resources, 1 accepted',
+                'RouteAdvertisements b is not accepted',
+            ]);
             expect(capabilityOf(model, 'evpn').status).toBe('ready');
             expect(states(model, 'evpn')).toEqual([
                 ['frr-provider', 'met', 'FRR'],
@@ -487,10 +490,11 @@ describe('buildCnoConfigModel', () => {
             unlisted.featureGate.status!.featureGates![0].disabled = [];
             expect(capabilityOf(buildCnoConfigModel(inputsOf(unlisted), NOW), 'uplink-optional').prerequisites[0])
                 .toMatchObject({ state: 'unmet', actual: 'Not listed in this release' });
+            expect(capabilityOf(buildCnoConfigModel(inputsOf(unlisted), NOW), 'uplink-optional').statusText).toBe('Not offered by this release');
 
             const hidden = buildCnoConfigModel(inputsOf(fixture(), { featureGate: { status: 'forbidden' }, infrastructure: { status: 'forbidden' } }), NOW);
             expect(capabilityOf(hidden, 'no-overlay').prerequisites[0]).toMatchObject({ state: 'unknown', actual: 'The FeatureGate could not be read' });
-            expect(capabilityOf(hidden, 'evpn').prerequisites[4]).toMatchObject({ state: 'unknown', actual: 'The Infrastructure could not be read' });
+            expect(capabilityOf(hidden, 'evpn').prerequisites[5]).toMatchObject({ state: 'unknown', actual: 'The Infrastructure could not be read' });
         });
 
         it('is unknown, not ready, when all that is left is something it could not read', () => {
@@ -500,6 +504,13 @@ describe('buildCnoConfigModel', () => {
             gateway.uplinkMode = 'Optional';
             const model = buildCnoConfigModel(inputsOf(data, { featureGate: { status: 'forbidden' } }), NOW);
             expect(capabilityOf(model, 'uplink-optional')).toMatchObject({ status: 'unknown', statusText: '2 of 3 prerequisites met' });
+        });
+
+        it('needs the EVPN feature gate where the release lists it', () => {
+            const data = fixture();
+            const gates = data.featureGate.status!.featureGates![0];
+            gates.disabled = [...(gates.disabled ?? []), { name: 'EVPN' }];
+            expect(states(buildCnoConfigModel(inputsOf(data), NOW), 'evpn')[0]).toEqual(['gate-EVPN', 'unmet', 'Disabled']);
         });
 
         it('asks for the managed BGP configuration only when no-overlay routing is Managed', () => {

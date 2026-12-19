@@ -123,6 +123,17 @@ describe('buildMasqueradeLayout', () => {
         expect(layout.families[0].subnets[0].networks).toEqual([]);
     });
 
+    it('does not call a list the user may not read empty', () => {
+        const layout = buildMasqueradeLayout({ families: V4, unlisted: { nodes: true, nads: true, networks: true } });
+        expect(layout.usageText).toContain('could not be read');
+        expect(layout.usageText).not.toContain('No network ID');
+        expect(layout.immutableText).toContain('whether one does is not known');
+        expect(layout.immutableText).not.toContain('none exists');
+        const notes = layout.families[0].notes.map((note) => note.text).join(' ');
+        expect(notes).toContain('The Nodes could not be read');
+        expect(notes).not.toContain('No node reports');
+    });
+
     it('reads a custom subnet from the nodes', () => {
         const layout = buildMasqueradeLayout({
             families: V4,
