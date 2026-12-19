@@ -223,7 +223,7 @@ describe('OvnReconApp, the explorer shell', () => {
             expect(splitter.getAttribute('tabindex')).toBe('0');
 
             // The tree: a filter, then Cluster (selected), Nodes (open) and Networks.
-            expect(panel.querySelector('input')?.getAttribute('aria-label')).toBe('Filter the tree by name');
+            expect(panel.querySelector('input')?.getAttribute('aria-label')).toBe('Filter the tree by name, namespace or type');
             expect(selectedTreeIds()).toEqual([CLUSTER_ITEM_ID]);
             expect(treeItem(nodeItemId('control-1'))?.textContent).toBe('control-1control plane');
             expect(treeItem(nodeItemId('worker-1'))?.textContent).toBe('worker-1worker');

@@ -191,8 +191,8 @@ const ExplorerTree: React.FC<ExplorerTreeProps> = ({
         <nav aria-label="OVN Recon explorer" data-testid="explorer-tree">
             <style>{TREE_ROW_STYLE}</style>
             <SearchInput
-                aria-label="Filter the tree by name"
-                placeholder="Filter by name"
+                aria-label="Filter the tree by name, namespace or type"
+                placeholder="Filter by name, namespace or type"
                 value={filter}
                 onChange={(_event, value) => onFilterChange(value)}
                 onClear={() => onFilterChange('')}

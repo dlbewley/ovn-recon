@@ -454,4 +454,39 @@ describe('explorerTreeModel', () => {
             expect(select('/ovn-recon/nope')).toBeNull();
         });
     });
+
+    describe('filtering on more than the name (ovn-recon-4uo.5)', () => {
+        const nets: ExplorerTreeNetwork[] = [
+            { kind: 'cudn', name: 'alpha', topology: 'Layer3', role: 'Primary' },
+            { kind: 'cudn', name: 'beta', topology: 'Localnet', role: 'Secondary', physicalNetworkName: 'physnet-blue' },
+            { kind: 'udn', namespace: 'team-red', name: 'gamma', topology: 'Layer2', role: 'Primary' },
+            { kind: 'nad', namespace: 'team-red', name: 'delta', cniType: 'ovn-k8s-cni-overlay', topology: 'Layer2' },
+        ];
+        const names = (filter: string, groupBy: 'none' | 'type'): string[] =>
+            flattenTree(buildExplorerTree(input({ networks: nets, filter, groupBy })))
+                .filter((item) => item.kind === 'network')
+                .map((item) => item.label.replace(/^.*\//, ''))
+                .sort();
+
+        it.each(['none', 'type'] as const)('matches topology, role, namespace and physical network with groupBy %s', (groupBy) => {
+            expect(names('localnet', groupBy)).toEqual(['beta']);
+            expect(names('PRIMARY', groupBy)).toEqual(['alpha', 'gamma']);
+            // A network stating no role is Secondary, as the Type folders have it.
+            expect(names('secondary', groupBy)).toEqual(['beta', 'delta']);
+            expect(names('team-red', groupBy)).toEqual(['delta', 'gamma']);
+            expect(names('physnet-bl', groupBy)).toEqual(['beta']);
+        });
+
+        it('matches a node by role as well as name', () => {
+            const tree = buildExplorerTree(input({ filter: 'control plane' }));
+            expect(childIds(tree, NODES_GROUP_ID)).toEqual([nodeItemId('control-0')]);
+            expect(childIds(buildExplorerTree(input({ filter: 'worker-2' })), NODES_GROUP_ID)).toEqual([nodeItemId('worker-2')]);
+        });
+
+        it('does not match a needle that spans two fields', () => {
+            expect(names('layer3primary', 'none')).toEqual([]);
+            expect(names('layer3 primary', 'type')).toEqual([]);
+            expect(names('team-redgamma', 'none')).toEqual([]);
+        });
+    });
 });

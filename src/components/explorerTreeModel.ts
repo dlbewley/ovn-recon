@@ -276,9 +276,10 @@ const sumFindings = (items: ExplorerTreeItem[]): SeverityCounts | undefined => {
 };
 
 /** Case-insensitive substring match; an empty filter keeps everything. */
-const matcher = (filter: string): ((label: string) => boolean) => {
+const matcher = (filter: string): ((fields: string[]) => boolean) => {
     const needle = filter.trim().toLowerCase();
-    return needle === '' ? () => true : (label) => label.toLowerCase().includes(needle);
+    // Each field on its own, so a needle cannot match across a boundary.
+    return needle === '' ? () => true : (fields) => fields.some((field) => field.toLowerCase().includes(needle));
 };
 
 /**
@@ -305,7 +306,10 @@ export const buildExplorerTree = ({
     const onlyFindings = findingsOnly && treeHasFindings(nodes, networks);
     const onlyMatches = matchesOnly && treeHasMatches(nodes, networks);
     const filtering = filter.trim() !== '' || onlyFindings || onlyMatches;
-    const kept = (item: ExplorerTreeItem): boolean => named(item.label) && (item.id === selectedId || (
+    // What a filter matches per item id: a node's name and role; a network's name, namespace,
+    // kind label, topology, role and physical network.
+    const searchable = new Map<string, string[]>();
+    const kept = (item: ExplorerTreeItem): boolean => named(searchable.get(item.id) ?? [item.label]) && (item.id === selectedId || (
         (!onlyFindings || item.findings !== undefined) && (!onlyMatches || item.matches !== undefined)));
     const marks = (counts: { findings?: SeverityCounts; matches?: number }) => ({
         ...(hasFindings(counts.findings) ? { findings: counts.findings } : {}),
@@ -313,18 +317,28 @@ export const buildExplorerTree = ({
     });
 
     const nodeItems = nodes
-        .map((node): ExplorerTreeItem => ({
+        .map((node): ExplorerTreeItem => {
+            searchable.set(nodeItemId(node.name), [node.name, node.role ?? '']);
+            return {
             id: nodeItemId(node.name),
             kind: 'node',
             label: node.name,
             detail: node.role || undefined,
             node: node.name,
             ...marks(node),
-        }))
+            };
+        })
         .filter(kept);
 
     const networkItems = networks
-        .map((network): ExplorerTreeItem => ({
+        .map((network): ExplorerTreeItem => {
+            // A network stating no role is Secondary to the Type folders, so "secondary" finds it too.
+            const role = network.role || (isOvnNetwork(network) && !network.clusterDefault ? 'Secondary' : '');
+            searchable.set(networkItemId(network), [
+                network.name, network.namespace ?? '', NETWORK_KIND_LABEL[network.kind],
+                network.topology ?? '', role, network.physicalNetworkName ?? '',
+            ]);
+            return {
             id: networkItemId(network),
             kind: 'network',
             label: networkLabel(network),
@@ -333,7 +347,8 @@ export const buildExplorerTree = ({
                 ? { kind: network.kind, name: network.name }
                 : { kind: network.kind, namespace: network.namespace, name: network.name },
             ...marks(network),
-        }))
+            };
+        })
         .filter(kept);
 
     const holds = (items: ExplorerTreeItem[]): boolean => items.some((item) => item.id === selectedId);
