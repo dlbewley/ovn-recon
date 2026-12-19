@@ -477,6 +477,19 @@ describe('ClusterSearch', () => {
             expect(byTestId('search-searched')!.textContent).toBe('Searched the NodeNetworkState of 1 node.');
         });
 
+        it('says why when the collector settings could not be read, not that it is off', async () => {
+            await render({ collectorEnabled: false, gateError: 'no permission for the settings' });
+            await search('198.51.100.20');
+
+            expect(fetchMock).not.toHaveBeenCalled();
+            expect(byTestId('search-status')).toBeNull();
+            expect(byTestId('search-group-node-interface')!.textContent).toContain('ens4');
+            const partial = byTestId('search-partial')!;
+            expect(partial.textContent).toContain('Partial result: the collector was not searched');
+            expect(partial.textContent).toContain('no permission for the settings');
+            expect(partial.textContent).not.toContain('not enabled');
+        });
+
         it('shows the cluster hits and says the result is partial when the collector is unreachable', async () => {
             fetchMock.mockRejectedValue(new Error('connection refused'));
             await render();
