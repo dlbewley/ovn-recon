@@ -272,6 +272,19 @@ func TestCollectorDeploymentCarriesTheMCPAuthConfiguration(t *testing.T) {
 	}
 }
 
+// The REST check (ovn-recon-49x) is not an option: every CR, the bare one
+// included, renders a collector that reviews its callers.
+func TestCollectorDeploymentAlwaysChecksRESTCallers(t *testing.T) {
+	direct := mcpCR()
+	direct.Spec.MCP = reconv1beta1.MCPSpec{Enabled: boolPtr(true), Auth: reconv1beta1.MCPAuthSpec{Mode: "direct"}}
+	for name, cr := range map[string]*reconv1beta1.OvnRecon{"bare": mcpCR(), "direct MCP": direct} {
+		env := DesiredCollectorDeployment(cr, nil).Spec.Template.Spec.Containers[0].Env
+		if got, ok := envValue(env, "COLLECTOR_REST_AUTH_MODE"); !ok || got != "token" {
+			t.Errorf("%s CR: COLLECTOR_REST_AUTH_MODE = %q, want token", name, got)
+		}
+	}
+}
+
 // Direct mode lets callers in from outside the cluster through the ingress
 // routers and from nowhere else; every other mode leaves the policy as it was.
 func TestCollectorNetworkPolicyAdmitsTheRoutersOnlyInDirectMode(t *testing.T) {

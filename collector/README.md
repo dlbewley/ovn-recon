@@ -46,6 +46,29 @@ This scaffold includes:
 - `POST /mcp`: a read-only Model Context Protocol server over the same data,
   only with `COLLECTOR_MCP_ENABLED=true` (see [MCP server](#mcp-server))
 
+### Who may call the REST routes
+
+With `COLLECTOR_REST_AUTH_MODE=token`, which the operator always sets, every
+`/api/v1` route needs `Authorization: Bearer <token>` from a user who may `get`
+`nodes` (`ovn-recon-49x`). The console puts the signed-in user's token on each
+request it forwards to a plugin and the plugin's nginx passes it on, so the
+plugin sends nothing itself. The check is the one
+[direct-access mode](#direct-access-mode) makes for `/mcp`, with the same
+30-second reuse of a verdict.
+
+| Request | Answer |
+|---|---|
+| no token, or one the API server rejects | `401` |
+| a valid token whose user may not get nodes | `403` |
+| the reviews cannot be made, or the mode has another value | `503`; nothing is served |
+
+Each refusal is one line starting `ovn-recon collector: `, by which the plugin
+tells it from a 401 or 403 of the console's own. `/healthz` and `/readyz` are
+always open, and the MCP tools are not affected: they read the collector in
+process. Unset, the routes answer anyone and the collector logs a warning at
+start-up. That is for running it locally, and for an operator older than the
+check, which grants the collector no permission to review tokens.
+
 Example:
 
 ```bash
@@ -606,8 +629,8 @@ request the process sends and fails on any other use.
 
 RFC 9728 protected resource metadata is served, in this mode only, at
 `/.well-known/oauth-protected-resource/mcp` and
-`/.well-known/oauth-protected-resource`. The REST and health routes are the
-same in both modes.
+`/.well-known/oauth-protected-resource`. The REST routes have
+[their own check](#who-may-call-the-rest-routes), whatever this mode is.
 
 | Variable | Meaning |
 |---|---|

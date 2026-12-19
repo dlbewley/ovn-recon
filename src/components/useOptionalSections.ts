@@ -1,7 +1,7 @@
 import * as React from 'react';
 
 import { LogicalDatabase, SnapshotSection } from '../types';
-import { fetchCollectorSnapshot, normalizeSections } from './collectorApi';
+import { fetchCollectorSnapshot, isCollectorDenial, normalizeSections } from './collectorApi';
 
 export interface OptionalSectionsState {
     /**
@@ -61,7 +61,7 @@ export const useOptionalSections = (
             .catch((error: unknown) => {
                 if (cancelled) return;
                 setState((previous) => ({
-                    database: previous.database,
+                    database: isCollectorDenial(error) ? undefined : previous.database,
                     loading: false,
                     error: error instanceof Error ? error.message : 'Failed to load snapshot sections',
                     requestKey,

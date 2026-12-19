@@ -137,6 +137,24 @@ oc logs -n "$APP_NAMESPACE" deployment/"${APP_NAME}-collector" --since=15m
 
 3. If warnings indicate probe/parse issues, temporarily use high-verbosity mode and re-check logs/events.
 
+### "You need permission to get nodes to see live OVN data"
+
+The collector answers only console users who may `get` `nodes`
+([OPERATOR.md](../OPERATOR.md#who-may-see-live-ovn-data)). Check the user, and grant a role if they
+should see it:
+
+```bash
+oc auth can-i get nodes --as=<user>
+```
+
+- **"The collector could not check your permissions (HTTP 503)"**: the collector's own reviews
+  fail. Look for `token review failed` or `REST requests refused` in its log, and for the
+  ClusterRoleBinding `<name>-collector-auth-delegator`.
+- **"The collector did not accept your sign-in"**: the API server rejected the token the console
+  sent, or none arrived. Sign out of the console and in again.
+- **"Collector is not answering (HTTP 403)"**: the plugin image is older than the collector and
+  does not know this answer. The cause is the same missing permission.
+
 ## Playbook: MCP Server
 
 Start with what the operator resolved and whether the endpoint is being served at all:

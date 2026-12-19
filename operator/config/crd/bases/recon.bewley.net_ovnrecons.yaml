@@ -286,11 +286,9 @@ spec:
                           token on /mcp that the cluster's API server accepts (a TokenReview)
                           and whose user may get nodes (a SubjectAccessReview), and it serves
                           OAuth protected resource metadata. The endpoint is not registered with
-                          a gateway, the collector's ServiceAccount is bound to
-                          system:auth-delegator, and the collector NetworkPolicy also admits the
-                          cluster's ingress routers, so a Route can expose /mcp. The REST routes
-                          stay unauthenticated: a Route to the collector must be limited to the
-                          path /mcp.
+                          a gateway, and the collector NetworkPolicy also admits the cluster's
+                          ingress routers, so a Route can expose /mcp. The REST routes share the
+                          port and check the same permission: limit a Route to the path /mcp.
                         enum:
                         - gateway
                         - direct

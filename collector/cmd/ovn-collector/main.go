@@ -119,6 +119,7 @@ func main() {
 	default:
 		logger.Error("MCP server not served: unknown COLLECTOR_MCP_AUTH_MODE", "mode", mcpAuthMode)
 	}
+	srv = guardREST(srv, strings.ToLower(strings.TrimSpace(envOrDefault("COLLECTOR_REST_AUTH_MODE", ""))), logger)
 	addr := ":" + port
 
 	logger.Info("starting ovn-collector",
@@ -140,10 +141,45 @@ const (
 	mcpAuthModeDirect  = "direct"
 )
 
-// buildMCPGuard sets up direct-access mode: the client that creates the
-// TokenReview and SubjectAccessReview for each caller, with the collector's
-// own credentials.
-func buildMCPGuard(logger *slog.Logger) (*mcpauth.Authenticator, error) {
+// restAuthModeToken is the one value of COLLECTOR_REST_AUTH_MODE: review each
+// REST caller's token, as direct-access mode does for /mcp.
+const restAuthModeToken = "token"
+
+// guardREST puts the caller check in front of the REST routes (ovn-recon-49x).
+// Unset leaves them open, for a collector run locally and for an operator that
+// predates the variable and grants no permission to review tokens. Any other
+// value asks for a check, so one that cannot be set up refuses every request.
+func guardREST(srv *server.Server, mode string, logger *slog.Logger) *server.Server {
+	if mode == "" {
+		logger.Warn("REST routes answer any caller: COLLECTOR_REST_AUTH_MODE is not set")
+		return srv
+	}
+	if mode != restAuthModeToken {
+		logger.Error("REST requests refused: unknown COLLECTOR_REST_AUTH_MODE", "mode", mode)
+		return srv.WithRESTGuard(mcpauth.RefuseREST)
+	}
+	guard, err := buildRESTGuard(logger)
+	if err != nil {
+		logger.Error("REST requests refused: the caller check cannot be set up", "error", err)
+		return srv.WithRESTGuard(mcpauth.RefuseREST)
+	}
+	logger.Info("REST callers are checked", "auth", mode)
+	return srv.WithRESTGuard(guard.WrapREST)
+}
+
+// buildRESTGuard has its own Authenticator: spec.mcp.auth.audiences narrows
+// /mcp and must not reach console users, whose tokens carry no audience.
+func buildRESTGuard(logger *slog.Logger) (*mcpauth.Authenticator, error) {
+	clientset, err := reviewClient()
+	if err != nil {
+		return nil, err
+	}
+	return mcpauth.New(mcpauth.Config{Client: clientset, Logger: logger.With("component", "rest-auth")})
+}
+
+// reviewClient creates TokenReviews and SubjectAccessReviews with the
+// collector's own credentials.
+func reviewClient() (kubernetes.Interface, error) {
 	restConfig, err := loadRestConfig()
 	if err != nil {
 		return nil, err
@@ -151,6 +187,17 @@ func buildMCPGuard(logger *slog.Logger) (*mcpauth.Authenticator, error) {
 	clientset, err := kubernetes.NewForConfig(restConfig)
 	if err != nil {
 		return nil, fmt.Errorf("create kubernetes client: %w", err)
+	}
+	return clientset, nil
+}
+
+// buildMCPGuard sets up direct-access mode: the client that creates the
+// TokenReview and SubjectAccessReview for each caller, with the collector's
+// own credentials.
+func buildMCPGuard(logger *slog.Logger) (*mcpauth.Authenticator, error) {
+	clientset, err := reviewClient()
+	if err != nil {
+		return nil, err
 	}
 	return mcpauth.New(mcpauth.Config{
 		Client:               clientset,

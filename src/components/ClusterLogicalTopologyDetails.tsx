@@ -105,7 +105,9 @@ export const ClusterLogicalTopologyBody: React.FC<ClusterLogicalTopologyBodyProp
         } catch (error) {
             // Keep the last-good topology rendered: a transient failure (a
             // collector pod handoff, a proxy blip) must not blank the view.
-            setFetchError(describeCollectorFailure(error));
+            const failure = describeCollectorFailure(error);
+            if (failure.denied) setTopology(null);
+            setFetchError(failure);
         } finally {
             setIsLoading(false);
         }
@@ -337,8 +339,8 @@ export const ClusterLogicalTopologyBody: React.FC<ClusterLogicalTopologyBodyProp
                                                 ? 'Showing the last loaded topology; refresh retries automatically.'
                                                 : fetchError.status === 404
                                                     ? 'The aggregate endpoint requires an ovn-collector image with snapshot contract v2.'
-                                                    : 'Refresh retries automatically.'}
-                                            <CollectorFailureDetails failure={fetchError} />
+                                                    : !fetchError.denied && 'Refresh retries automatically.'}
+                                            {!fetchError.denied && <CollectorFailureDetails failure={fetchError} />}
                                         </Alert>
                                     )}
                                     {topology && topology.warnings.length > 0 && (

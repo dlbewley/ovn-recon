@@ -1,5 +1,7 @@
-// Package mcpauth is the collector's opt-in direct-access mode for /mcp
-// (ovn-recon-khy.6), for clusters with no MCP gateway in front of it.
+// Package mcpauth checks the collector's callers. It is the opt-in
+// direct-access mode for /mcp (ovn-recon-khy.6), for clusters with no MCP
+// gateway in front of it, and the same check in front of the REST routes
+// (ovn-recon-49x, rest.go).
 //
 // In this mode the collector is its own OAuth resource server, as far as a
 // Kubernetes cluster lets it be one. A caller presents a bearer token the
@@ -221,18 +223,9 @@ func (a *Authenticator) metadataURL(r *http.Request) string {
 // the response body, so they are fixed strings: nothing from the API server,
 // and nothing of the token, is echoed.
 func (a *Authenticator) verify(ctx context.Context, token string, _ *http.Request) (*auth.TokenInfo, error) {
-	key := sha256.Sum256([]byte(token))
-	result, cached := a.cached(key)
-	if !cached {
-		var err error
-		result, err = a.review(ctx, token)
-		if err != nil {
-			// client-go errors do not quote the request body, but nothing
-			// here depends on that.
-			a.logger.Error("token review failed", "error", strings.ReplaceAll(err.Error(), token, "[redacted]"))
-			return nil, errors.New("the collector could not review the token")
-		}
-		a.remember(key, result)
+	result, err := a.check(ctx, token)
+	if err != nil {
+		return nil, errors.New("the collector could not review the token")
 	}
 	if !result.authenticated {
 		return nil, fmt.Errorf("%w", auth.ErrInvalidToken)
@@ -290,9 +283,13 @@ func (a *Authenticator) review(ctx context.Context, token string) (verdict, erro
 	}
 	allowed := accessReview.Status.Allowed && !accessReview.Status.Denied
 	if !allowed {
-		a.logger.Info("caller may not get nodes; MCP request refused", "user", status.User.Username)
+		a.logger.Info("caller may not get nodes; request refused", "user", status.User.Username)
 	}
 	return verdict{authenticated: true, authorized: allowed, user: status.User.Username}, nil
+}
+
+func digest(token string) [sha256.Size]byte {
+	return sha256.Sum256([]byte(token))
 }
 
 func (a *Authenticator) cached(key [sha256.Size]byte) (verdict, bool) {

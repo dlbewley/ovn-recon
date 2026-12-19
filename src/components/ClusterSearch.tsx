@@ -352,7 +352,7 @@ const CoverageAlerts: React.FC<{ query: SearchQuery; coverage: SearchCoverage; s
                 </Alert>
             )}
             {coverage.collector === 'unreachable' && (
-                <Alert variant="warning" isInline title="Partial result: the collector could not be reached" data-testid="search-partial">
+                <Alert variant="warning" isInline title="Partial result: the collector was not searched" data-testid="search-partial">
                     <p>Only {CLUSTER_SCOPE} were searched. {COLLECTOR_SCOPE} were not.</p>
                     <p style={{ ...SUBTLE, ...WRAP_ANYWHERE }}>{coverage.collectorMessage}</p>
                 </Alert>
