@@ -33,6 +33,7 @@ import {
 } from '../types';
 import { getVrfConnectionInfo } from '../components/nodeVisualizationSelectors';
 import { formatSubnets } from './subnets';
+import { getVrfPorts } from './vrfPorts';
 import { InterfaceRole, interfacesWithRole } from './classify';
 import { EdgeMeaning } from '../components/nodeVisualizationModel';
 import { BgpHealth, bgpHealthText } from '../components/bgpModel';
@@ -600,9 +601,8 @@ export const NODE_TYPES: AnyNodeTypeDescriptor[] = [
         id: (vrf, ctx) => interfaceNodeId(vrf, ctx),
         present: (vrf) => {
             const details: string[] = [];
-            if (vrf.vrf?.port) {
-                details.push(Array.isArray(vrf.vrf.port) ? vrf.vrf.port.join(', ') : String(vrf.vrf.port));
-            }
+            const ports = getVrfPorts(vrf);
+            if (ports.length > 0) details.push(ports.join(', '));
             if (vrf.vrf?.['route-table-id']) details.push(`Tbl ${vrf.vrf['route-table-id']}`);
             return {
                 label: vrf.name,

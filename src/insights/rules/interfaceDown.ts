@@ -4,7 +4,8 @@ import {
 import type { GraphContext } from '../../topology/context';
 import { interfaceNodeId } from '../../topology/ids';
 import type { Interface } from '../../types';
-import { getActiveBridgeMappings, getBridgeUplinks, getVrfPorts } from '../network';
+import { getActiveBridgeMappings, getBridgeUplinks } from '../network';
+import { getVrfPorts } from '../../topology/vrfPorts';
 import { interfacePath, interfaceRemedy, nnsFact, nodeNameOf } from '../node';
 import { makeFinding, nadRef } from '../refs';
 import type { Evidence, PhysicalRule } from '../types';

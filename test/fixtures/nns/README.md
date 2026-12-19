@@ -38,7 +38,7 @@ Optional sections such as routes and bridge mappings should be included only whe
 |---|---|---|
 | `basic-host.json` | synthetic | minimal single-NIC node: one bridge, one localnet mapping |
 | `host-lldp.json` | synthetic | LLDP neighbour TLVs and the LLDP toggle |
-| `vrf-mixed-routes.json` | synthetic | VRF route matching across route key spellings |
+| `vrf-mixed-routes.json` | synthetic | VRF route matching: one route in the VRF's table, one in the main table leaving by a VRF port, one that is neither |
 | `partial-missing-fields.json` | synthetic | absent optional sections; parsers must not throw |
 | `primary-cudn-vrf.json` | real CNV worker | ovs-interface shadowing a same-named ovs-bridge and holding the node IP; linux VLAN interface; VRF created by a Primary (Layer2) CUDN with its own route table; two OVS bridges with two localnet mappings, both patched to br-int (br-ex twice: default network and the Primary CUDN's gateway; br-vmdata once, for a localnet CUDN); VRF route table with a default route via br-ex; patch/veth/geneve/loopback tail |
 | `evpn-vxlan.json` | real CNV worker, EVPN-enabled | a VXLAN device (`evx4.*`, VNI 0, `vxlan.local` = the node IP held by the `br-ex` internal port) enslaved to a linux bridge (`evbr.*`) whose ports carry per-VLAN VNIs; a kernel VLAN (`svl2.9`) on that bridge enslaved to a Layer2 UDN VRF (`mp9-udn-vrf`, table 1146) alongside its `ovn-k8s-mp9` port; an `ovl2.*` OVS internal port that is both on br-int and a port of the linux bridge; the EVPN CUDN br-ex patch pair; VRF route table with the cluster service route via br-ex. Trimmed to the EVPN chain plus the default-network ports |

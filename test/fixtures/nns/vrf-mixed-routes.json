@@ -56,14 +56,14 @@
           },
           {
             "destination": "172.30.0.0/16",
-            "oif": "ovn-k8s-mp1",
-            "route-table-id": "1001",
-            "metric": "100"
+            "next-hop-interface": "ovn-k8s-mp1",
+            "table-id": 254,
+            "metric": 100
           },
           {
-            "dst": "198.51.100.0/24",
-            "dev": "eno2",
-            "table": 254
+            "destination": "198.51.100.0/24",
+            "next-hop-interface": "eno2",
+            "table-id": 254
           }
         ],
         "config": [

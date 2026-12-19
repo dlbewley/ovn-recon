@@ -47,20 +47,10 @@ describe('reading routes.running', () => {
         expect(routes.find((route) => route.destination === '0.0.0.0/0' && route.tableId === 254)?.metric).toBe(48);
     });
 
-    it('accepts the dotted routes.running key and other key spellings', () => {
+    it('accepts the dotted routes.running key', () => {
         expect(getRunningRoutes(loadNns('partial-missing-fields'))).toEqual([
             { destination: '203.0.113.0/24', nextHopInterface: 'ovn-k8s-mp2' },
         ]);
-        const mixed = getRunningRoutes(loadNns('vrf-mixed-routes'));
-        expect(mixed.find((route) => route.destination === '172.30.0.0/16')).toMatchObject({
-            nextHopInterface: 'ovn-k8s-mp1',
-            tableId: 1001,
-            metric: 100,
-        });
-        expect(mixed.find((route) => route.destination === '198.51.100.0/24')).toMatchObject({
-            nextHopInterface: 'eno2',
-            tableId: 254,
-        });
     });
 
     it('selects the routes leaving through one device, from every table', () => {

@@ -1,6 +1,7 @@
 import { Interface, NetworkAttachmentDefinition, UserDefinedNetwork } from '../types';
 import { GraphContext } from './context';
 import { AttachmentNode, NetworkColumnItem } from './types';
+import { getVrfPorts } from './vrfPorts';
 
 /**
  * Canonical node ids.
@@ -172,11 +173,7 @@ export const resolveInterfaceLinkRef = (
         && match.state === 'ignore'
         && name.startsWith(MANAGEMENT_PORT_PREFIX);
     if (!isManagementPort) return resolveInterfaceRef(name, ctx);
-    const vrf = ctx.interfaces.find((i) => {
-        if (i.type !== 'vrf') return false;
-        const ports = i.vrf?.port;
-        return Array.isArray(ports) ? ports.includes(name) : ports === name;
-    });
+    const vrf = ctx.interfaces.find((i) => i.type === 'vrf' && getVrfPorts(i).includes(name));
     if (vrf) return vrfNodeId(vrf.name);
     const bridge = match.controller || match.master;
     return bridge ? integrationBridgeNodeId(bridge) : resolveInterfaceRef(name, ctx);
