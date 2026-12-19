@@ -178,6 +178,9 @@ describe('OvnReconApp findings (ovn-recon-gbr.7)', () => {
         });
         await settle();
     };
+    /** A group's caret: it opens and closes the group, where a folder's label goes to it (ovn-recon-4uo.6). */
+    const caret = (id: string): HTMLElement | null => byTestId(`explorer-tree-${id}`)
+        ?.closest('[role="treeitem"]')?.querySelector<HTMLElement>('.pf-v6-c-tree-view__node-toggle') ?? null;
 
     describe('the tree', () => {
         it('badges each node and network with findings, and the closed Networks group, as the tables count them', async () => {
@@ -197,7 +200,7 @@ describe('OvnReconApp findings (ovn-recon-gbr.7)', () => {
             expect(badge(LOCALNET_FOLDER)?.getAttribute('title')).toBe('3 warnings');
             expect(badged()).toEqual([nodeItemId('worker-2'), LOCALNET_FOLDER]);
             // And the folder, opened, to the networks themselves.
-            await click(byTestId(`explorer-tree-${LOCALNET_FOLDER}`));
+            await click(caret(LOCALNET_FOLDER));
             expect(badge(LOCALNET_FOLDER)).toBeNull();
             LOCALNET_UNMAPPED.forEach((id) => expect(badge(id)?.getAttribute('title')).toBe('1 warning'));
             // Closing Nodes moves worker-2's badge onto the group.

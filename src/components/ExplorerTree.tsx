@@ -27,6 +27,12 @@ import {
  * search icon and how many; "Search matches only" is offered while any does.
  * Folders (ovn-recon-4uo.1): a network folder is a group inside Networks, drawn and
  * toggled as Nodes and Networks are (`onGroupToggle` with the folder's id).
+ * A folder is also a place to go (ovn-recon-4uo.6): its caret, and the arrow keys, open
+ * and close it; its label (a click, Enter or Space) is chosen (`onSelectItem`), which
+ * opens the Networks tab narrowed to it. PatternFly marks only leaves as selected
+ * unless every node is selectable, which would stop Nodes and Networks opening from
+ * their labels, so the selected folder is marked here (`data-current-folder`, and a
+ * style rule for its row).
  */
 
 /** Shrinks to an ellipsis rather than pushing the badge out of the row. */
@@ -57,6 +63,22 @@ const subtle: React.CSSProperties = {
  * fills the row.
  */
 const TREE_ROW_STYLE = '[data-testid="explorer-tree"] .pf-v6-c-tree-view__node-text { min-width: 0; overflow: hidden; }';
+
+/**
+ * The selected folder's row drawn as a selected leaf's is (PatternFly's pf-m-current),
+ * found by the id PatternFly gives its list item (the item's id).
+ */
+const currentFolderStyle = (id: string): string => {
+    const row = `[data-testid="explorer-tree"] li[id="${id.replace(/["\\]/g, '\\$&')}"] > .pf-v6-c-tree-view__content`;
+    return `${row} { --pf-v6-c-tree-view__content--BackgroundColor: var(--pf-v6-c-tree-view__node--m-current--BackgroundColor); }`
+        + ` ${row} > .pf-v6-c-tree-view__node {`
+        + ' --pf-v6-c-tree-view__node--Color: var(--pf-v6-c-tree-view__node--m-current--Color);'
+        + ' --pf-v6-c-tree-view__node--BorderWidth: var(--pf-v6-c-tree-view__node--m-current--BorderWidth); }';
+};
+
+/** The caret of a group's row: a click there opens or closes the group, never selects it. */
+const TOGGLE_SELECTOR = '.pf-v6-c-tree-view__node-toggle';
+const ARROW_KEYS = new Set(['ArrowLeft', 'ArrowRight']);
 
 /**
  * An item's findings: the worst severity's icon and the total, read out in full. Kept
@@ -130,12 +152,13 @@ export interface ExplorerTreeProps {
 const GROUP_BADGE_PROPS = { isRead: true, screenReaderText: 'shown' };
 
 /** The model's item as TreeView data; `id` carries everything back to the model. */
-const toTreeData = (item: ExplorerTreeItem): TreeViewDataItem => ({
+const toTreeData = (item: ExplorerTreeItem, selectedId: string | null): TreeViewDataItem => ({
     id: item.id,
     name: (
         // One line per item: a role or kind wrapping under the name doubles the row.
         <span
             data-testid={`explorer-tree-${item.id}`}
+            {...(item.folder && item.id === selectedId ? { 'data-current-folder': true, 'aria-current': true } : {})}
             title={item.detail ? `${item.label} (${item.detail})` : item.label}
             style={{ display: 'flex', alignItems: 'baseline', minWidth: 0, whiteSpace: 'nowrap' }}
         >
@@ -148,7 +171,7 @@ const toTreeData = (item: ExplorerTreeItem): TreeViewDataItem => ({
         </span>
     ),
     ...(item.children ? {
-        children: item.children.map(toTreeData),
+        children: item.children.map((child) => toTreeData(child, selectedId)),
         defaultExpanded: item.expanded,
         hasBadge: true,
         customBadgeContent: item.count,
@@ -180,16 +203,27 @@ const ExplorerTree: React.FC<ExplorerTreeProps> = ({
     const offerFindingsOnly = React.useMemo(() => treeHasFindings(nodes, networks), [nodes, networks]);
     const offerMatchesOnly = React.useMemo(() => treeHasMatches(nodes, networks), [nodes, networks]);
     const byId = React.useMemo(() => new Map(flattenTree(items).map((item) => [item.id, item])), [items]);
-    const data = React.useMemo(() => items.map(toTreeData), [items]);
+    const data = React.useMemo(() => items.map((item) => toTreeData(item, selectedId)), [items, selectedId]);
     const active = React.useMemo(
         () => (selectedId && byId.has(selectedId) ? [{ id: selectedId, name: '' }] : []),
         [selectedId, byId],
     );
 
+    const currentFolder = selectedId && byId.get(selectedId)?.folder ? selectedId : null;
+    // The key behind a click PatternFly makes itself: an arrow opens or closes a folder.
+    const lastKey = React.useRef<string | null>(null);
+
     return (
         // A landmark, so a screen reader can jump between the tree and the scope.
-        <nav aria-label="OVN Recon explorer" data-testid="explorer-tree">
+        <nav
+            aria-label="OVN Recon explorer"
+            data-testid="explorer-tree"
+            onKeyDownCapture={(event) => {
+                lastKey.current = event.key;
+            }}
+        >
             <style>{TREE_ROW_STYLE}</style>
+            {currentFolder && <style>{currentFolderStyle(currentFolder)}</style>}
             <SearchInput
                 aria-label="Filter the tree by name"
                 placeholder="Filter by name"
@@ -222,10 +256,24 @@ const ExplorerTree: React.FC<ExplorerTreeProps> = ({
                 data={data}
                 activeItems={active}
                 variant="default"
-                onSelect={(_event, treeItem) => {
+                onSelect={(event, treeItem) => {
                     const item = byId.get(String(treeItem.id));
-                    // A group, a network folder included, opens and closes; it is not a place to go.
-                    if (item && item.kind !== 'group') onSelectItem(item);
+                    const key = lastKey.current;
+                    lastKey.current = null;
+                    if (!item) return;
+                    if (item.kind !== 'group') {
+                        onSelectItem(item);
+                        return;
+                    }
+                    // Nodes and Networks open and close; they are not places to go.
+                    if (!item.folder) return;
+                    // A folder's caret, or an arrow key, opens and closes it as any group.
+                    const onCaret = (event.target as Element | null)?.closest?.(TOGGLE_SELECTOR);
+                    const byArrow = event.detail === 0 && key !== null && ARROW_KEYS.has(key);
+                    if (onCaret || byArrow) return;
+                    // Its label goes there, and leaves it as it is (the selection opens it).
+                    event.preventDefault();
+                    onSelectItem(item);
                 }}
                 onExpand={(_event, treeItem) => onGroupToggle(String(treeItem.id), true)}
                 onCollapse={(_event, treeItem) => onGroupToggle(String(treeItem.id), false)}

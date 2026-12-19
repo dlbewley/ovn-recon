@@ -20,6 +20,7 @@ import { DocumentTitle } from '@openshift-console/dynamic-plugin-sdk';
 import {
     ExplorerView,
     networkPath,
+    networksFolderPath,
     nodePhysicalPath,
     overviewPath,
     searchPath,
@@ -41,6 +42,7 @@ import CollectorStatus from './CollectorStatus';
 import ExplorerTree from './ExplorerTree';
 import { NetworkScopeBody, NetworkScopeHeader } from './NetworkScope';
 import { NodeScopeBody, NodeScopeHeader } from './NodeScope';
+import { treeNetworkOf } from './networksTableFilterModel';
 import {
     DEFAULT_NETWORK_GROUP_BY,
     ExplorerTreeItem,
@@ -259,7 +261,6 @@ const OvnReconApp: React.FC = () => {
     // Groups whose "Show N more" was chosen: the Networks group's own list, or a folder.
     const [uncapped, setUncapped] = React.useState<ReadonlySet<string>>(() => new Set());
     const [findingsOnly, setFindingsOnly] = React.useState(false);
-    const selectedId = selectedItemId(view);
 
     // A group that holds the selection is open, and stays open once the selection moves.
     React.useEffect(() => {
@@ -287,23 +288,14 @@ const OvnReconApp: React.FC = () => {
         [data.summaries, data.roles, data.findingCounts, marks],
     );
     // Badges are the tables' own counts (ovn-recon-gbr.7): one evaluation, in the shell.
+    // What the tree's folders are made from (ovn-recon-4uo.1), read as the Networks
+    // tab's folder filter reads it (`treeNetworkOf`, ovn-recon-4uo.6).
     const treeNetworks = React.useMemo<ExplorerTreeNetwork[]>(
-        () => data.networkRows.map(({ key, record, findings }) => {
-            const matches = marks.networks.get(key);
-            // What the tree's folders are made from (ovn-recon-4uo.1), as the record spells it.
-            const grouping = {
-                topology: record.topology,
-                role: record.role,
-                cniType: record.cniType,
-                clusterDefault: record.clusterDefault,
-                physicalNetworkName: record.physicalNetworkName,
-            };
-            return record.namespace === undefined
-                ? { kind: record.kind, name: record.name, findings, matches, ...grouping }
-                : { kind: record.kind, namespace: record.namespace, name: record.name, findings, matches, ...grouping };
-        }),
+        () => data.networkRows.map((row) => treeNetworkOf(row, marks.networks.get(row.key))),
         [data.networkRows, marks],
     );
+    // A folder on the Networks tab's URL is the selection while the tree draws it (ovn-recon-4uo.6).
+    const selectedId = selectedItemId(view, { groupBy: DEFAULT_NETWORK_GROUP_BY, networks: treeNetworks });
 
     const selectItem = (item: ExplorerTreeItem) => {
         if (item.kind === 'more') {
@@ -314,6 +306,12 @@ const OvnReconApp: React.FC = () => {
             if (item.kind === 'cluster') navigate(overviewPath());
             else if (item.kind === 'node' && item.node) navigate(nodePhysicalPath(item.node));
             else if (item.kind === 'network' && item.network) navigate(networkPath(item.network));
+            else if (item.kind === 'group' && item.folder) {
+                // A folder is the Networks tab narrowed to it; it and Networks stay open after.
+                toggleGroup(NETWORKS_GROUP_ID, true);
+                toggleGroup(item.id, true);
+                navigate(networksFolderPath(item.folder));
+            }
         }
     };
 

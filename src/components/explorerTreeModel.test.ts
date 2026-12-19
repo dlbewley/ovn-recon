@@ -1,8 +1,10 @@
-import { viewForLocation } from '../routes';
+import { networksFolderPath, viewForLocation } from '../routes';
 import {
     buildExplorerTree,
     CLUSTER_ITEM_ID,
     ExplorerTreeInput,
+    findNetworkFolder,
+    inNetworkFolder,
     ExplorerTreeItem,
     flattenTree,
     ExplorerTreeNetwork,
@@ -452,6 +454,51 @@ describe('explorerTreeModel', () => {
 
         it('selects nothing on a path OVN Recon does not serve', () => {
             expect(select('/ovn-recon/nope')).toBeNull();
+        });
+
+        describe('a folder on the Networks tab (ovn-recon-4uo.6)', () => {
+            const typed: ExplorerTreeNetwork[] = [
+                { kind: 'cudn', name: 'vlan-1', topology: 'Localnet', role: 'Secondary' },
+                { kind: 'cudn', name: 'blue', topology: 'Layer2', role: 'Primary' },
+            ];
+            const view = (dimension: string, value: string) => {
+                const [pathname, search] = networksFolderPath({ dimension, value }).split('?');
+                return viewForLocation({ pathname, search: `?${search}` });
+            };
+            const folders = { groupBy: 'type' as const, networks: typed };
+
+            it('selects the folder the URL names, as the tree ids it', () => {
+                expect(selectedItemId(view('type', 'secondary-localnet'), folders))
+                    .toBe(networkFolderId('type', 'secondary-localnet'));
+            });
+
+            it('selects Cluster for an unknown dimension, an empty folder, another grouping, or no networks given', () => {
+                expect(selectedItemId(view('nope', 'secondary-localnet'), folders)).toBe(CLUSTER_ITEM_ID);
+                expect(selectedItemId(view('type', 'secondary-layer3'), folders)).toBe(CLUSTER_ITEM_ID);
+                expect(selectedItemId(view('type', 'secondary-localnet'), { ...folders, groupBy: 'none' })).toBe(CLUSTER_ITEM_ID);
+                expect(selectedItemId(view('type', 'secondary-localnet'))).toBe(CLUSTER_ITEM_ID);
+            });
+
+            it('finds the folder and its members exactly as the tree files them', () => {
+                const ref = { dimension: 'type', value: 'primary-layer2' };
+                expect(findNetworkFolder(ref, typed)).toEqual({
+                    dimension: 'type',
+                    folder: { value: 'primary-layer2', label: 'Primary · Layer2' },
+                });
+                expect(typed.filter((network) => inNetworkFolder(ref, network)).map((network) => network.name)).toEqual(['blue']);
+                expect(inNetworkFolder({ dimension: 'nope', value: 'primary-layer2' }, typed[1])).toBe(false);
+                expect(findNetworkFolder({ dimension: 'toString', value: 'x' }, typed)).toBeUndefined();
+            });
+
+            it('opens the selected folder, and Networks, though the user opened neither', () => {
+                const selectedId = networkFolderId('type', 'secondary-localnet');
+                const tree = buildExplorerTree(input({ networks: typed, groupBy: 'type', openGroups: new Set(), selectedId }));
+                const networksGroup = group(tree, NETWORKS_GROUP_ID);
+                expect(networksGroup.expanded).toBe(true);
+                const byId = new Map(flattenTree(tree).map((item) => [item.id, item]));
+                expect(byId.get(selectedId)?.expanded).toBe(true);
+                expect(byId.get(networkFolderId('type', 'primary-layer2'))?.expanded).toBe(false);
+            });
         });
     });
 });

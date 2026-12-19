@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { Link } from 'react-router';
+import { Link, useLocation, useNavigate } from 'react-router';
 import { Flex, FlexItem, Label, PageSection, Spinner, Title } from '@patternfly/react-core';
 import { DocumentTitle } from '@openshift-console/dynamic-plugin-sdk';
 
@@ -12,10 +12,11 @@ import {
     networksPath,
     overviewPath,
     searchPath,
+    viewForLocation,
 } from '../routes';
 import { ClusterSearchResultsPanel, ClusterSearchState } from './ClusterSearch';
 import NetworkConfigPanel from './NetworkConfigPanel';
-import NetworksTable from './NetworksTable';
+import FilteredNetworksTable from './FilteredNetworksTable';
 import NodesTable from './NodesTable';
 import ScopeTabs, { ScopeTab } from './ScopeTabs';
 import type { ExplorerData } from './useExplorerData';
@@ -112,16 +113,34 @@ export const ClusterNodesTab: React.FC<{ data: ExplorerData }> = ({ data }) => (
     </TabBody>
 );
 
-/** Networks: every network, findings first, with what the networks page listed. */
-export const ClusterNetworksTab: React.FC<{ data: ExplorerData }> = ({ data }) => (
-    <TabBody title="OVN Recon - Networks">
-        <p style={subtle}>
-            Every ClusterUserDefinedNetwork, UserDefinedNetwork, and NetworkAttachmentDefinition that neither of
-            them generated.
-        </p>
-        <NetworksTable rows={data.networkRows} loaded={data.networksLoaded} inputs={data.networkInputs} />
-    </TabBody>
-);
+/**
+ * Networks: every network, findings first, with what the networks page listed, and
+ * filters (ovn-recon-4uo.6). A tree folder on the URL (`?folder=`) narrows it to that
+ * folder's networks; removing the filter goes to the plain tab.
+ */
+export const ClusterNetworksTab: React.FC<{ data: ExplorerData }> = ({ data }) => {
+    const location = useLocation();
+    const navigate = useNavigate();
+    const folder = React.useMemo(() => {
+        const view = viewForLocation({ pathname: location.pathname, search: location.search });
+        return view?.scope === 'cluster' && view.tab === 'networks' ? view.params.folder : undefined;
+    }, [location.pathname, location.search]);
+    return (
+        <TabBody title="OVN Recon - Networks">
+            <p style={subtle}>
+                Every ClusterUserDefinedNetwork, UserDefinedNetwork, and NetworkAttachmentDefinition that neither of
+                them generated.
+            </p>
+            <FilteredNetworksTable
+                rows={data.networkRows}
+                loaded={data.networksLoaded}
+                inputs={data.networkInputs}
+                folder={folder}
+                onClearFolder={() => navigate(networksPath())}
+            />
+        </TabBody>
+    );
+};
 
 /**
  * Findings: every finding grouped by rule, each linked to its subject, as the

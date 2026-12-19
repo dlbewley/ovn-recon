@@ -301,7 +301,7 @@ Every view has its own URL:
 |---|---|
 | `/ovn-recon` | Cluster, Nodes tab |
 | `/ovn-recon/node-network-state` | Cluster, Nodes tab (kept for older bookmarks) |
-| `/ovn-recon/networks` | Cluster, Networks tab |
+| `/ovn-recon/networks` | Cluster, Networks tab; `?folder=<dimension>:<value>` narrows it to a tree folder |
 | `/ovn-recon/findings` | Cluster, Findings tab |
 | `/ovn-recon/network-config` | Cluster, Network config tab (the Cluster Network Operator's settings, read-only) |
 | `/ovn-recon/ovn` | Cluster, Logical topology tab (collector) |

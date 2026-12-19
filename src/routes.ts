@@ -13,6 +13,7 @@ import { constructSelectValue, encodeSelectValue, withSelectParam } from './comp
  *   URL                                            scope    tab
  *   /ovn-recon, /ovn-recon/node-network-state      cluster  nodes
  *   /ovn-recon/networks                            cluster  networks
+ *   /ovn-recon/networks?folder=<dimension>:<value> cluster  networks    (a tree folder; ovn-recon-4uo.6)
  *   /ovn-recon/findings                            cluster  findings    (new)
  *   /ovn-recon/network-config                      cluster  config      (ovn-recon-n7r)
  *   /ovn-recon/ovn                                 cluster  logical
@@ -47,6 +48,18 @@ const ROUTES_SEGMENT = 'routes';
 
 /** The query parameter that carries a search: `?q=`. */
 export const SEARCH_PARAM = 'q';
+/** The query parameter that narrows the Networks tab to one tree folder: `?folder=<dimension>:<value>`. */
+export const FOLDER_PARAM = 'folder';
+
+/**
+ * A network folder of the explorer tree (ovn-recon-4uo.6): a dimension (`type`, ...) and
+ * one of its values. Only these two travel in the URL; what they mean is the tree
+ * model's (`NETWORK_DIMENSIONS`), so an unknown dimension is still parsed here.
+ */
+export interface NetworkFolderRef {
+    dimension: string;
+    value: string;
+}
 
 const physicalBase = (node: string): string => `${BASE_PATH}/${PHYSICAL_SEGMENT}/${encodeURIComponent(node)}`;
 const logicalBase = (node: string): string => `${BASE_PATH}/${LOGICAL_SEGMENT}/${encodeURIComponent(node)}`;
@@ -74,6 +87,22 @@ export const overviewSearchPath = (text: string): string => `${BASE_PATH}${query
 /** Every CUDN, UDN and NAD-only network. */
 export const NETWORKS_PATH = `${BASE_PATH}/${NETWORKS_SEGMENT}`;
 export const networksPath = (): string => NETWORKS_PATH;
+
+/**
+ * The Networks tab narrowed to one tree folder (ovn-recon-4uo.6):
+ * `/ovn-recon/networks?folder=<dimension>:<value>`. The dimension never holds a colon,
+ * so the value may.
+ */
+export const networksFolderPath = ({ dimension, value }: NetworkFolderRef): string =>
+    `${NETWORKS_PATH}?${FOLDER_PARAM}=${encodeSelectValue(`${dimension}:${value}`)}`;
+
+/** The folder a `?folder=` value names; null when it is blank or has no dimension or value. */
+export const parseFolderParam = (raw: string | null | undefined): NetworkFolderRef | null => {
+    if (!raw) return null;
+    const colon = raw.indexOf(':');
+    if (colon <= 0 || colon === raw.length - 1) return null;
+    return { dimension: raw.slice(0, colon), value: raw.slice(colon + 1) };
+};
 
 /** The logical topology merged across node zones, with a switch or router selected. */
 export const clusterLogicalPath = (construct?: Pick<LadderConstruct, 'kind' | 'name'>): string =>
@@ -213,6 +242,8 @@ export interface ViewParams {
     detailTab?: string;
     /** `?port=`: the construct page's expanded port. */
     port?: string;
+    /** `?folder=`: the Networks tab's tree folder (ovn-recon-4uo.6). */
+    folder?: NetworkFolderRef;
 }
 
 export type ExplorerView =
@@ -232,10 +263,12 @@ const queryParams = (search: string | undefined): ViewParams => {
     const q = query.get(SEARCH_PARAM);
     const tab = query.get('tab');
     const port = query.get('port');
+    const folder = parseFolderParam(query.get(FOLDER_PARAM));
     if (select) params.select = select;
     if (q) params.q = q;
     if (tab) params.detailTab = tab;
     if (port) params.port = port;
+    if (folder) params.folder = folder;
     return params;
 };
 

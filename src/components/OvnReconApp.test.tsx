@@ -182,6 +182,9 @@ describe('OvnReconApp, the explorer shell', () => {
         Array.from(container.querySelectorAll('[data-testid^="cluster-tab-"]'))
             .map((tab) => tab.getAttribute('data-testid')!.replace('cluster-tab-', ''));
     const treeItem = (id: string): HTMLElement | null => byTestId(`explorer-tree-${id}`);
+    /** A group's caret: it opens and closes the group, where a folder's label goes to it (ovn-recon-4uo.6). */
+    const caret = (id: string): HTMLElement | null =>
+        treeItem(id)?.closest('[role="treeitem"]')?.querySelector<HTMLElement>('.pf-v6-c-tree-view__node-toggle') ?? null;
     const selectedTreeIds = (): string[] =>
         Array.from(container.querySelectorAll('[role="treeitem"][aria-selected="true"]')).map((item) => item.id);
     const click = async (element: Element | null) => {
@@ -424,8 +427,8 @@ describe('OvnReconApp, the explorer shell', () => {
             expect([expanded(LOCALNET_FOLDER), expanded(LAYER2_FOLDER)]).toEqual(['false', 'false']);
             expect([count(LOCALNET_FOLDER), count(LAYER2_FOLDER)]).toEqual(['6shown', `${NETWORK_FOLDER_LIMIT + 5}shown`]);
 
-            // A folder opens as a group does, and is not a place to go.
-            await click(treeItem(LAYER2_FOLDER));
+            // A folder's caret opens it as a group's does, and goes nowhere.
+            await click(caret(LAYER2_FOLDER));
             expect(expanded(LAYER2_FOLDER)).toBe('true');
             expect(current.pathname).toBe(overviewPath());
             // Kept with the open groups, for the browser tab.
@@ -555,7 +558,7 @@ describe('OvnReconApp, the explorer shell', () => {
             expect(selectedTreeIds()).toEqual([networkItemId({ kind: 'cudn', name: 'extra-9' })]);
             expect(treeItem(moreNetworksId(LAYER2_FOLDER))?.textContent).toBe('Show 4 more');
             // Another folder is opened by the user, as any group is.
-            await click(treeItem(LOCALNET_FOLDER));
+            await click(caret(LOCALNET_FOLDER));
             await click(treeItem(networkItemId({ kind: 'cudn', name: 'vlan-333' })));
             expect(current.pathname).toBe(networkPath({ kind: 'cudn', name: 'vlan-333' }));
             expect(byTestId('network-scope-name')?.textContent).toBe('vlan-333');
