@@ -109,6 +109,7 @@ describe('Networks tree at scale (ovn-recon-4uo.7)', () => {
                     networks={treeNetworks(300)}
                     selectedId={null}
                     filter=""
+                    onLabelKeyChange={jest.fn()}
                     onFilterChange={jest.fn()}
                     openGroups={new Set([NETWORKS_GROUP_ID])}
                     onGroupToggle={jest.fn()}
