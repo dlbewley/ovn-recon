@@ -95,7 +95,7 @@ The React side lives in `ui/`, apart from the pure engine:
 - `ui/FindingsViews.tsx`: severity icons (PatternFly status colours, info subdued), the
   drawer's Findings section, the graph decorator and the toggle.
 - `ui/FindingsPanel.tsx`: the explorer's Findings tab, at cluster or node scope, as a list grouped by rule.
-- `links.ts`: console paths for a `K8sRef`, and the `?select=` link to a finding's subject.
+- `links.ts`: the link-out target (`src/linkOut/`) of a `K8sRef`, and the `?select=` link to a finding's subject.
 
 The logical surfaces (`ovn-recon-7i6.3`):
 

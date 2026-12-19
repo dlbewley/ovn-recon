@@ -15,9 +15,9 @@ import { DocumentTitle } from '@openshift-console/dynamic-plugin-sdk';
 
 import { findingsForNode } from '../insights/selectors';
 import FindingsPanel from '../insights/ui/FindingsPanel';
-import { LinkOutProvider, SecondaryLinks } from '../linkOut/LinkOut';
+import { ConsoleLink, LinkOutProvider, SecondaryLinks } from '../linkOut/LinkOut';
 import { resourceTarget } from '../linkOut/registry';
-import { nnsResourcePath } from './NodesTable';
+import { nnsTarget } from './NodesTable';
 import { activeNodeTab, NodeView, nodeSwitchPath, nodeTabs } from './nodeScopeModel';
 import ScopeTabs from './ScopeTabs';
 import type { ExplorerData } from './useExplorerData';
@@ -126,7 +126,7 @@ export const NodeScopeHeader: React.FC<{ view: NodeView; data: ExplorerData }> =
                 </FlexItem>
                 {summary && (
                     <FlexItem>
-                        <a href={nnsResourcePath(node)} target="_blank" rel="noopener noreferrer">NodeNetworkState</a>
+                        <ConsoleLink target={nnsTarget(node)}>NodeNetworkState</ConsoleLink>
                     </FlexItem>
                 )}
                 <FlexItem>

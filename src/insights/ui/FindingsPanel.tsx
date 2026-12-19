@@ -79,7 +79,7 @@ export const FindingGroupList: React.FC<{
                                 data-testid="findings-entry"
                                 style={finding.severity === 'info' ? subtle : undefined}
                             >
-                                <FindingSubjectAnchor to={link.to} href={link.href}>
+                                <FindingSubjectAnchor to={link.to} target={link.target}>
                                     {finding.summary}
                                 </FindingSubjectAnchor>
                                 {!hideWhere && <span style={{ ...subtle, fontSize: '0.85em' }}> {where}</span>}

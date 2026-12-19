@@ -432,6 +432,8 @@ describe('OvnReconApp, the explorer shell', () => {
             expect(byTestId('node-scope-facts')?.textContent).toMatch(/^worker · \d+ up \/ \d+ interfaces · \d+ bridge mappings?$/);
             const nns = Array.from(header.querySelectorAll('a')).find((link) => link.textContent === 'NodeNetworkState');
             expect(nns?.getAttribute('href')).toBe('/k8s/cluster/nmstate.io~v1beta1~NodeNetworkState/worker-1');
+            // In the same tab, as every other console link (ovn-recon-s3t.18).
+            expect(nns?.getAttribute('target')).toBeNull();
             // One heading per level: the page's h1 is the title row's.
             expect(container.querySelectorAll('h1')).toHaveLength(1);
         });

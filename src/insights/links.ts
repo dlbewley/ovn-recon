@@ -1,5 +1,6 @@
 import { networkPath } from '../components/networkPageModel';
 import type { NetworkAddress } from '../components/networkPageModel';
+import { LinkTarget, resourceTarget, ResourceView } from '../linkOut/registry';
 import { clusterNetworkConfigPath, nodePhysicalPath } from '../routes';
 import { isNetworkConfigRef } from './cno';
 import { graphNodeIdForRef } from './refs';
@@ -9,14 +10,9 @@ import type { Finding, K8sRef } from './types';
  * Where the surfaces send a reader (ovn-recon-7i6.1). Pure.
  */
 
-/** The console's path segment for a kind: `group~version~Kind`, `core` for the core group. */
-const consoleModelId = (ref: K8sRef): string => `${ref.group || 'core'}~${ref.version}~${ref.kind}`;
-
-/** The console page of a Kubernetes object: its details page, or its YAML with `yaml`. */
-export const consoleHrefForRef = (ref: K8sRef, yaml = false): string => {
-    const base = ref.namespace ? `/k8s/ns/${encodeURIComponent(ref.namespace)}` : '/k8s/cluster';
-    return `${base}/${consoleModelId(ref)}/${encodeURIComponent(ref.name)}${yaml ? '/yaml' : ''}`;
-};
+/** The link-out target of a Kubernetes object: its details page, or the tab `view` names. */
+export const consoleTargetForRef = ({ group, version, kind, name, namespace }: K8sRef, view?: ResourceView): LinkTarget =>
+    resourceTarget({ apiVersion: group ? `${group}/${version}` : version, kind, name, namespace }, view);
 
 /** `NodeNetworkConfigurationPolicy br-ex-policy`, `NetworkAttachmentDefinition demo/blue`. */
 export const refLabel = (ref: K8sRef): string =>
@@ -28,8 +24,8 @@ export const nodePagePath = (node: string, graphNodeId?: string): string => node
 export interface FindingLink {
     /** A route inside the plugin, for a router Link. */
     to?: string;
-    /** A console page outside the plugin. */
-    href?: string;
+    /** An object with a console page outside the plugin, for a ConsoleLink. */
+    target?: LinkTarget;
     /** What the link opens, for its text. */
     label: string;
     /** A second place worth offering: a node's graph with the network selected. */
@@ -78,7 +74,7 @@ export const findingSubjectLink = (finding: Finding, anyNode?: string): FindingL
             };
         }
         if (isNetworkConfigRef(subject.ref)) return { to: clusterNetworkConfigPath(), label: refLabel(subject.ref) };
-        return { href: consoleHrefForRef(subject.ref), label: refLabel(subject.ref) };
+        return { target: consoleTargetForRef(subject.ref), label: refLabel(subject.ref) };
     }
     return { label: `${subject.constructKind} ${subject.name}` };
 };
