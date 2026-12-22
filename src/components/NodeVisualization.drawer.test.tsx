@@ -276,9 +276,9 @@ describe('NodeVisualization drawer', () => {
             expect(link?.getAttribute('href'))
                 .toBe('/k8s/cluster/nmstate.io~v1~NodeNetworkConfigurationPolicy/storage-vlan');
 
-            // Unclaimed resources say who DID create them.
+            // An unclaimed resource says so, and claims no origin (ovn-recon-y4r).
             clickNode('ens192 (ethernet)');
-            expect(panelText()).toContain('installer or OVN-Kubernetes');
+            expect(panelText()).toContain('No current policy');
         });
 
         it('lists bridge ports on a bridge', () => {

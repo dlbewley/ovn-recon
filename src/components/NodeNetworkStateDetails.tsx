@@ -63,6 +63,8 @@ export interface NodePhysicalData {
     nads: NetworkAttachmentDefinition[];
     routeAdvertisements: RouteAdvertisements[];
     enactments: NodeNetworkConfigurationEnactment[];
+    /** The other nodes' enactments, for a policy that configures the same interface elsewhere (ovn-recon-y4r). */
+    otherNodeEnactments: NodeNetworkConfigurationEnactment[];
     vteps: Vtep[] | undefined;
     nodeVtepsAnnotation: string | undefined;
     nodeMasqueradeSubnetAnnotation: string | undefined;
@@ -162,6 +164,11 @@ export const useNodePhysicalData = (name: string): NodePhysicalData => {
             (enactment) => enactment.metadata?.labels?.['nmstate.io/node'] === name),
         [allEnactments, name]
     );
+    const otherNodeEnactments = React.useMemo(
+        () => (allEnactments || []).filter(
+            (enactment) => enactment.metadata?.labels?.['nmstate.io/node'] !== name),
+        [allEnactments, name]
+    );
 
     // EVPN (ovn-recon-s3t.53). The VTEP kind arrived with EVPN support, so on a cluster
     // without it the watch reports no such model and yields nothing; a reader who may
@@ -237,6 +244,7 @@ export const useNodePhysicalData = (name: string): NodePhysicalData => {
         nads,
         routeAdvertisements,
         enactments,
+        otherNodeEnactments,
         vteps: vteps || undefined,
         nodeVtepsAnnotation,
         nodeMasqueradeSubnetAnnotation,
@@ -257,7 +265,7 @@ export const NodeNetworkStateBody: React.FC<NodeNetworkStateBodyProps> = ({
     const navigate = useNavigate();
     const { enabled: ovnCollectorEnabled } = useOvnCollectorFeatureGate();
     const {
-        nns, loaded, loadError, cudns, udns, nads, routeAdvertisements, enactments, vteps,
+        nns, loaded, loadError, cudns, udns, nads, routeAdvertisements, enactments, otherNodeEnactments, vteps,
         nodeVtepsAnnotation, nodeMasqueradeSubnetAnnotation, sriovNodeState, bgp, mainRoutes, graphContext,
     } = useNodePhysicalData(name);
 
@@ -319,6 +327,7 @@ export const NodeNetworkStateBody: React.FC<NodeNetworkStateBodyProps> = ({
                     <NodeVisualization
                         nns={nns} cudns={cudns} udns={udns} nads={nads}
                         routeAdvertisements={routeAdvertisements} enactments={enactments}
+                        otherNodeEnactments={otherNodeEnactments}
                         vteps={vteps} nodeVtepsAnnotation={nodeVtepsAnnotation}
                         nodeMasqueradeSubnetAnnotation={nodeMasqueradeSubnetAnnotation}
                         sriovNodeState={sriovNodeState}
@@ -386,6 +395,7 @@ export const NodeNetworkStateBody: React.FC<NodeNetworkStateBodyProps> = ({
                 <NodeVisualization
                     nns={nns} cudns={cudns} udns={udns} nads={nads}
                     routeAdvertisements={routeAdvertisements} enactments={enactments}
+                    otherNodeEnactments={otherNodeEnactments}
                     vteps={vteps} nodeVtepsAnnotation={nodeVtepsAnnotation}
                         nodeMasqueradeSubnetAnnotation={nodeMasqueradeSubnetAnnotation}
                     sriovNodeState={sriovNodeState}

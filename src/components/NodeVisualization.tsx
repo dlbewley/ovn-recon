@@ -77,6 +77,8 @@ interface NodeVisualizationProps {
     nads?: NetworkAttachmentDefinition[];
     routeAdvertisements?: RouteAdvertisements[];
     enactments?: NodeNetworkConfigurationEnactment[];
+    /** The other nodes' enactments, for the drawer's Configured By (ovn-recon-y4r). */
+    otherNodeEnactments?: NodeNetworkConfigurationEnactment[];
     vteps?: Vtep[];
     /** The raw k8s.ovn.org/vteps annotation off this node's Node object, when readable. */
     nodeVtepsAnnotation?: string;
@@ -103,6 +105,7 @@ interface NodeVisualizationProps {
 
 /** A stable default: a fresh `[]` per render would rebuild the graph context every time. */
 const NO_VTEPS: Vtep[] = [];
+const NO_ENACTMENTS: NodeNetworkConfigurationEnactment[] = [];
 
 /** Pointer travel, in CSS pixels, before a press on the background counts as a pan rather than a click. */
 const PAN_DRAG_THRESHOLD_PX = 3;
@@ -152,7 +155,8 @@ const accentStripePath = (height: number): string => {
 };
 
 const NodeVisualization: React.FC<NodeVisualizationProps> = ({
-    nns, cudns = [], udns = [], nads = [], routeAdvertisements = [], enactments = [], vteps = NO_VTEPS, nodeVtepsAnnotation,
+    nns, cudns = [], udns = [], nads = [], routeAdvertisements = [], enactments = [],
+    otherNodeEnactments = NO_ENACTMENTS, vteps = NO_VTEPS, nodeVtepsAnnotation,
     nodeMasqueradeSubnetAnnotation,
     sriovNodeState, bgp, hideHostSelect = false, plain = false, collectorEnabled = false
 }) => {
@@ -179,10 +183,10 @@ const NodeVisualization: React.FC<NodeVisualizationProps> = ({
 
     const watchedCtx: GraphContext = React.useMemo(
         () => buildGraphContext({
-            nns, cudns, udns, nads, routeAdvertisements, enactments, vteps, nodeVtepsAnnotation,
+            nns, cudns, udns, nads, routeAdvertisements, enactments, otherNodeEnactments, vteps, nodeVtepsAnnotation,
             nodeMasqueradeSubnetAnnotation, sriovNodeState, bgp
         }),
-        [nns, cudns, udns, nads, routeAdvertisements, enactments, vteps, nodeVtepsAnnotation,
+        [nns, cudns, udns, nads, routeAdvertisements, enactments, otherNodeEnactments, vteps, nodeVtepsAnnotation,
             nodeMasqueradeSubnetAnnotation, sriovNodeState, bgp]
     );
     // OVS bond runtime state (ovn-recon-1tw.7): asked of the collector only with its

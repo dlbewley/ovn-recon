@@ -192,17 +192,19 @@ describe('facts builders', () => {
             expect((fact.value as { text: string }[]).map((v) => v.text)).toEqual(['br-vmdata']);
         });
 
-        it('an unclaimed interface reads as installer or OVN-Kubernetes created', () => {
+        it('an unclaimed NIC names no origin: the device is there without a policy (ovn-recon-y4r)', () => {
             const iface = nncpCtx.interfaces.find((i) => i.name === 'ens192')!;
             const fact = byLabel(nncpFactsFor('interface', iface, 'physical' as NodeKind), 'Configured By');
             expect(fact.provenance).toBe('inferred');
-            expect(fact.value).toContain('installer or OVN-Kubernetes');
+            expect(fact.value).toBe('No current policy');
+            expect(fact.hint).toContain('The device itself does not come from a policy');
+            expect(fact.hint).not.toContain('absent');
         });
 
-        it('the OVN-created VRF is likewise unclaimed', () => {
+        it('the VRF of a Primary network is OVN-Kubernetes\' own', () => {
             const vrfIface = nncpCtx.interfaces.find((i) => i.type === 'vrf')!;
             const fact = byLabel(nncpFactsFor('vrf', vrfIface), 'Configured By');
-            expect(fact.value).toContain('installer or OVN-Kubernetes');
+            expect(fact.value).toBe('No policy — managed by OVN-Kubernetes');
         });
 
         it('a policy that is not Available shows its condition, not just its name', () => {
@@ -803,10 +805,125 @@ describe('facts builders', () => {
             expect(fact.hint).toBe('This node\'s enactment for the policy lists it in the applied desiredState.');
         });
 
-        it('still says No policy for a NIC no policy names, bonded or not', () => {
+        it('still names no policy for a NIC no policy names, bonded or not', () => {
             const fact = configuredBy('ens192', [brVmdataPolicy]);
             expect(fact.provenance).toBe('inferred');
-            expect(fact.value).toBe('No policy — created by the installer or OVN-Kubernetes');
+            expect(fact.value).toBe('No current policy');
+        });
+    });
+
+    /**
+     * An enactment goes away with its policy and nmstate leaves the interface behind,
+     * so no claim is no evidence of who made it (ovn-recon-y4r). Seen live: a Linux
+     * bridge whose policy was deleted read 'created by the installer or OVN-Kubernetes'.
+     */
+    describe('Configured By for what no current policy claims (ovn-recon-y4r)', () => {
+        const enactmentOf = (node: string, policy: string, desiredState: object) => ({
+            apiVersion: 'nmstate.io/v1beta1',
+            kind: 'NodeNetworkConfigurationEnactment',
+            metadata: { name: `${node}.${policy}`, labels: { 'nmstate.io/node': node, 'nmstate.io/policy': policy } },
+            status: { desiredState, conditions: [{ type: 'Available', status: 'True' }] }
+        }) as unknown as NodeNetworkConfigurationEnactment;
+        // Makes the node one nmstate manages, without claiming anything looked at here.
+        const unrelated = enactmentOf('worker-1', 'unrelated', { interfaces: [{ name: 'dummy9', type: 'dummy' }] });
+        const mirrorOn = (node: string, state = 'up') =>
+            enactmentOf(node, 'mirror', { interfaces: [{ name: 'br-mirror', type: 'linux-bridge', state }] });
+
+        // br-ex rides bond0.50, a VLAN on bond0, which enslaves enp194s0f0np0; and a
+        // Linux bridge br-mirror stands beside it. bond0 is also br-vmdata's port.
+        const captured = fixture<NodeNetworkState>('nns', 'sriov.json');
+        const configuredBy = (
+            find: { name: string; type: string }, kind: string,
+            otherNodeEnactments: NodeNetworkConfigurationEnactment[] = [], state = captured
+        ) => {
+            const localCtx = buildGraphContext({ nns: state, enactments: [unrelated], otherNodeEnactments });
+            const iface = localCtx.interfaces.find((i) => i.name === find.name && i.type === find.type)!;
+            const node = buildNodeViewModel(iface, descriptorFor(kind as never)!, localCtx);
+            return byLabel(nodeKindRegistry[node.kind].facts!(node, localCtx), 'Configured By');
+        };
+        const mirror = { name: 'br-mirror', type: 'linux-bridge' };
+
+        it('a Linux bridge says it may be left over, how, and how to remove it', () => {
+            const fact = configuredBy(mirror, 'bridge');
+            expect(fact.provenance).toBe('inferred');
+            expect(fact.value).toBe('No current policy');
+            expect(fact.hint).toContain('nmstate leaves the configuration in place when the policy is deleted');
+            expect(fact.hint).toContain('state: absent');
+            expect(fact.hint).not.toContain('OVN-Kubernetes');
+            expect(fact.hint).not.toContain('not configured through an NNCP');
+        });
+
+        it('names and links a policy that configures it on other nodes, counting them', () => {
+            const fact = configuredBy(mirror, 'bridge', [mirrorOn('worker-2'), mirrorOn('worker-3')]);
+            expect(fact.provenance).toBe('inferred');
+            expect(fact.value).toEqual([
+                { text: 'No current policy' },
+                {
+                    text: 'mirror',
+                    ref: { apiVersion: 'nmstate.io/v1', kind: 'NodeNetworkConfigurationPolicy', name: 'mirror' },
+                    detail: 'configures the same name on 2 other nodes, not on this one'
+                }
+            ]);
+        });
+
+        it('does not name a policy that removes it on other nodes', () => {
+            expect(configuredBy(mirror, 'bridge', [mirrorOn('worker-2', 'absent')]).value).toBe('No current policy');
+        });
+
+        it.each([
+            [{ name: 'br-ex', type: 'ovs-bridge' }, 'bridge'],
+            [{ name: 'ovn-k8s-mp0', type: 'ovs-interface' }, 'bridge-port']
+        ])('%o is OVN-Kubernetes\' own', (find, kind) => {
+            const fact = configuredBy(find, kind);
+            expect(fact.value).toBe('No policy — managed by OVN-Kubernetes');
+            expect(fact.provenance).toBe('inferred');
+            expect(fact.hint).not.toContain('absent');
+        });
+
+        it('br-int is OVN-Kubernetes\' own, though nmstate reports no such bridge', () => {
+            const localCtx = buildGraphContext({ nns: captured, enactments: [unrelated] });
+            const node = buildNodeViewModel(localCtx.integrationBridge, descriptorFor('integration-bridge' as never)!, localCtx);
+            expect(byLabel(nodeKindRegistry['integration-bridge'].facts!(node, localCtx), 'Configured By').value)
+                .toBe('No policy — managed by OVN-Kubernetes');
+        });
+
+        it.each([
+            [{ name: 'bond0.50', type: 'vlan' }, 'vlan'],
+            [{ name: 'bond0', type: 'bond' }, 'bond']
+        ])('%o, which br-ex rides on, is never advised for removal', (find, kind) => {
+            const fact = configuredBy(find, kind);
+            expect(fact.value).toBe('No current policy');
+            expect(fact.hint).toContain('br-ex reaches the network through it');
+            expect(fact.hint).not.toContain('absent');
+        });
+
+        it('a VRF is OVN-Kubernetes\' own only when something shows it', () => {
+            const withVrfs = JSON.parse(JSON.stringify(captured)) as NodeNetworkState;
+            withVrfs.status!.currentState!.interfaces!.push(
+                { name: 'mp9-udn-vrf', type: 'vrf', state: 'up', vrf: { port: [], 'route-table-id': 9 } } as never,
+                { name: 'blue', type: 'vrf', state: 'up', vrf: { port: ['enp65s0f1'], 'route-table-id': 10 } } as never
+            );
+            expect(configuredBy({ name: 'mp9-udn-vrf', type: 'vrf' }, 'vrf', [], withVrfs).value)
+                .toBe('No policy — managed by OVN-Kubernetes');
+            expect(configuredBy({ name: 'blue', type: 'vrf' }, 'vrf', [], withVrfs).value).toBe('No current policy');
+        });
+
+        it('tells the default physnet mapping from a user\'s', () => {
+            const localCtx = buildGraphContext({
+                nns: captured, enactments: [unrelated],
+                otherNodeEnactments: [enactmentOf('worker-2', 'vmdata', {
+                    ovn: { 'bridge-mappings': [{ localnet: 'physnet-vmdata', bridge: 'br-vmdata' }] }
+                })]
+            });
+            const mappingFact = (localnet: string) => {
+                const mapping = localCtx.bridgeMappings.find((m) => m.localnet === localnet)!;
+                const node = buildNodeViewModel(mapping, descriptorFor('ovn-mapping')!, localCtx);
+                return byLabel(nodeKindRegistry['ovn-mapping'].facts!(node, localCtx), 'Configured By');
+            };
+            expect(mappingFact('physnet').value).toBe('No policy — managed by OVN-Kubernetes');
+            const user = mappingFact('physnet-vmdata');
+            expect((user.value as { text: string }[]).map((item) => item.text)).toEqual(['No current policy', 'vmdata']);
+            expect(user.hint).toContain('sets the bridge mapping to state: absent');
         });
     });
 });

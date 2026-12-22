@@ -338,7 +338,7 @@ export interface SriovNetworkNodeState extends K8sResourceCommon {
 export interface NodeNetworkConfigurationEnactment extends K8sResourceCommon {
     status?: {
         desiredState?: {
-            interfaces?: { name: string; type?: string }[];
+            interfaces?: { name: string; type?: string; state?: string }[];
             ovn?: { 'bridge-mappings'?: { bridge?: string; localnet?: string; state?: string }[] };
         };
         conditions?: { type: string; status: string; reason?: string; message?: string }[];
