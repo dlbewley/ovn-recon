@@ -44,6 +44,12 @@ export interface GraphContext {
      */
     enactments: NodeNetworkConfigurationEnactment[];
     /**
+     * Every other node's enactments (ovn-recon-y4r), read only to name a policy that
+     * configures the same interface elsewhere when none claims it here. Empty where
+     * the caller does not draw a drawer (findings).
+     */
+    otherNodeEnactments: NodeNetworkConfigurationEnactment[];
+    /**
      * The cluster's VTEP resources (ovn-recon-s3t.53). Empty before EVPN, when the
      * reader may not list them, and for an imported NNS.
      */
@@ -202,6 +208,7 @@ export interface GraphContextInput {
     nads?: NetworkAttachmentDefinition[];
     routeAdvertisements?: RouteAdvertisements[];
     enactments?: NodeNetworkConfigurationEnactment[];
+    otherNodeEnactments?: NodeNetworkConfigurationEnactment[];
     vteps?: Vtep[];
     /** The raw k8s.ovn.org/vteps annotation off this node's Node object. */
     nodeVtepsAnnotation?: string;
@@ -233,6 +240,7 @@ export const buildGraphContext = ({
     nads = [],
     routeAdvertisements = [],
     enactments = [],
+    otherNodeEnactments = [],
     vteps = [],
     nodeVtepsAnnotation,
     nodeMasqueradeSubnetAnnotation,
@@ -252,6 +260,7 @@ export const buildGraphContext = ({
         nads,
         routeAdvertisements,
         enactments,
+        otherNodeEnactments,
         vteps,
         nodeVteps,
         vtepNames: getKnownVtepNames(vteps, cudns, nodeVteps),

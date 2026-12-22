@@ -26,6 +26,7 @@ import {
     getIpv4Addresses,
     getNadUpstreamNodeIds,
     getNetworkPatchPorts,
+    getOtherNodeClaims,
     getPoliciesClaimingBridgeMapping,
     getPoliciesClaimingInterface,
     getRouteAdvertisementsMatchingCudn,
@@ -65,6 +66,7 @@ import { ROUTES_FROM_KERNEL_NOTE, ROUTES_NOT_LISTED_NOTE } from '../components/k
 import { vrfBgpInContext } from './bgp';
 import { vrfBgpFacts } from './bgpFacts';
 import { vrfEvpnFacts, vrfEvpnInContext } from './evpn';
+import { carriesExternalBridge, clusterManagedReason, isDefaultBridgeMapping, roleOf } from './classify';
 import { GraphContext } from './context';
 import { formatSubnets } from './subnets';
 import { getVrfPorts } from './vrfPorts';
@@ -612,23 +614,20 @@ const nncpRef = (name: string): ResourceRef => ({
  * change it' (ovn-recon-s3t.34). Derived from this node's enactments, whose
  * desiredState RECORDS what each policy applied, so a claim is observed.
  *
- * Zero claims is informative too: with enactments present, an unclaimed
- * resource was created by the installer or by OVN-Kubernetes -- the finer
- * user-versus-cluster distinction a reader learning OVN-K needs. With no
- * enactments at all (no nmstate operator, or an imported NNS) nothing can be
- * said either way, so no fact is emitted.
+ * Zero claims says only that no policy existing today claims it on this node
+ * (ovn-recon-y4r). It is not evidence of who made it: enactments go away when the
+ * policy is deleted or stops selecting the node, while nmstate leaves what the
+ * policy applied in place. So an owner is named only where the thing itself
+ * identifies one, and otherwise the hint lists the possibilities, with
+ * any policy that configures the same name on other nodes. With no enactments at
+ * all (no nmstate operator, or an imported NNS) no fact is emitted.
  */
-const configuredByFacts = (claims: NncpClaim[], ctx: GraphContext): Fact[] => {
+const configuredByFacts = (claims: NncpClaim[], ctx: GraphContext, unclaimed: () => Fact): Fact[] => {
     if (ctx.enactments.length === 0) {
         return [];
     }
     if (claims.length === 0) {
-        return [{
-            label: 'Configured By',
-            value: 'No policy — created by the installer or OVN-Kubernetes',
-            provenance: 'inferred',
-            hint: 'No NodeNetworkConfigurationEnactment on this node claims it, so it was not configured through an NNCP.'
-        }];
+        return [unclaimed()];
     }
     return [{
         label: 'Configured By',
@@ -662,6 +661,79 @@ const configuredByHint = (claims: NncpClaim[]): string => {
         .join('; ');
     return `${where}, in this node's applied desiredState: the policy enslaves it without listing it as an `
         + `interface of its own.${viaBond.length < claims.length ? ` ${direct}` : ''}`;
+};
+
+const managedByOvnKubernetes = (reason: string): Fact => ({
+    label: 'Configured By',
+    value: 'No policy — managed by OVN-Kubernetes',
+    provenance: 'inferred',
+    hint: `${reason} No NodeNetworkConfigurationEnactment on this node lists it.`
+});
+
+const NO_CURRENT_POLICY = 'No current policy';
+const NOT_LISTED = 'No NodeNetworkConfigurationEnactment on this node lists it. ';
+
+/** Unclaimed, and nothing identifies an owner: what that can mean, and never a guess at which. */
+const noCurrentPolicy = (
+    subject: { interfaceName: string } | { localnet: string },
+    ctx: GraphContext,
+    advice: string
+): Fact => {
+    const elsewhere = getOtherNodeClaims(subject, ctx.otherNodeEnactments);
+    return {
+        label: 'Configured By',
+        value: elsewhere.length === 0
+            ? NO_CURRENT_POLICY
+            : [
+                { text: NO_CURRENT_POLICY },
+                ...elsewhere.map(({ policyName, nodeCount }): FactItem => ({
+                    text: policyName,
+                    ref: nncpRef(policyName),
+                    detail: `configures the same name on ${nodeCount} other node${nodeCount === 1 ? '' : 's'}, not on this one`
+                }))
+            ],
+        provenance: 'inferred',
+        hint: NOT_LISTED
+            + 'Enactments exist only while their policy does, and nmstate leaves the configuration in place when the '
+            + 'policy is deleted, edited or stops selecting the node. So this may be left over from such a policy, or '
+            + 'have been configured outside nmstate: at install time, by a MachineConfig or by hand.'
+            + (advice ? ` ${advice}` : '')
+    };
+};
+
+/** Configured By for an interface; `ownerReason` is what the caller knows that its name does not show. */
+const interfaceConfiguredByFacts = (
+    raw: Interface | undefined,
+    ctx: GraphContext,
+    ownerReason?: string
+): Fact[] => {
+    const name = raw?.name || '';
+    return configuredByFacts(getPoliciesClaimingInterface(name, ctx.enactments), ctx, () => {
+        const reason = ownerReason || (raw && clusterManagedReason(raw, ctx));
+        if (reason) return managedByOvnKubernetes(reason);
+        const role = raw && roleOf(raw, ctx);
+        // Devices that are there with or without a policy: only their settings could be left over.
+        if (role === 'physical' || role === 'sriov-vf') {
+            return {
+                label: 'Configured By',
+                value: NO_CURRENT_POLICY,
+                provenance: 'inferred',
+                hint: `${NOT_LISTED}The device itself does not come from a policy, but settings applied by a policy `
+                    + 'that has since been deleted would still be in place.'
+            };
+        }
+        if (role === 'host-local') {
+            return {
+                label: 'Configured By',
+                value: NO_CURRENT_POLICY,
+                provenance: 'inferred',
+                hint: `${NOT_LISTED}Loopback and veth devices are normally made by the kernel or for a pod, not by a policy.`
+            };
+        }
+        return noCurrentPolicy({ interfaceName: name }, ctx, carriesExternalBridge(name, ctx)
+            ? 'br-ex reaches the network through it, so do not remove it.'
+            : 'If nothing needs it, a policy that sets it to state: absent removes it.');
+    });
 };
 
 /**
@@ -1007,14 +1079,15 @@ const ovsBondFacts = (node: NodeViewModel, ctx: GraphContext): Fact[] => {
         };
     };
     // The NNCP configures the bridge, and the bond with it as one of its ports.
-    const configuredBy = configuredByFacts(getPoliciesClaimingInterface(bond.bridge, ctx.enactments), ctx)
+    const bridge = ctx.interfaces.find((iface) => iface.name === bond.bridge && iface.type !== 'ovs-interface');
+    const configuredBy = interfaceConfiguredByFacts(bridge, ctx)
         .map((fact) => (fact.provenance === 'observed'
             ? {
                 ...fact,
                 hint: `The policy configures ${bond.bridge}, whose bridge.port declares ${bond.name}: this node's `
                     + `enactment for it lists ${bond.bridge} in the applied desiredState.`
             }
-            : fact));
+            : { ...fact, hint: `Read for ${bond.bridge}, whose bridge.port declares ${bond.name}. ${fact.hint}` }));
     return [
         {
             label: 'Type',
@@ -1148,7 +1221,7 @@ export const nodeKindRegistry: Record<NodeKind, NodeKindDefinition> = {
                 // The oper state is the identity header's status label
                 // (ovn-recon-dp7.1), so it is not repeated as a fact.
                 ...baseFacts(node, 'observed', NNS_API).filter((fact) => fact.label !== 'State'),
-                ...configuredByFacts(getPoliciesClaimingInterface(raw?.name || '', ctx.enactments), ctx)
+                ...interfaceConfiguredByFacts(raw, ctx)
             ];
             if (raw?.type === 'vlan' && raw?.vlan) {
                 // A kernel VLAN interface, created via NNCP -- not an OVN Localnet.
@@ -1239,7 +1312,13 @@ export const nodeKindRegistry: Record<NodeKind, NodeKindDefinition> = {
                 ...(node.raw?.bridge
                     ? [{ label: 'Bridge', value: node.raw.bridge, provenance: 'observed' } as Fact]
                     : []),
-                ...configuredByFacts(getPoliciesClaimingBridgeMapping(localnetName || '', ctx.enactments), ctx),
+                ...configuredByFacts(
+                    getPoliciesClaimingBridgeMapping(localnetName || '', ctx.enactments), ctx,
+                    () => (isDefaultBridgeMapping(node.raw)
+                        ? managedByOvnKubernetes('OVN-Kubernetes maps physnet to br-ex on every node.')
+                        : noCurrentPolicy({ localnet: localnetName || '' }, ctx,
+                            'If no network uses it, a policy that sets the bridge mapping to state: absent removes it.'))
+                ),
                 {
                     label: 'Referenced by CUDNs',
                     value: referencingCudns.map((cudn): FactItem => ({
@@ -1575,9 +1654,10 @@ export const nodeKindRegistry: Record<NodeKind, NodeKindDefinition> = {
                 // Type only: the old State line ('ovn-k8s-mp3 Tbl 5775') just
                 // restated the Route Table and br-int Ports facts below.
                 { label: 'Type', value: [{ text: node.subtitle, href: NNS_API }], provenance: 'observed' },
-                // A VRF is an interface too: unclaimed here reads 'OVN-Kubernetes
-                // created this', which is true of every Primary-network VRF.
-                ...configuredByFacts(getPoliciesClaimingInterface(raw?.name || '', ctx.enactments), ctx),
+                // A VRF is an interface too; one that serves a Primary network is OVN-Kubernetes' own.
+                ...interfaceConfiguredByFacts(raw, ctx, primary
+                    ? 'OVN-Kubernetes creates the VRF of each Primary network.'
+                    : undefined),
                 ...(primary
                     ? [{
                         label: 'Serves Primary Network',
@@ -1681,9 +1761,9 @@ export const nodeKindRegistry: Record<NodeKind, NodeKindDefinition> = {
                     hint: 'OVN-Kubernetes attaches every pod and logical port here. nmstate reports '
                         + 'only its ports (state: ignore), so this node is derived from their controller fields.'
                 },
-                // With enactments present this correctly reads 'created by the
-                // installer or OVN-Kubernetes' -- no NNCP ever claims br-int.
-                ...configuredByFacts(getPoliciesClaimingInterface(bridge?.name || '', ctx.enactments), ctx),
+                // Synthetic: nmstate reports no br-int bridge to classify.
+                ...interfaceConfiguredByFacts({ name: bridge?.name || 'br-int', type: 'ovs-bridge' } as Interface, ctx,
+                    'OVN-Kubernetes creates the integration bridge on every node.'),
                 {
                     label: 'Management Ports',
                     value: managementPorts.map((port): FactItem => {

@@ -395,8 +395,9 @@ const toClaim = (enactment: NodeNetworkConfigurationEnactment): NncpClaim => ({
  * The policies whose enactments on this node applied the named interface.
  * OBSERVED, not guessed: an enactment's desiredState is the record of what its
  * policy configured. More than one claim is a configuration overlap worth
- * flagging; zero claims (with enactments present) means the installer or
- * OVN-Kubernetes created it.
+ * flagging. Zero claims means only that no policy existing today claims it here:
+ * an enactment goes away with its policy, and nmstate leaves behind what the
+ * policy applied (ovn-recon-y4r).
  *
  * A policy can also configure a NIC without listing it: by naming it as a member
  * of an OVS bond in a bridge's bridge.port (ovn-recon-1tw.8). The NIC is then
@@ -422,6 +423,40 @@ export const getPoliciesClaimingBridgeMapping = (
     .filter((enactment) => (enactment.status?.desiredState?.ovn?.['bridge-mappings'] || [])
         .some((mapping) => mapping.localnet === localnet))
     .map(toClaim);
+
+/** A policy that configures, on other nodes, something no policy claims on this one. */
+export interface OtherNodeClaim {
+    policyName: string;
+    /** How many other nodes have an enactment of it naming the same thing. */
+    nodeCount: number;
+}
+
+/**
+ * The policies in OTHER nodes' enactments that configure the same interface or
+ * bridge mapping (ovn-recon-y4r), one entry per policy. A match by name only, so
+ * it suggests where an unclaimed interface came from and proves nothing. An entry
+ * that sets it to state: absent removes it, and is not counted.
+ */
+export const getOtherNodeClaims = (
+    subject: { interfaceName: string } | { localnet: string },
+    otherNodeEnactments: NodeNetworkConfigurationEnactment[]
+): OtherNodeClaim[] => {
+    const counts = new Map<string, number>();
+    otherNodeEnactments.forEach((enactment) => {
+        const desired = enactment.status?.desiredState;
+        const configures = 'localnet' in subject
+            ? (desired?.ovn?.['bridge-mappings'] || [])
+                .some((mapping) => mapping.localnet === subject.localnet && mapping.state !== 'absent')
+            : (desired?.interfaces || [])
+                .some((iface) => iface.name === subject.interfaceName && iface.state !== 'absent');
+        if (!configures) return;
+        // One enactment per node and policy, so counting enactments counts nodes.
+        const policyName = enactmentPolicyName(enactment);
+        counts.set(policyName, (counts.get(policyName) || 0) + 1);
+    });
+    return [...counts].map(([policyName, nodeCount]) => ({ policyName, nodeCount }))
+        .sort((a, b) => a.policyName.localeCompare(b.policyName));
+};
 
 /**
  * A label selector in kubectl's set-based notation, e.g.

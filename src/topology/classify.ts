@@ -1,6 +1,7 @@
-import { findSriovParent } from '../components/nodeVisualizationSelectors';
-import { Interface } from '../types';
+import { findSriovParent, findVtepForDevice, parseEvpnNetworkDeviceName } from '../components/nodeVisualizationSelectors';
+import { Interface, OvnBridgeMapping } from '../types';
 import { GraphContext } from './context';
+import { getVrfPorts } from './vrfPorts';
 
 /**
  * What an interface *is* in the topology, as opposed to what nmstate calls it.
@@ -203,3 +204,54 @@ export const FOOT_GRID_ROLES: InterfaceRole[] = ['host-local', 'overlay-tunnel',
 /** All interfaces resolving to a role, in their original order. */
 export const interfacesWithRole = (ctx: GraphContext, role: InterfaceRole): Interface[] =>
     ctx.interfaces.filter((iface) => roleOf(iface, ctx) === role);
+
+/** The bridge OVN-Kubernetes sends the node's external traffic through. */
+const EXTERNAL_BRIDGE = 'br-ex';
+/** The physical network name OVN-Kubernetes gives br-ex on every node. */
+const DEFAULT_PHYSICAL_NETWORK = 'physnet';
+
+/** Devices OVN-Kubernetes (or OVS under it) is known to own by name. */
+const isOvnKubernetesDeviceName = (name: string): boolean =>
+    [EXTERNAL_BRIDGE, 'br-int', 'ovs-system'].includes(name)
+    || name.startsWith('ovn-k8s-mp')
+    || name.startsWith(GENEVE_DEVICE_PREFIX)
+    // The VRF of a Primary network named for its network ID.
+    || /^mp\d+-udn-vrf$/.test(name);
+
+/**
+ * How we know an interface is the cluster's own, not something a user configured
+ * (ovn-recon-y4r); undefined when nothing identifies it. That is no evidence of
+ * who did make it: NodeNetworkState does not record a creator.
+ */
+export const clusterManagedReason = (iface: Interface, ctx: GraphContext): string | undefined => {
+    const { name } = iface;
+    if (isOvnKubernetesDeviceName(name)) return `${name} is a name OVN-Kubernetes uses for its own devices.`;
+    if (roleOf(iface, ctx) === 'patch') return 'OVN-Kubernetes creates the patch ports that join its bridges.';
+    if (iface.type === 'vrf') {
+        const port = getVrfPorts(iface).find((member) => member.startsWith('ovn-k8s-mp'));
+        if (port) return `Its port ${port} is an OVN-Kubernetes management port.`;
+    }
+    if (findVtepForDevice(name, ctx.vtepNames) || parseEvpnNetworkDeviceName(name)) {
+        return `${name} is named the way OVN-Kubernetes names its EVPN devices.`;
+    }
+    return undefined;
+};
+
+/** The one bridge mapping OVN-Kubernetes writes itself; every other one is a user's. */
+export const isDefaultBridgeMapping = (mapping: OvnBridgeMapping | undefined): boolean =>
+    mapping?.localnet === DEFAULT_PHYSICAL_NETWORK && mapping?.bridge === EXTERNAL_BRIDGE;
+
+/**
+ * Whether br-ex reaches the network through this interface: a port of it, or a
+ * bond or VLAN base under one. Removing such an interface cuts the node off.
+ */
+export const carriesExternalBridge = (name: string, ctx: GraphContext, seen = new Set<string>()): boolean => {
+    if (name === EXTERNAL_BRIDGE) return true;
+    if (seen.has(name)) return false;
+    seen.add(name);
+    return ctx.interfaces.some((iface) => {
+        const above = iface.name === name ? iface.controller || iface.master : undefined;
+        if (above && carriesExternalBridge(above, ctx, seen)) return true;
+        return iface.vlan?.['base-iface'] === name && carriesExternalBridge(iface.name, ctx, seen);
+    });
+};
