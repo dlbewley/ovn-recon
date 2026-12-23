@@ -5,7 +5,8 @@ import { createRoot, Root } from 'react-dom/client';
 import { act } from 'react';
 import * as yaml from 'js-yaml';
 
-import NnsPlayground, { PARSE_DELAY_MS } from './NnsPlayground';
+import NnsPlayground, { EDITOR_SHARE, PARSE_DELAY_MS } from './NnsPlayground';
+import type { PlaygroundTreeState } from './NnsPlaygroundTree';
 import { TestRouter } from './testRouter';
 
 /**
@@ -31,6 +32,8 @@ jest.mock('@patternfly/react-code-editor', () => ({
 }));
 
 const mockFetch = jest.fn();
+const onTree = jest.fn<void, [PlaygroundTreeState | null]>();
+const lastTree = (): PlaygroundTreeState | null => onTree.mock.calls[onTree.mock.calls.length - 1]?.[0] ?? null;
 
 const fixtureText = (name: string): string =>
     fs.readFileSync(path.join(process.cwd(), 'test', 'fixtures', 'nns', name), 'utf-8');
@@ -44,12 +47,13 @@ describe('NnsPlayground', () => {
         jest.useFakeTimers();
         mockWatch.mockClear();
         mockFetch.mockReset();
+        onTree.mockClear();
         global.fetch = mockFetch as unknown as typeof fetch;
         container = document.createElement('div');
         document.body.appendChild(container);
         root = createRoot(container);
         act(() => {
-            root.render(<TestRouter initialEntry="/ovn-recon/playground"><NnsPlayground /></TestRouter>);
+            root.render(<TestRouter initialEntry="/ovn-recon/playground"><NnsPlayground onTree={onTree} /></TestRouter>);
         });
     });
 
@@ -149,6 +153,72 @@ describe('NnsPlayground', () => {
         });
         expect(has('eno1')).toBe(false);
         expect(graphNodeNames().length).toBeGreaterThan(0);
+    });
+
+    it('says that edits redraw, and where the text stands', () => {
+        const status = () => byTestId('playground-status')?.textContent ?? '';
+        expect(status()).toBe('Edits redraw the graph as you type.');
+        act(() => button('Load example')?.click());
+        expect(status()).toContain('Graph up to date');
+        type(`${editor().value}\n# a comment`, false);
+        expect(status()).toContain('Reading…');
+        act(() => { jest.advanceTimersByTime(PARSE_DELAY_MS); });
+        expect(status()).toContain('Graph up to date');
+        type('interfaces: [unclosed');
+        expect(status()).toContain('Not readable');
+    });
+
+    it('reports the pasted nodes for the tree, and draws the one chosen there', () => {
+        expect(lastTree()).toMatchObject({ nodes: [], selected: null });
+        const a = JSON.parse(fixtureText('basic-host.json'));
+        const b = JSON.parse(fixtureText('ovs-bond-slb.json'));
+        type(yaml.dump({ apiVersion: 'v1', kind: 'List', items: [a, b] }));
+        expect(lastTree()?.nodes.map((node) => node.name)).toEqual(['worker-basic', 'worker-1']);
+        expect(lastTree()?.nodes[0].interfaces).toBe(a.status.currentState.interfaces.length);
+        expect(lastTree()?.selected).toBe('worker-basic');
+        expect(has('eno1')).toBe(true);
+
+        act(() => lastTree()?.onSelect('worker-1'));
+        expect(lastTree()?.selected).toBe('worker-1');
+        expect(has('eno1')).toBe(false);
+
+        act(() => root.render(<div />));
+        expect(lastTree()).toBeNull();
+    });
+
+    it('resizes the editor from the divider, by key and by drag', () => {
+        const divider = byTestId('playground-divider')!;
+        const now = () => Number(divider.getAttribute('aria-valuenow'));
+        const key = (name: string) => act(() => {
+            divider.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true }));
+        });
+        expect(divider.getAttribute('role')).toBe('separator');
+        expect(now()).toBe(Math.round(EDITOR_SHARE.initial * 100));
+        key('ArrowRight');
+        expect(now()).toBe(Math.round((EDITOR_SHARE.initial + EDITOR_SHARE.step) * 100));
+        expect(byTestId('playground-editor')?.style.flex).toContain('36%');
+        key('Home');
+        expect(now()).toBe(Math.round(EDITOR_SHARE.min * 100));
+        key('ArrowLeft');
+        expect(now()).toBe(Math.round(EDITOR_SHARE.min * 100));
+        key('End');
+        expect(now()).toBe(Math.round(EDITOR_SHARE.max * 100));
+
+        // A drag follows the pointer across the split's width.
+        const split = divider.parentElement!;
+        split.getBoundingClientRect = () => ({ left: 100, width: 1000 } as DOMRect);
+        const pointer = (name: string, clientX: number) => act(() => {
+            const event = new MouseEvent(name, { bubbles: true, clientX });
+            divider.dispatchEvent(event);
+        });
+        pointer('pointerdown', 850);
+        pointer('pointermove', 600);
+        expect(now()).toBe(50);
+        pointer('pointerup', 600);
+        pointer('pointermove', 300);
+        expect(now()).toBe(50);
+        act(() => { divider.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })); });
+        expect(now()).toBe(Math.round(EDITOR_SHARE.initial * 100));
     });
 
     it('has no picker for one node', () => {

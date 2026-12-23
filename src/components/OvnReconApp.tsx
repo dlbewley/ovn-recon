@@ -41,6 +41,7 @@ import {
 } from './ClusterScope';
 import CollectorStatus from './CollectorStatus';
 import ExplorerTree from './ExplorerTree';
+import NnsPlaygroundTree, { PlaygroundTreeState } from './NnsPlaygroundTree';
 import { NetworkScopeBody, NetworkScopeHeader } from './NetworkScope';
 import { NodeScopeBody, NodeScopeHeader } from './NodeScope';
 import { treeNetworkOf } from './networksTableFilterModel';
@@ -269,6 +270,9 @@ const OvnReconApp: React.FC = () => {
     // Groups whose "Show N more" was chosen: the Networks group's own list, or a folder.
     const [uncapped, setUncapped] = React.useState<ReadonlySet<string>>(() => new Set());
     const [findingsOnly, setFindingsOnly] = React.useState(false);
+    // While the hidden playground is open it says what it was given, and the tree
+    // lists that in place of the cluster (ovn-recon-jdc.4); null on every other page.
+    const [pastedTree, setPastedTree] = React.useState<PlaygroundTreeState | null>(null);
 
     // A group that holds the selection is open, and stays open once the selection moves.
     React.useEffect(() => {
@@ -409,6 +413,7 @@ const OvnReconApp: React.FC = () => {
             data-testid="explorer-tree-panel"
         >
             <DrawerPanelBody>
+                {pastedTree ? <NnsPlaygroundTree state={pastedTree} /> : (
                 <ExplorerTree
                     nodes={treeNodes}
                     networks={treeNetworks}
@@ -430,6 +435,7 @@ const OvnReconApp: React.FC = () => {
                     onMatchesOnlyChange={setMatchesOnly}
                     onSelectItem={selectItem}
                 />
+                )}
             </DrawerPanelBody>
         </DrawerPanelContent>
     );
@@ -508,7 +514,7 @@ const OvnReconApp: React.FC = () => {
                                 <Route path={SHELL_ROUTES.cudn} element={networkBody} />
                                 <Route path={SHELL_ROUTES.udn} element={networkBody} />
                                 <Route path={SHELL_ROUTES.nad} element={networkBody} />
-                                <Route path={HIDDEN_SHELL_ROUTES.playground} element={<NnsPlayground />} />
+                                <Route path={HIDDEN_SHELL_ROUTES.playground} element={<NnsPlayground onTree={setPastedTree} />} />
                                 <Route path="*" element={<NotFound />} />
                             </Routes>
                         </React.Suspense>

@@ -8,6 +8,7 @@ import {
     FlexItem,
     FormSelect,
     FormSelectOption,
+    Label,
     PageSection,
     Title,
 } from '@patternfly/react-core';
@@ -18,6 +19,7 @@ import NodeVisualization from './NodeVisualization';
 import { parsePlaygroundInput, PlaygroundNode, PlaygroundParse } from './nnsPlaygroundModel';
 import { PLAYGROUND_EXAMPLE } from './nnsPlaygroundExample';
 import { useIsDarkTheme } from './useIsDarkTheme';
+import type { PlaygroundTreeState } from './NnsPlaygroundTree';
 
 /**
  * The NodeNetworkState playground (ovn-recon-jdc.3): paste a NodeNetworkState as YAML
@@ -29,10 +31,20 @@ import { useIsDarkTheme } from './useIsDarkTheme';
  * drawer links nowhere. The text is held in component state and nowhere else; it is
  * not stored and not sent. The graph says what the document says, never what nmstate
  * would do with it.
+ *
+ * After its first use (ovn-recon-jdc.4): the text redraws the graph as it is typed and
+ * a status beside the editor says so; the divider between editor and graph drags, and
+ * takes arrow keys; and the page reports the pasted nodes to the shell (`onTree`),
+ * which lists them in the tree in place of the cluster's.
  */
 
 /** How long the text rests before it is parsed, so typing does not redraw per key. */
 export const PARSE_DELAY_MS = 300;
+
+/** The editor's share of the width: where it starts, and how far the divider goes. */
+export const EDITOR_SHARE = { initial: 0.34, min: 0.15, max: 0.75, step: 0.02 };
+const clampShare = (share: number): number => Math.min(EDITOR_SHARE.max, Math.max(EDITOR_SHARE.min, share));
+const DIVIDER_WIDTH = 9;
 
 const EMPTY: PlaygroundParse = { ok: true, nodes: [], notes: [] };
 
@@ -69,9 +81,16 @@ class GraphErrorBoundary extends React.Component<
     }
 }
 
-const NnsPlayground: React.FC = () => {
+interface NnsPlaygroundProps {
+    /** Told the pasted nodes and which is drawn, and null when the page goes away. */
+    onTree?: (tree: PlaygroundTreeState | null) => void;
+}
+
+const NnsPlayground: React.FC<NnsPlaygroundProps> = ({ onTree }) => {
     const isDarkTheme = useIsDarkTheme();
     const [text, setText] = React.useState('');
+    // The text the graph was last asked to draw: anything else is still waiting.
+    const [readText, setReadText] = React.useState('');
     const [parse, setParse] = React.useState<PlaygroundParse>(EMPTY);
     // The nodes of the last text that parsed: a half-typed edit keeps its graph.
     const [nodes, setNodes] = React.useState<PlaygroundNode[]>([]);
@@ -81,6 +100,7 @@ const NnsPlayground: React.FC = () => {
 
     const apply = React.useCallback((next: string) => {
         const result = parsePlaygroundInput(next);
+        setReadText(next);
         setParse(result);
         if (result.ok) {
             setNodes(result.nodes);
@@ -101,6 +121,47 @@ const NnsPlayground: React.FC = () => {
 
     const selected = nodes.find((node) => node.name === selectedName) ?? nodes[0];
     const stale = !parse.ok && nodes.length > 0;
+    const waiting = text !== readText;
+
+    // The shell's tree lists what was pasted; it is handed back when the page goes.
+    const selectedNodeName = selected?.name ?? null;
+    React.useEffect(() => {
+        onTree?.({
+            nodes: nodes.map((node) => ({
+                name: node.name,
+                interfaces: node.nns.status?.currentState?.interfaces?.length ?? 0,
+            })),
+            selected: selectedNodeName,
+            onSelect: setSelectedName,
+        });
+    }, [onTree, nodes, selectedNodeName]);
+    React.useEffect(() => () => onTree?.(null), [onTree]);
+
+    // --- The divider between editor and graph: dragged, or moved with the arrow keys.
+    const split = React.useRef<HTMLDivElement>(null);
+    const [share, setShare] = React.useState(EDITOR_SHARE.initial);
+    const [dragging, setDragging] = React.useState(false);
+    const dragTo = (clientX: number) => {
+        const box = split.current?.getBoundingClientRect();
+        if (!box || box.width === 0) return;
+        setShare(clampShare((clientX - box.left) / box.width));
+    };
+    const onDividerKey = (event: React.KeyboardEvent<HTMLDivElement>) => {
+        const next = event.key === 'ArrowLeft' ? share - EDITOR_SHARE.step
+            : event.key === 'ArrowRight' ? share + EDITOR_SHARE.step
+                : event.key === 'Home' ? EDITOR_SHARE.min
+                    : event.key === 'End' ? EDITOR_SHARE.max
+                        : null;
+        if (next === null) return;
+        event.preventDefault();
+        setShare(clampShare(next));
+    };
+
+    const status = text.trim() === '' ? null
+        : waiting ? { text: 'Reading…', color: 'grey' as const }
+            : !parse.ok ? { text: 'Not readable', color: 'red' as const }
+                : nodes.length === 0 ? { text: 'Nothing to draw', color: 'grey' as const }
+                    : { text: 'Graph up to date', color: 'green' as const };
 
     return (
         <>
@@ -135,16 +196,36 @@ const NnsPlayground: React.FC = () => {
                 </p>
             </PageSection>
             <PageSection isFilled padding={{ default: 'noPadding' }}>
-                <div style={{ display: 'flex', alignItems: 'stretch', minHeight: '70vh' }}>
+                <div
+                    ref={split}
+                    style={{ display: 'flex', alignItems: 'stretch', minHeight: '70vh', ...(dragging ? { userSelect: 'none' } : {}) }}
+                >
                     <div
+                        data-testid="playground-editor"
                         style={{
-                            flex: '0 0 34%',
-                            minWidth: '280px',
+                            flex: `0 0 calc(${(share * 100).toFixed(2)}% - ${DIVIDER_WIDTH}px)`,
+                            minWidth: 0,
                             display: 'flex',
                             flexDirection: 'column',
-                            borderRight: '1px solid var(--pf-t--global--border--color--default)',
                         }}
                     >
+                        <Flex
+                            alignItems={{ default: 'alignItemsCenter' }}
+                            spaceItems={{ default: 'spaceItemsSm' }}
+                            flexWrap={{ default: 'nowrap' }}
+                            style={{ padding: 'var(--pf-t--global--spacer--xs) var(--pf-t--global--spacer--md)' }}
+                            data-testid="playground-status"
+                            aria-live="polite"
+                        >
+                            <FlexItem style={{ color: 'var(--pf-t--global--text--color--subtle)', minWidth: 0 }}>
+                                Edits redraw the graph as you type.
+                            </FlexItem>
+                            {status && (
+                                <FlexItem>
+                                    <Label isCompact color={status.color}>{status.text}</Label>
+                                </FlexItem>
+                            )}
+                        </Flex>
                         {!parse.ok && (
                             <Alert
                                 variant="danger"
@@ -178,6 +259,48 @@ const NnsPlayground: React.FC = () => {
                                 style={{ height: '100%' }}
                             />
                         </div>
+                    </div>
+                    <div
+                        role="separator"
+                        aria-orientation="vertical"
+                        aria-label="Resize the editor"
+                        aria-valuemin={Math.round(EDITOR_SHARE.min * 100)}
+                        aria-valuemax={Math.round(EDITOR_SHARE.max * 100)}
+                        aria-valuenow={Math.round(share * 100)}
+                        tabIndex={0}
+                        title="Drag to resize; double-click to reset"
+                        data-testid="playground-divider"
+                        onPointerDown={(event) => {
+                            event.preventDefault();
+                            event.currentTarget.setPointerCapture?.(event.pointerId);
+                            event.currentTarget.focus();
+                            setDragging(true);
+                        }}
+                        onPointerMove={(event) => { if (dragging) dragTo(event.clientX); }}
+                        onPointerUp={(event) => {
+                            event.currentTarget.releasePointerCapture?.(event.pointerId);
+                            setDragging(false);
+                        }}
+                        onPointerCancel={() => setDragging(false)}
+                        onDoubleClick={() => setShare(EDITOR_SHARE.initial)}
+                        onKeyDown={onDividerKey}
+                        style={{
+                            flex: `0 0 ${DIVIDER_WIDTH}px`,
+                            cursor: 'col-resize',
+                            touchAction: 'none',
+                            display: 'flex',
+                            justifyContent: 'center',
+                            backgroundColor: dragging ? 'var(--pf-t--global--background--color--action--plain--hover)' : undefined,
+                        }}
+                    >
+                        <div
+                            style={{
+                                width: dragging ? '2px' : '1px',
+                                backgroundColor: dragging
+                                    ? 'var(--pf-t--global--border--color--clicked)'
+                                    : 'var(--pf-t--global--border--color--default)',
+                            }}
+                        />
                     </div>
                     <div style={{ flex: 1, minWidth: 0 }} data-testid="playground-graph">
                         {selected ? (
