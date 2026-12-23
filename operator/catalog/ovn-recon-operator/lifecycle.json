@@ -1,0 +1,45 @@
+{
+    "schema": "io.openshift.operators.lifecycles.v1alpha1",
+    "package": "ovn-recon-operator",
+    "versions": [
+        {
+            "name": "1.0",
+            "phases": [
+                {
+                    "name": "Community support",
+                    "startDate": "2026-08-18",
+                    "endDate": "2099-12-31"
+                }
+            ],
+            "platformCompatibility": [
+                {
+                    "name": "openshift",
+                    "versions": [
+                        "4.22",
+                        "5.0"
+                    ]
+                }
+            ]
+        },
+        {
+            "name": "0.3",
+            "phases": [
+                {
+                    "name": "Community support",
+                    "startDate": "2026-02-17",
+                    "endDate": "2026-08-17"
+                }
+            ],
+            "platformCompatibility": [
+                {
+                    "name": "openshift",
+                    "versions": [
+                        "4.20",
+                        "4.21",
+                        "4.22"
+                    ]
+                }
+            ]
+        }
+    ]
+}

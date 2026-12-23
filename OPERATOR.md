@@ -698,6 +698,41 @@ paths) but refuses any change to a stable entry's edges.
 
 The catalog is a [File-Based Catalog](docs/tasks/fbc-migration.md) under `operator/catalog/`, where channel membership and upgrade edges are **declared** rather than inferred. This is what makes two independent upgrade graphs expressible in one catalog, and therefore a prerequisite for the pre/post-4.22 split. The previous sqlite index (`opm index add --mode semver`) inferred edges from version ordering and would have synthesized an upgrade edge from the legacy stream to the current one.
 
+### Cluster compatibility in the console
+
+From OpenShift 5.0 the console's Installed Operators list has **Cluster compatibility** and
+**Support** columns. It reads them from a lifecycle document in the catalog (schema
+`io.openshift.operators.lifecycles.v1alpha1`), which the catalog pod serves over
+`ExperimentalListPackageCustomSchemas`; with no document both columns show `-`. Ours is
+[`operator/catalog/ovn-recon-operator/lifecycle.json`](operator/catalog/ovn-recon-operator/lifecycle.json),
+beside `catalog.json`, and `catalog.Dockerfile` ships it with the rest of `catalog/`.
+
+The console looks up the entry whose `name` is the installed CSV's `MAJOR.MINOR` and compares its
+`openshift` versions with the cluster's `MAJOR.MINOR`:
+
+| Stream | OpenShift | Phase |
+|---|---|---|
+| `1.0` | 4.22, 5.0 | Community support, from v1.0.0 with no planned end (`2099-12-31`: the schema has no open end) |
+| `0.3` | 4.20, 4.21, 4.22 | ended the day before v1.0.0, so the console reads "Self-support" |
+
+Two changes need an edit to this file, and neither happens on its own:
+
+- **A new minor stream** (`1.1`, `2.0`): add an entry. `make catalog-fbc-verify` fails the release
+  while the head of a channel is in a stream with no entry.
+- **A new OpenShift version** the operator runs on: add it to every stream that supports it. Nothing
+  checks this. A version left out reads **Incompatible** on that cluster, which is worse than `-`,
+  so add it once the plugin is seen working there.
+
+The data is served only by a catalog pod running opm v1.69 or later (the pinned `OPM_IMAGE` is
+v1.73.0), and one package may have only one lifecycle document: the console refuses two. To see what
+a built catalog serves:
+
+```bash
+grpcurl -plaintext -H 'x-acknowledge-experimental: true' \
+  -d '{"schema":"io.openshift.operators.lifecycles.v1alpha1","packageName":"ovn-recon-operator"}' \
+  localhost:50051 api.ExperimentalRegistry/ExperimentalListPackageCustomSchemas
+```
+
 ---
 
 ## Troubleshooting

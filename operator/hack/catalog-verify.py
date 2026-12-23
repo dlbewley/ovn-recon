@@ -22,12 +22,23 @@ Two independent checks:
     removes one. Stable entries are what released users sit on, so their edges
     stay immutable.
 
-Exit non-zero if either check fails. Uses only the Python standard library.
+  LIFECYCLE (always, offline)
+    lifecycle.json, beside catalog.json, is what the OpenShift console reads
+    for the Installed Operators "Cluster compatibility" and "Support" columns
+    (schema io.openshift.operators.lifecycles.v1alpha1, OpenShift 5.0 on). The
+    console picks the entry whose name is the installed version's MAJOR.MINOR,
+    so the stream of every channel head must have one, naming the OpenShift
+    versions it runs on; without it the column shows "-". The file must hold
+    exactly one document for the package: the console refuses two.
+
+Exit non-zero if any check fails. Uses only the Python standard library.
 """
 
 import argparse
+import datetime
 import json
 import os
+import re
 import subprocess
 import sys
 
@@ -151,6 +162,82 @@ def check_integrity(objs):
     return problems
 
 
+LIFECYCLE_SCHEMA = "io.openshift.operators.lifecycles.v1alpha1"
+MINOR = re.compile(r"^\d+\.\d+$")
+
+
+def stream_of(name):
+    """'pkg.v1.0.9-a7' -> '1.0', the key the console looks a lifecycle entry up by."""
+    m = re.match(r"^(\d+)\.(\d+)", name.partition(".v")[2])
+    return f"{m.group(1)}.{m.group(2)}" if m else None
+
+
+def parse_date(text):
+    try:
+        return datetime.date.fromisoformat(text)
+    except (TypeError, ValueError):
+        return None
+
+
+def check_lifecycle(objs, docs):
+    """docs: the objects of lifecycle.json; objs: the catalog's."""
+    problems = []
+    if any(o.get("schema") == LIFECYCLE_SCHEMA for o in objs):
+        problems.append("catalog.json holds a lifecycle document; it belongs in lifecycle.json alone")
+    docs = [d for d in docs if d.get("schema") == LIFECYCLE_SCHEMA]
+    if len(docs) != 1:
+        return problems + [f"lifecycle: expected exactly 1 {LIFECYCLE_SCHEMA} document, found {len(docs)}"]
+    doc = docs[0]
+    pkgs = [p.get("name") for p in objs if p.get("schema") == "olm.package"]
+    if doc.get("package") not in pkgs:
+        problems.append(f"lifecycle: package {doc.get('package')!r} is not the catalog's {pkgs}")
+
+    streams = {}
+    for v in doc.get("versions") or []:
+        name = v.get("name")
+        where = f"lifecycle: version {name!r}"
+        if not isinstance(name, str) or not MINOR.match(name):
+            problems.append(f"{where}: name must be MAJOR.MINOR")
+            continue
+        if name in streams:
+            problems.append(f"{where}: listed twice")
+        phases = v.get("phases") or []
+        if not phases:
+            problems.append(f"{where}: needs at least one phase")
+        previous_end = None
+        for ph in phases:
+            start, end = parse_date(ph.get("startDate")), parse_date(ph.get("endDate"))
+            if not ph.get("name") or start is None or end is None:
+                problems.append(f"{where}: a phase needs a name and YYYY-MM-DD startDate and endDate: {ph!r}")
+                continue
+            if end < start:
+                problems.append(f"{where}: phase {ph['name']!r} ends before it starts")
+            if previous_end is not None and start != previous_end + datetime.timedelta(days=1):
+                problems.append(f"{where}: phase {ph['name']!r} must start the day after the previous one ends")
+            previous_end = end
+        openshift = [p for p in v.get("platformCompatibility") or [] if p.get("name") == "openshift"]
+        versions = openshift[0].get("versions") or [] if len(openshift) == 1 else []
+        if len(openshift) != 1 or not versions:
+            problems.append(f"{where}: needs one 'openshift' platformCompatibility entry with versions")
+        for ocp in versions:
+            if not isinstance(ocp, str) or not MINOR.match(ocp):
+                problems.append(f"{where}: OpenShift version {ocp!r} must be MAJOR.MINOR")
+        streams[name] = versions
+
+    for chan, entries in sorted(channels(objs).items()):
+        heads = heads_of(entries)
+        if len(heads) != 1:
+            continue  # the integrity check reports it
+        stream = stream_of(heads[0])
+        if stream not in streams:
+            problems.append(
+                f"lifecycle: channel {chan!r} head {heads[0]} is in stream {stream}, which has no entry; "
+                "add it with the OpenShift versions it runs on (OPERATOR.md, 'Cluster compatibility in the console')")
+        else:
+            print(f"  channel {chan!r}: head stream {stream} on OpenShift {', '.join(streams[stream])}")
+    return problems
+
+
 def check_regression(old, new):
     problems = []
     oc, nc = channels(old), channels(new)
@@ -195,6 +282,7 @@ def check_regression(old, new):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--fbc", required=True, help="path to catalog.json")
+    ap.add_argument("--lifecycle", help="path to lifecycle.json (default: beside --fbc)")
     ap.add_argument("--ref", help="published catalog image to diff against (e.g. quay.io/.../catalog:latest)")
     ap.add_argument("--opm", default="bin/opm")
     args = ap.parse_args()
@@ -202,6 +290,13 @@ def main():
     new = load(args.fbc)
     print(f"integrity: {args.fbc}")
     problems = check_integrity(new)
+
+    lifecycle = args.lifecycle or os.path.join(os.path.dirname(args.fbc), "lifecycle.json")
+    print(f"\nlifecycle: {lifecycle}")
+    if os.path.exists(lifecycle):
+        problems += check_lifecycle(new, load(lifecycle))
+    else:
+        problems.append(f"lifecycle: {lifecycle} is missing")
 
     if args.ref:
         require_signature_policy()
