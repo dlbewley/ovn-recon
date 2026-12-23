@@ -90,6 +90,7 @@ jest.mock('./NnsPlayground', () => {
         React.useEffect(() => {
             onTree?.({
                 nodes: [{ name: 'pasted-a', interfaces: 3 }, { name: 'pasted-b', interfaces: 1 }],
+                networks: [{ kind: 'CUDN', name: 'pasted-net' }, { kind: 'NAD', name: 'pasted-nad', namespace: 'demo' }],
                 selected: 'pasted-a',
                 onSelect: mockPastedSelect,
             });
@@ -389,6 +390,8 @@ describe('OvnReconApp, the explorer shell', () => {
             expect(pasted?.textContent).toContain('pasted-a');
             expect(pasted?.textContent).toContain('3 interfaces');
             expect(pasted?.textContent).toContain('1 interface');
+            expect(byTestId('playground-tree-network-CUDN-pasted-net')?.textContent).toBe('pasted-netCUDN');
+            expect(byTestId('playground-tree-network-NAD-demo/pasted-nad')).not.toBeNull();
             expect(pasted?.querySelectorAll('a[href]')).toHaveLength(0);
             act(() => byTestId('playground-tree-pasted-b')?.closest('button')?.click());
             expect(mockPastedSelect).toHaveBeenCalledWith('pasted-b');

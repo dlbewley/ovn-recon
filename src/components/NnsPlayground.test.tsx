@@ -221,6 +221,38 @@ describe('NnsPlayground', () => {
         expect(now()).toBe(Math.round(EDITOR_SHARE.initial * 100));
     });
 
+    it('draws the networks pasted beside a node, and lists them for the tree (ovn-recon-jdc.5)', () => {
+        act(() => button('Load example')?.click());
+        // The example's CUDN rides the node's physnet-vm mapping.
+        expect(has('vm-network')).toBe(true);
+        expect(lastTree()?.networks).toEqual([{ kind: 'CUDN', name: 'vm-network' }]);
+        mockWatch.mock.calls.forEach(([resource]) => expect(resource).toBeNull());
+        expect(mockFetch).not.toHaveBeenCalled();
+        expect(container.querySelectorAll('a[href]')).toHaveLength(0);
+
+        // Taking the network out of the text takes it out of the graph and the tree.
+        type(editor().value.split('\n---\n')[0]);
+        expect(has('vm-network')).toBe(false);
+        expect(has('physnet-vm')).toBe(true);
+        expect(lastTree()?.networks).toEqual([]);
+    });
+
+    it('draws a pasted List of a node with its CUDNs and NADs', () => {
+        const items = (dir: string) => JSON.parse(
+            fs.readFileSync(path.join(process.cwd(), 'test', 'fixtures', dir, 'cluster-localnet-coverage.json'), 'utf-8'),
+        ).items;
+        const [node] = items('nns');
+        type(JSON.stringify({ apiVersion: 'v1', kind: 'List', items: [node, ...items('cudn'), ...items('nad')] }));
+        expect(byTestId('playground-error')).toBeNull();
+        const kinds = (lastTree()?.networks ?? []).map((network) => network.kind);
+        expect(kinds.filter((kind) => kind === 'CUDN')).toHaveLength(items('cudn').length);
+        expect(kinds.filter((kind) => kind === 'NAD')).toHaveLength(items('nad').length);
+        // More is drawn with the networks than without them.
+        const withNetworks = graphNodeNames().length;
+        type(JSON.stringify(node));
+        expect(graphNodeNames().length).toBeLessThan(withNetworks);
+    });
+
     it('has no picker for one node', () => {
         type(fixtureText('basic-host.json'));
         expect(container.querySelector('[aria-label="Pasted node"]')).toBeNull();

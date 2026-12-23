@@ -16,10 +16,16 @@ import { CodeEditor, Language } from '@patternfly/react-code-editor';
 import { DocumentTitle } from '@openshift-console/dynamic-plugin-sdk';
 
 import NodeVisualization from './NodeVisualization';
-import { parsePlaygroundInput, PlaygroundNode, PlaygroundParse } from './nnsPlaygroundModel';
+import {
+    NO_NETWORKS,
+    parsePlaygroundInput,
+    PlaygroundNetworks,
+    PlaygroundNode,
+    PlaygroundParse,
+} from './nnsPlaygroundModel';
 import { PLAYGROUND_EXAMPLE } from './nnsPlaygroundExample';
 import { useIsDarkTheme } from './useIsDarkTheme';
-import type { PlaygroundTreeState } from './NnsPlaygroundTree';
+import type { PlaygroundTreeNetwork, PlaygroundTreeState } from './NnsPlaygroundTree';
 
 /**
  * The NodeNetworkState playground (ovn-recon-jdc.3): paste a NodeNetworkState as YAML
@@ -36,6 +42,10 @@ import type { PlaygroundTreeState } from './NnsPlaygroundTree';
  * a status beside the editor says so; the divider between editor and graph drags, and
  * takes arrow keys; and the page reports the pasted nodes to the shell (`onTree`),
  * which lists them in the tree in place of the cluster's.
+ *
+ * The text may also hold the networks (ovn-recon-jdc.5): ClusterUserDefinedNetworks,
+ * UserDefinedNetworks and NetworkAttachmentDefinitions pasted beside the nodes are
+ * drawn on every pasted node, as the live view draws the cluster's on each node.
  */
 
 /** How long the text rests before it is parsed, so typing does not redraw per key. */
@@ -46,7 +56,17 @@ export const EDITOR_SHARE = { initial: 0.34, min: 0.15, max: 0.75, step: 0.02 };
 const clampShare = (share: number): number => Math.min(EDITOR_SHARE.max, Math.max(EDITOR_SHARE.min, share));
 const DIVIDER_WIDTH = 9;
 
-const EMPTY: PlaygroundParse = { ok: true, nodes: [], notes: [] };
+const EMPTY: PlaygroundParse = { ok: true, nodes: [], networks: NO_NETWORKS, notes: [] };
+
+const treeNetworksOf = (networks: PlaygroundNetworks): PlaygroundTreeNetwork[] => [
+    ...networks.cudns.map((network) => ({ kind: 'CUDN' as const, name: network.metadata?.name ?? '' })),
+    ...networks.udns.map((network) => ({
+        kind: 'UDN' as const, name: network.metadata?.name ?? '', namespace: network.metadata?.namespace,
+    })),
+    ...networks.nads.map((network) => ({
+        kind: 'NAD' as const, name: network.metadata?.name ?? '', namespace: network.metadata?.namespace,
+    })),
+];
 
 /**
  * A render error in the graph stays in the graph's half; the editor keeps working.
@@ -94,6 +114,7 @@ const NnsPlayground: React.FC<NnsPlaygroundProps> = ({ onTree }) => {
     const [parse, setParse] = React.useState<PlaygroundParse>(EMPTY);
     // The nodes of the last text that parsed: a half-typed edit keeps its graph.
     const [nodes, setNodes] = React.useState<PlaygroundNode[]>([]);
+    const [networks, setNetworks] = React.useState<PlaygroundNetworks>(NO_NETWORKS);
     const [selectedName, setSelectedName] = React.useState<string>('');
     // Counts the texts that parsed, so a graph that failed to draw is retried on the next one.
     const [revision, setRevision] = React.useState(0);
@@ -104,6 +125,7 @@ const NnsPlayground: React.FC<NnsPlaygroundProps> = ({ onTree }) => {
         setParse(result);
         if (result.ok) {
             setNodes(result.nodes);
+            setNetworks(result.networks);
             setRevision((count) => count + 1);
         }
     }, []);
@@ -131,10 +153,11 @@ const NnsPlayground: React.FC<NnsPlaygroundProps> = ({ onTree }) => {
                 name: node.name,
                 interfaces: node.nns.status?.currentState?.interfaces?.length ?? 0,
             })),
+            networks: treeNetworksOf(networks),
             selected: selectedNodeName,
             onSelect: setSelectedName,
         });
-    }, [onTree, nodes, selectedNodeName]);
+    }, [onTree, nodes, networks, selectedNodeName]);
     React.useEffect(() => () => onTree?.(null), [onTree]);
 
     // --- The divider between editor and graph: dragged, or moved with the arrow keys.
@@ -191,8 +214,10 @@ const NnsPlayground: React.FC<NnsPlaygroundProps> = ({ onTree }) => {
                 </Flex>
                 <p style={{ color: 'var(--pf-t--global--text--color--subtle)', marginTop: 'var(--pf-t--global--spacer--sm)' }}>
                     Paste a NodeNetworkState as YAML or JSON (one, a List, or the output of nmstatectl show) and
-                    edit it. The graph is drawn from this text alone: nothing is read from the cluster for it,
-                    and the text is not stored or sent anywhere.
+                    edit it. ClusterUserDefinedNetworks, UserDefinedNetworks and NetworkAttachmentDefinitions in
+                    the same text, as further documents or List items, are drawn on the node. The graph is drawn
+                    from this text alone: nothing is read from the cluster for it, and the text is not stored or
+                    sent anywhere.
                 </p>
             </PageSection>
             <PageSection isFilled padding={{ default: 'noPadding' }}>
@@ -305,7 +330,15 @@ const NnsPlayground: React.FC<NnsPlaygroundProps> = ({ onTree }) => {
                     <div style={{ flex: 1, minWidth: 0 }} data-testid="playground-graph">
                         {selected ? (
                             <GraphErrorBoundary key={selected.name} attempt={revision}>
-                                <NodeVisualization key={selected.name} nns={selected.nns} detached plain />
+                                <NodeVisualization
+                                    key={selected.name}
+                                    nns={selected.nns}
+                                    cudns={networks.cudns}
+                                    udns={networks.udns}
+                                    nads={networks.nads}
+                                    detached
+                                    plain
+                                />
                             </GraphErrorBoundary>
                         ) : (
                             <EmptyState titleText="Nothing to draw yet" headingLevel="h3" data-testid="playground-empty">

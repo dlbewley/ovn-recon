@@ -1,6 +1,11 @@
 import * as yaml from 'js-yaml';
 
-import type { NodeNetworkState } from '../types';
+import type {
+    ClusterUserDefinedNetwork,
+    NetworkAttachmentDefinition,
+    NodeNetworkState,
+    UserDefinedNetwork,
+} from '../types';
 
 /**
  * Pasted text to NodeNetworkStates, for the NNS playground (ovn-recon-jdc.2). Pure.
@@ -15,7 +20,25 @@ import type { NodeNetworkState } from '../types';
  * selectors index `interfaces` and read each interface's name and type without
  * looking), so an edit that nmstate would refuse but the model can draw is let
  * through. It is not a schema validation.
+ *
+ * The same text may carry the networks drawn on a node (ovn-recon-jdc.5):
+ * ClusterUserDefinedNetwork, UserDefinedNetwork and NetworkAttachmentDefinition, as
+ * further documents or as items of the same List (`oc get nns,cudn,udn,net-attach-def
+ * -A -o yaml` is one paste). They are returned beside the nodes and belong to every
+ * node pasted with them; a network alone, with no NodeNetworkState, draws nothing.
  */
+
+/** The networks found in the text, each list in document order. */
+export interface PlaygroundNetworks {
+    cudns: ClusterUserDefinedNetwork[];
+    udns: UserDefinedNetwork[];
+    nads: NetworkAttachmentDefinition[];
+}
+
+export const NO_NETWORKS: PlaygroundNetworks = { cudns: [], udns: [], nads: [] };
+
+export const networkCount = (networks: PlaygroundNetworks): number =>
+    networks.cudns.length + networks.udns.length + networks.nads.length;
 
 export interface PlaygroundNode {
     /** metadata.name, or a made-up stable name ("pasted-node", "pasted-node-2", ...) when the document has none. */
@@ -28,6 +51,8 @@ export type PlaygroundParse =
         ok: true;
         /** One per NodeNetworkState found, in document order. Empty for blank input. */
         nodes: PlaygroundNode[];
+        /** The networks pasted beside them; all empty when the text holds none. */
+        networks: PlaygroundNetworks;
         /** One short sentence per document that was ignored. */
         notes: string[];
     }
@@ -43,6 +68,13 @@ const NNS_KIND = 'NodeNetworkState';
 const NNS_API_VERSION = 'nmstate.io/v1beta1';
 /** The name given to a state that carries none; later ones get -2, -3. */
 const MADE_UP_NAME = 'pasted-node';
+
+/** The network kinds read, and the list each goes to. */
+const NETWORK_KINDS: Record<string, keyof PlaygroundNetworks> = {
+    ClusterUserDefinedNetwork: 'cudns',
+    UserDefinedNetwork: 'udns',
+    NetworkAttachmentDefinition: 'nads',
+};
 
 type Mapping = Record<string, unknown>;
 
@@ -130,6 +162,29 @@ const checkState = (state: unknown, prefix: string, owner: string): void => {
     }
 };
 
+/**
+ * A network must have a name (the graph keys its nodes by it), and what the selectors
+ * read without looking must be the right shape: `spec` a mapping, a CUDN's
+ * `spec.network` a mapping, a NetworkAttachmentDefinition's `spec.config` text.
+ */
+const checkNetwork = (doc: Mapping, kind: string, where: string): void => {
+    const given = nameOf(doc);
+    if (!given) throw new ShapeError(`${where}: the ${kind} has no metadata.name; every network needs a name.`);
+    const owner = `${kind} "${given}": `;
+    for (const key of ['metadata', 'spec', 'status']) {
+        if (!isAbsent(doc[key]) && !isMapping(doc[key])) {
+            throw new ShapeError(`${owner}${key} must be a mapping, not ${describe(doc[key])}.`);
+        }
+    }
+    const spec = isMapping(doc.spec) ? doc.spec : {};
+    if (kind === 'NetworkAttachmentDefinition' && !isAbsent(spec.config) && typeof spec.config !== 'string') {
+        throw new ShapeError(`${owner}spec.config must be text (the CNI configuration as a JSON string), not ${describe(spec.config)}.`);
+    }
+    if (kind === 'ClusterUserDefinedNetwork' && !isAbsent(spec.network) && !isMapping(spec.network)) {
+        throw new ShapeError(`${owner}spec.network must be a mapping, not ${describe(spec.network)}.`);
+    }
+};
+
 interface Found {
     /** The name the document gave, if any. */
     given?: string;
@@ -138,6 +193,7 @@ interface Found {
 
 interface Walk {
     found: Found[];
+    networks: PlaygroundNetworks;
     notes: string[];
     /** Kinds ignored, counted, for the sentence when nothing can be drawn. */
     ignored: Map<string, number>;
@@ -145,7 +201,7 @@ interface Walk {
 
 const ignore = (walk: Walk, what: string, name?: string) => {
     walk.ignored.set(what, (walk.ignored.get(what) ?? 0) + 1);
-    walk.notes.push(`Ignored ${what}${name ? ` named "${name}"` : ''}: only ${NNS_KIND} is drawn.`);
+    walk.notes.push(`Ignored ${what}${name ? ` named "${name}"` : ''}: it is not a kind the graph reads.`);
 };
 
 const article = (word: string): string => (/^[aeiou]/i.test(word) ? 'an' : 'a');
@@ -192,6 +248,13 @@ const visit = (doc: unknown, where: string, walk: Walk): void => {
         }
         checkState(isMapping(doc.status) ? doc.status.currentState : undefined, 'status.currentState.', owner);
         walk.found.push({ given, nns: doc });
+        return;
+    }
+
+    const networkList = NETWORK_KINDS[kind];
+    if (networkList) {
+        checkNetwork(doc, kind, where);
+        (walk.networks[networkList] as unknown[]).push(doc);
         return;
     }
 
@@ -242,13 +305,18 @@ const named = (found: Found[]): PlaygroundNode[] => {
 };
 
 const nothingFound = (walk: Walk): string => {
+    const networks = networkCount(walk.networks);
+    if (networks > 0) {
+        return `No ${NNS_KIND} found: the text holds ${networks} ${networks === 1 ? 'network' : 'networks'}, `
+            + 'and a network is drawn on a node. Add the NodeNetworkState of a node.';
+    }
     if (walk.ignored.size === 0) return `No ${NNS_KIND} found: the list has no items.`;
     const kinds = Array.from(walk.ignored, ([what, count]) => (count > 1 ? `${what} (${count})` : what));
     return `No ${NNS_KIND} found: the text holds ${kinds.join(', ')}.`;
 };
 
 export const parsePlaygroundInput = (text: string): PlaygroundParse => {
-    if (text.trim() === '') return { ok: true, nodes: [], notes: [] };
+    if (text.trim() === '') return { ok: true, nodes: [], networks: NO_NETWORKS, notes: [] };
 
     let documents: unknown[];
     try {
@@ -270,9 +338,9 @@ export const parsePlaygroundInput = (text: string): PlaygroundParse => {
 
     const present = documents.filter((doc) => !isAbsent(doc));
     // Comments and separators only.
-    if (present.length === 0) return { ok: true, nodes: [], notes: [] };
+    if (present.length === 0) return { ok: true, nodes: [], networks: NO_NETWORKS, notes: [] };
 
-    const walk: Walk = { found: [], notes: [], ignored: new Map() };
+    const walk: Walk = { found: [], networks: { cudns: [], udns: [], nads: [] }, notes: [], ignored: new Map() };
     try {
         present.forEach((doc, index) => visit(doc, present.length > 1 ? `Document ${index + 1}` : 'The text', walk));
     } catch (error) {
@@ -281,5 +349,5 @@ export const parsePlaygroundInput = (text: string): PlaygroundParse => {
     }
 
     if (walk.found.length === 0) return { ok: false, error: nothingFound(walk) };
-    return { ok: true, nodes: named(walk.found), notes: walk.notes };
+    return { ok: true, nodes: named(walk.found), networks: walk.networks, notes: walk.notes };
 };
