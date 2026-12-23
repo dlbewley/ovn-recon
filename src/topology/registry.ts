@@ -1732,7 +1732,7 @@ export const nodeKindRegistry: Record<NodeKind, NodeKindDefinition> = {
                     const bgp = vrfBgpInContext(raw, ctx);
                     const evpn = vrfEvpnInContext(raw, ctx);
                     // EVPN (ovn-recon-az0.8) follows as its own section, for an EVPN network only.
-                    return [...vrfBgpFacts(bgp, ctx.nodeRouting, evpn), ...vrfEvpnFacts(evpn, bgp)];
+                    return [...vrfBgpFacts(bgp, ctx.nodeRouting, evpn), ...vrfEvpnFacts(evpn, bgp, ctx.nodeRouting)];
                 })()
             ];
         }

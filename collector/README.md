@@ -393,7 +393,22 @@ curl -s --compressed http://localhost:8090/api/v1/frr/bgp/cnv-1
 
 (The example is cut short; the full one is `fixtures/frr-bgp/cnv-1.json`.)
 
-**What it runs.** Two execs per request, both in the `frr` container of the
+A node running EVPN also has an `l2VpnEvpn` peer among a VRF's `peers` and,
+beside `vrfs`, its VNIs:
+
+```json
+"evpnVnis": [
+  { "vni": 300, "type": "L2", "vxlanInterface": "evx4.bec79cb6", "tenantVrf": "purple-net",
+    "macs": 2, "arpNd": 5, "remoteVteps": ["192.0.2.160"] }
+]
+```
+
+`tenantVrf` is the kernel VRF, spelled as `vrfs[].name`, so a VNI is tied to
+a VRF with no naming rule. `macs` and `arpNd` count what an L2 VNI holds,
+local and remote. An empty `remoteVteps` means no other tunnel endpoint has
+joined the VNI.
+
+**What it runs.** Three execs per request, all in the `frr` container of the
 node's own `frr-k8s` pod and nowhere else:
 
 1. `vtysh -c 'show bgp vrf all summary json' -c 'show bgp vrf all ipv4 unicast json' -c 'show bgp vrf all ipv6 unicast json'`.
@@ -405,6 +420,13 @@ node's own `frr-k8s` pod and nowhere else:
    most). FRR answers a neighbour it does not know with `{"warning": ...}`,
    which reads as an empty list. When this exec fails the peers and tables
    are still served, with a `BGP_ADVERTISED_UNAVAILABLE` warning.
+3. `vtysh -c 'show bgp l2vpn evpn summary json' -c 'show evpn vni json'`
+   (`probe.ApplyEVPNState`). Each peer of the first joins its VRF's `peers`
+   with `addressFamily` `l2VpnEvpn`; the second becomes `evpnVnis`. Each
+   document is told by its shape, and text printed in place of one is
+   skipped, so a node with no EVPN gains nothing and `evpnVnis` is left out.
+   When this exec fails the rest is still served, with an
+   `EVPN_STATE_UNAVAILABLE` warning.
 
 Nothing is cached beyond a 3-second memo of a live answer, and the probe is
 capped at 20 seconds, as for the OVS bonds.
@@ -527,7 +549,7 @@ own and trusts whatever can reach it, which in a cluster is the MCP gateway;
 | `get_service` | `service` or `vip`, `node`, `response_format`, `limit`, `offset` | A Service's load balancers merged across zones: VIPs, backends, the switches and routers that apply them, and the zones that carry them. Reads the services section |
 | `get_construct` | `node`, `kind`, `name`, `section`, `response_format`, `limit`, `offset` | One logical switch or router: ports with addresses and state, NAT grouped by intent, static routes, and a count of router policies (their rows are not collected) |
 | `get_bond_state` | `node`, `bond`, `response_format`, `limit`, `offset` | A node's OVS bond runtime state, as `GET /api/v1/ovs/bonds/{node}`. `live` is false, and `provenance` says why, when a fixture answered instead of the node |
-| `get_bgp_state` | `node`, `vrf`, `peer`, `prefix`, `response_format`, `limit`, `offset` | A node's BGP runtime, as `GET /api/v1/frr/bgp/{node}`: per VRF each peer's remote and local AS, state, uptime, prefixes sent and received, connections dropped and the prefixes advertised to it (40 a peer at most; `prefix` narrows them to one network and the summary says whether it is advertised). `detailed` adds each VRF's BGP table. `available` is false for a node with no `frr-k8s` pod, which is an answer and not an error. `live` and `provenance` as `get_bond_state` |
+| `get_bgp_state` | `node`, `vrf`, `peer`, `prefix`, `response_format`, `limit`, `offset` | A node's BGP runtime, as `GET /api/v1/frr/bgp/{node}`: per VRF each peer's remote and local AS, state, uptime, prefixes sent and received, connections dropped and the prefixes advertised to it (40 a peer at most; `prefix` narrows them to one network and the summary says whether it is advertised). `detailed` adds each VRF's BGP table. `available` is false for a node with no `frr-k8s` pod, which is an answer and not an error. `live` and `provenance` as `get_bond_state` With EVPN on the node, `evpnVnis` lists each VNI with its tenant VRF, counts and remote VTEPs. |
 | `get_host_routes` | `node`, `vrf` or `table`, `protocol`, `family`, `type`, `response_format`, `limit`, `offset` | A node's kernel routing tables, as `GET /api/v1/host/routes/{node}`: a superset of NodeNetworkState's routes, which lack `bgp` and `kernel` routes. Unicast routes only unless `type` says otherwise, 25 a page (200 at most), main table first; `tables` counts every table's routes per protocol whatever the filters. `live` and `provenance` as `get_bond_state` |
 | `match_route` | `node`, `destination` (an address or CIDR), `vrf` or `table`, `response_format` | The longest-prefix match for the destination over the same kernel routes, in the VRF's table or else main: the winning route (`outcome` `matched`, `rejected` for an unreachable, blackhole or prohibit route, or `no-route`), the table it came from, the other routes that cover it, and the best match in each other table. It does not read `ip rule` or the kernel's local table |
 | `trace_path` | `source`, `destination` (each an IP or a pod as `namespace/name`), `network`, `source_node`, `destination_node`, `response_format` | The ordered hops through the logical network (switch port, switch, router port, router with the route chosen), across node zones; the ACLs each end meets, NAT rows and load balancers on the way; and where the walk stops, with the reason. An endpoint with several owners comes back as `ambiguous` with the candidates |

@@ -24,6 +24,15 @@ var bgpStateCommand = []string{
 	"-c", "show bgp vrf all ipv6 unicast json",
 }
 
+// evpnStateCommand prints two JSON documents in an exec of its own, so a
+// node whose FRR does not answer them loses only the EVPN part
+// (ovn-recon-az0.12): the l2vpn evpn peers, and every VNI zebra knows.
+var evpnStateCommand = []string{
+	"vtysh",
+	"-c", "show bgp l2vpn evpn summary json",
+	"-c", "show evpn vni json",
+}
+
 const (
 	// maxBGPRoutesPerVRF and maxBGPAdvertisedPerPeer bound the answer on a
 	// node that carries a large table; the counts stay whole.
@@ -47,7 +56,9 @@ type FRRRunnerFactory interface {
 type FRRBGP struct {
 	Available bool
 	VRFs      []snapshot.BGPVRF
-	Warnings  []snapshot.Warning
+	// EVPNVNIs is nil on a node with no VNI.
+	EVPNVNIs []snapshot.EVPNVNI
+	Warnings []snapshot.Warning
 }
 
 // FRRBGPCollector reads a node's BGP runtime state live.
@@ -116,6 +127,17 @@ func (c *FRRBGPCollector) CollectFRRBGP(ctx context.Context, nodeName string) (F
 				Message: fmt.Sprintf("Advertised routes could not be read: %v", advertisedErr),
 			})
 		}
+	}
+	evpnRaw, evpnErr := runner.Run(ctx, evpnStateCommand)
+	if evpnErr != nil {
+		logger.Warn("EVPN runtime probe failed", "error", evpnErr)
+		result.Warnings = append(result.Warnings, snapshot.Warning{
+			Code:    snapshot.WarningEVPNStateUnavailable,
+			Message: fmt.Sprintf("EVPN peers and VNIs could not be read: %v", evpnErr),
+		})
+	} else {
+		logProbeOutput(logger, c.includeProbeOutput, evpnStateCommand, evpnRaw)
+		ApplyEVPNState(&result, evpnRaw)
 	}
 	logger.Debug("BGP runtime collected", "durationMs", time.Since(start).Milliseconds(), "vrfCount", len(result.VRFs))
 	return result, nil
@@ -304,6 +326,140 @@ func ParseBGPState(output string) (FRRBGP, error) {
 		return cmp.Compare(a.Name, b.Name)
 	})
 	return result, nil
+}
+
+type frrEVPNSummary struct {
+	frrSummaryFamily
+	VRFName string `json:"vrfName"`
+}
+
+type frrEVPNVNI struct {
+	VNI         *int64            `json:"vni"`
+	Type        string            `json:"type"`
+	VXLANIf     string            `json:"vxlanIf"`
+	TenantVRF   string            `json:"tenantVrf"`
+	NumMACs     *int64            `json:"numMacs"`
+	NumARPND    *int64            `json:"numArpNd"`
+	RemoteVTEPs []json.RawMessage `json:"remoteVteps"`
+}
+
+// ApplyEVPNState lays evpnStateCommand's output onto result: the l2vpn
+// evpn peers join their VRF's peers (unless the summary of every VRF
+// already listed them), and the VNIs become EVPNVNIs. Each document is
+// told by its shape, not its position, because FRR prints text, not JSON,
+// for a command it has nothing to say about: a node with no EVPN changes
+// nothing here.
+func ApplyEVPNState(result *FRRBGP, output string) {
+	for _, document := range jsonObjectsIn(output) {
+		var summary frrEVPNSummary
+		if json.Unmarshal(document, &summary) == nil && summary.Peers != nil {
+			applyEVPNPeers(result, summary)
+			continue
+		}
+		var vnis map[string]frrEVPNVNI
+		if json.Unmarshal(document, &vnis) != nil {
+			continue
+		}
+		for _, vni := range vnis {
+			if vni.VNI == nil {
+				continue // not a VNI: another command's answer, or a warning
+			}
+			entry := snapshot.EVPNVNI{
+				VNI:            *vni.VNI,
+				Type:           vni.Type,
+				VXLANInterface: vni.VXLANIf,
+				TenantVRF:      vni.TenantVRF,
+				MACs:           vni.NumMACs,
+				ARPND:          vni.NumARPND,
+				RemoteVTEPs:    []string{},
+			}
+			for _, raw := range vni.RemoteVTEPs {
+				if address := remoteVTEPAddress(raw); address != "" && !slices.Contains(entry.RemoteVTEPs, address) {
+					entry.RemoteVTEPs = append(entry.RemoteVTEPs, address)
+				}
+			}
+			slices.SortFunc(entry.RemoteVTEPs, compareAddresses)
+			result.EVPNVNIs = append(result.EVPNVNIs, entry)
+		}
+	}
+	slices.SortFunc(result.EVPNVNIs, func(a, b snapshot.EVPNVNI) int { return cmp.Compare(a.VNI, b.VNI) })
+}
+
+// jsonObjectsIn is every JSON object in output, skipping any text vtysh
+// printed in place of one ("% No BGP neighbors found").
+func jsonObjectsIn(output string) []json.RawMessage {
+	documents := []json.RawMessage{}
+	for start := 0; start < len(output); {
+		open := strings.IndexByte(output[start:], '{')
+		if open < 0 {
+			break
+		}
+		start += open
+		decoder := json.NewDecoder(strings.NewReader(output[start:]))
+		var document json.RawMessage
+		if err := decoder.Decode(&document); err != nil {
+			start++
+			continue
+		}
+		documents = append(documents, document)
+		start += int(decoder.InputOffset())
+	}
+	return documents
+}
+
+// remoteVTEPAddress reads one remoteVteps entry: an address, or in some
+// FRR releases an object naming it.
+func remoteVTEPAddress(raw json.RawMessage) string {
+	var address string
+	if json.Unmarshal(raw, &address) == nil {
+		return address
+	}
+	var object struct {
+		IP     string `json:"ip"`
+		VTEPIP string `json:"vtepIp"`
+	}
+	if json.Unmarshal(raw, &object) == nil {
+		return cmp.Or(object.VTEPIP, object.IP)
+	}
+	return ""
+}
+
+func applyEVPNPeers(result *FRRBGP, summary frrEVPNSummary) {
+	name := cmp.Or(summary.VRFName, "default")
+	index := slices.IndexFunc(result.VRFs, func(vrf snapshot.BGPVRF) bool { return vrf.Name == name })
+	if index < 0 {
+		result.VRFs = append(result.VRFs, snapshot.BGPVRF{
+			Name: name, RouterID: summary.RouterID, LocalAS: summary.AS,
+			Peers: []snapshot.BGPPeer{}, Routes: []snapshot.BGPRoute{},
+		})
+		index = len(result.VRFs) - 1
+	}
+	vrf := &result.VRFs[index]
+	for address, peer := range summary.Peers {
+		if slices.ContainsFunc(vrf.Peers, func(known snapshot.BGPPeer) bool {
+			return known.Address == address && known.AddressFamily == snapshot.BGPL2VPNEVPN
+		}) {
+			continue
+		}
+		vrf.Peers = append(vrf.Peers, snapshot.BGPPeer{
+			Address:                address,
+			AddressFamily:          snapshot.BGPL2VPNEVPN,
+			Hostname:               peer.Hostname,
+			RemoteAS:               peer.RemoteAS,
+			LocalAS:                peer.LocalAS,
+			State:                  peer.State,
+			PeerState:              peer.PeerState,
+			UptimeMs:               peer.PeerUptimeMsec,
+			PrefixesReceived:       peer.PfxRcd,
+			PrefixesSent:           peer.PfxSnt,
+			ConnectionsEstablished: peer.ConnectionsEstablished,
+			ConnectionsDropped:     peer.ConnectionsDropped,
+			Advertised:             []snapshot.BGPAdvertisedRoute{},
+		})
+	}
+	slices.SortFunc(vrf.Peers, func(a, b snapshot.BGPPeer) int {
+		return cmp.Or(compareAddresses(a.Address, b.Address), cmp.Compare(a.AddressFamily, b.AddressFamily))
+	})
 }
 
 type advertisedQuery struct {

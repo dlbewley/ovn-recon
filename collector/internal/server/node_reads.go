@@ -272,6 +272,7 @@ func (s *Server) frrBGPRead() nodeRead[snapshot.FRRBGPResponse] {
 			if found.VRFs != nil {
 				payload.VRFs = found.VRFs
 			}
+			payload.EVPNVNIs = found.EVPNVNIs
 			if found.Warnings != nil {
 				payload.Warnings = found.Warnings
 			}

@@ -1,5 +1,10 @@
+import * as fs from 'fs';
+import * as path from 'path';
+
 import { parseRawEvpnVnis } from '../components/bgpModel';
 import { mixedNodeInput, MixedNodeOptions } from '../components/bgpTesting';
+import { NodeRoutingRuntime, nodeRoutingRuntime } from '../components/nodeRouting';
+import type { FrrBgpResponse } from '../types';
 import { vrfBgpInContext } from './bgp';
 import { vrfBgpFacts } from './bgpFacts';
 import { buildGraphContext } from './context';
@@ -133,6 +138,146 @@ describe('the EVPN network\'s VRF', () => {
         const sections = nodeKindRegistry.vrf.facts!({ raw: vrf } as never, ctx)
             .map((fact) => fact.section).filter(Boolean);
         expect([...new Set(sections)]).toEqual(['BGP', 'EVPN']);
+    });
+});
+
+/**
+ * What FRR reports (ovn-recon-az0.12): the collector's answer for the same node, built
+ * from the two vtysh answers kept beside the capture.
+ */
+interface VtyshPeer {
+    remoteAs: number; localAs: number; state: string; peerUptimeMsec: number;
+    pfxRcd: number; pfxSnt: number; connectionsDropped: number;
+}
+interface VtyshVni {
+    vni: number; type: string; vxlanIf: string; tenantVrf: string;
+    numMacs: number; numArpNd: number; remoteVteps: string[];
+}
+const vtysh = JSON.parse(fs.readFileSync(
+    path.join(__dirname, '../../test/fixtures/frr/mixed-vrf-lite-leaked-evpn.vtysh.json'), 'utf8',
+)) as {
+    'show bgp l2vpn evpn summary json': { as: number; peers: Record<string, VtyshPeer> };
+    'show evpn vni json': Record<string, VtyshVni>;
+};
+
+const frrAnswer = (vary: (answer: FrrBgpResponse) => void = () => undefined): FrrBgpResponse => {
+    const summary = vtysh['show bgp l2vpn evpn summary json'];
+    const answer: FrrBgpResponse = {
+        metadata: { schemaVersion: 'v1alpha1', generatedAt: '2026-12-10T20:00:00Z', sourceHealth: 'healthy', nodeName: 'worker-1' },
+        warnings: [],
+        available: true,
+        vrfs: [{
+            name: 'default',
+            localAs: summary.as,
+            routes: [],
+            totalRoutes: 0,
+            peers: Object.entries(summary.peers).map(([address, peer]) => ({
+                address,
+                addressFamily: 'l2VpnEvpn',
+                remoteAs: peer.remoteAs,
+                localAs: peer.localAs,
+                state: peer.state,
+                uptimeMs: peer.peerUptimeMsec,
+                prefixesReceived: peer.pfxRcd,
+                prefixesSent: peer.pfxSnt,
+                connectionsDropped: peer.connectionsDropped,
+                advertised: [],
+            })),
+        }],
+        evpnVnis: Object.values(vtysh['show evpn vni json']).map((vni) => ({
+            vni: vni.vni,
+            type: vni.type,
+            vxlanInterface: vni.vxlanIf,
+            tenantVrf: vni.tenantVrf,
+            macs: vni.numMacs,
+            arpNd: vni.numArpNd,
+            remoteVteps: vni.remoteVteps,
+        })),
+    };
+    vary(answer);
+    return answer;
+};
+
+const runtimeFactsOf = (vrfName: string, runtime: NodeRoutingRuntime | undefined) => {
+    const { evpn, bgp } = of(vrfName);
+    return vrfEvpnFacts(evpn, bgp, runtime);
+};
+const live = (vary?: (answer: FrrBgpResponse) => void) => nodeRoutingRuntime({ bgp: frrAnswer(vary) });
+
+describe('the EVPN network\'s VRF with the collector\'s read of FRR', () => {
+    it('shows the l2vpn evpn session with what FRR counted', () => {
+        const sessions = items(byLabel(runtimeFactsOf('purple-net', live()), 'EVPN Sessions'));
+        expect(sessions).toEqual([{
+            text: '192.0.2.160 (AS 64513): Established',
+            detail: 'up 1h 41m, sent 6, received 1, dropped 0 times',
+        }]);
+    });
+
+    it('shows the VNI whose tenant VRF is this VRF, with its counts and remote VTEPs', () => {
+        const fact = byLabel(runtimeFactsOf('purple-net', live()), 'VNIs in FRR');
+        expect(fact?.section).toBe('EVPN');
+        expect(fact?.provenance).toBe('observed');
+        expect(items(fact)).toEqual([{
+            text: 'VNI 300 (L2): 2 MACs, 5 ARP/ND entries, remote VTEP 192.0.2.160',
+            detail: 'on evx4.bec79cb6',
+            node: 'iface:evx4.bec79cb6',
+        }]);
+    });
+
+    it('ties a VNI to the VRF by tenantVrf, not by number', () => {
+        const other = live((answer) => { answer.evpnVnis![0].tenantVrf = 'someone-else'; });
+        const fact = byLabel(runtimeFactsOf('purple-net', other), 'VNIs in FRR');
+        expect(items(fact)).toEqual([]);
+        expect(fact?.emptyText).toBe('FRR reports no VNI for this VRF.');
+    });
+
+    it('marks a VNI the network does not declare, and one no other VTEP has joined', () => {
+        const odd = live((answer) => { answer.evpnVnis![0].vni = 999; answer.evpnVnis![0].remoteVteps = []; });
+        expect(items(byLabel(runtimeFactsOf('purple-net', odd), 'VNIs in FRR'))[0]).toMatchObject({
+            text: 'VNI 999 (L2): 2 MACs, 5 ARP/ND entries, ⚠ no remote VTEP',
+            detail: 'on evx4.bec79cb6; ⚠ the network declares no VRF with this VNI',
+        });
+    });
+
+    it('takes a VNI with no tenant VRF by its number', () => {
+        const bare = live((answer) => { delete answer.evpnVnis![0].tenantVrf; });
+        expect(items(byLabel(runtimeFactsOf('purple-net', bare), 'VNIs in FRR'))).toHaveLength(1);
+    });
+
+    it('claims nothing about VNIs when the answer has no list', () => {
+        const older = live((answer) => { delete answer.evpnVnis; });
+        const facts = runtimeFactsOf('purple-net', older);
+        expect(byLabel(facts, 'VNIs in FRR')).toBeUndefined();
+        expect(byLabel(facts, 'EVPN Sessions')).toBeDefined();
+    });
+
+    it('says the EVPN state was not read when the collector could not run the commands', () => {
+        const unread = live((answer) => {
+            delete answer.evpnVnis;
+            answer.vrfs[0].peers = [];
+            answer.warnings = [{ code: 'EVPN_STATE_UNAVAILABLE', message: 'EVPN peers and VNIs could not be read: exit 1' }];
+        });
+        expect(byLabel(runtimeFactsOf('purple-net', unread), 'EVPN Runtime')?.value)
+            .toBe('Not read. EVPN peers and VNIs could not be read: exit 1.');
+    });
+
+    it('says why when the BGP read failed', () => {
+        const failed: NodeRoutingRuntime = { bgpProblem: 'Collector is not answering (HTTP 502)' };
+        expect(byLabel(runtimeFactsOf('purple-net', failed), 'EVPN Runtime')?.value)
+            .toBe('Not read. Collector is not answering (HTTP 502).');
+    });
+
+    it('keeps its present rows, and adds none, with the collector off', () => {
+        const without = runtimeFactsOf('purple-net', undefined);
+        expect(without).toEqual(of('purple-net').facts);
+        expect(without.map((fact) => fact.label)).toEqual(['Transport', 'EVPN VRFs', 'VTEP', 'SVI', 'FRR EVPN Configuration']);
+        expect(runtimeFactsOf('purple-net', live()).slice(0, without.length)).toEqual(without);
+        // A node whose FRR was read and is not live adds nothing either.
+        expect(runtimeFactsOf('purple-net', {})).toEqual(without);
+    });
+
+    it('adds nothing to a VRF whose network is not EVPN', () => {
+        expect(runtimeFactsOf('red-net', live())).toEqual([]);
     });
 });
 

@@ -28,7 +28,7 @@ Blog post: [OVN Recon: Making OpenShift Networking Connections](https://guifreel
 - **One explorer**: a tree of the cluster, its nodes and its networks beside the selected object's views, as tabs. Networks are grouped into folders that stay short on clusters with hundreds of them.
 - **Network views**: every CUDN, UDN and NAD in one list, and a view per network that says on which nodes it is wired.
 - **Find in cluster**: search an IP address, CIDR, MAC or name across every node and open the result in the right view.
-- **BGP at a glance**: a VRF whose network is advertised by a RouteAdvertisements wears a badge coloured by its BGP sessions, and its drawer says what is advertised, to which peers, and whether each session is Established. A network carried over EVPN is tied to its session through the RouteAdvertisements its FRR configuration was generated for, and its drawer shows the underlay prefix (the VTEP address) apart from the network's own. EgressIPs advertised with a network are listed on a row of their own. That drawer also has an EVPN section: the VNI and route target, the VTEP and where its address sits on the node, the SVI, and whether FRR's configuration names the same VNI.
+- **BGP at a glance**: a VRF whose network is advertised by a RouteAdvertisements wears a badge coloured by its BGP sessions, and its drawer says what is advertised, to which peers, and whether each session is Established. A network carried over EVPN is tied to its session through the RouteAdvertisements its FRR configuration was generated for, and its drawer shows the underlay prefix (the VTEP address) apart from the network's own. EgressIPs advertised with a network are listed on a row of their own. That drawer also has an EVPN section: the VNI and route target, the VTEP and where its address sits on the node, the SVI, and whether FRR's configuration names the same VNI. With the collector on it adds what FRR itself reports: the EVPN session's state and prefix counts, and each VNI of the VRF with its MAC and neighbour counts and remote VTEPs.
 - **Findings**: flags what looks broken, such as a Localnet network whose physical network no node maps to a bridge, with the evidence and a suggested remedy.
 - **Shareable views**: the selected object is kept in the page URL, so any view can be linked to.
 - **Optional console integration**: an OVN Recon tab and action on the console's own Node and network pages, off by default.
@@ -185,7 +185,7 @@ has the collector check each caller's Kubernetes token itself. See
 | `get_construct` | One logical switch or router: ports, NAT, static routes |
 | `get_findings` | What looks broken, under the rule ids the console's Findings tab uses (three logical rules so far) |
 | `get_bond_state` | The runtime state of a node's OVS bonds, read live |
-| `get_bgp_state` | A node's BGP sessions, read live: each peer's state, counters and the prefixes advertised to it. Answers "is this network advertised from this node?" |
+| `get_bgp_state` | A node's BGP sessions, read live: each peer's state, counters and the prefixes advertised to it, and its EVPN VNIs with their remote VTEPs. Answers "is this network advertised from this node?" |
 | `get_host_routes` | A node's kernel routing tables with the protocol behind each route, read live. A superset of NodeNetworkState's routes, which lack BGP and connected routes |
 | `match_route` | The kernel route on a node that carries a destination (longest-prefix match), and the table it came from |
 
