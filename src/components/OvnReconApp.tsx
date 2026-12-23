@@ -24,6 +24,7 @@ import {
     nodePhysicalPath,
     overviewPath,
     searchPath,
+    HIDDEN_SHELL_ROUTES,
     SHELL_ROUTES,
     viewForLocation,
 } from '../routes';
@@ -110,6 +111,12 @@ const dividerOffset = (container: HTMLElement, panel: HTMLElement): number | nul
     const edge = splitter ? box.left + box.width / 2 : box.right;
     return edge - container.getBoundingClientRect().left;
 };
+
+/**
+ * The NodeNetworkState playground (ovn-recon-jdc.3), hidden: served at a path nothing
+ * links to, and loaded only when that path is opened.
+ */
+const NnsPlayground = React.lazy(() => import('./NnsPlayground'));
 
 // --- Small parts --------------------------------------------------------------------
 
@@ -501,6 +508,7 @@ const OvnReconApp: React.FC = () => {
                                 <Route path={SHELL_ROUTES.cudn} element={networkBody} />
                                 <Route path={SHELL_ROUTES.udn} element={networkBody} />
                                 <Route path={SHELL_ROUTES.nad} element={networkBody} />
+                                <Route path={HIDDEN_SHELL_ROUTES.playground} element={<NnsPlayground />} />
                                 <Route path="*" element={<NotFound />} />
                             </Routes>
                         </React.Suspense>

@@ -19,6 +19,7 @@ import {
     nodeRoutesPath,
     overviewPath,
     overviewSearchPath,
+    playgroundPath,
     searchPath,
     SHELL_ROUTES,
     viewForLocation,
@@ -81,6 +82,7 @@ jest.mock('./NodeNetworkStateDetails', () => ({
 jest.mock('./NodeLogicalTopologyDetails', () => ({ __esModule: true, NodeLogicalTopologyBody: mockBodyStub('node-logical') }));
 jest.mock('./ConstructDetails', () => ({ __esModule: true, ConstructExplorerBody: mockBodyStub('construct') }));
 jest.mock('./NetworkDetails', () => ({ __esModule: true, NetworkExplorerBody: mockBodyStub('network') }));
+jest.mock('./NnsPlayground', () => ({ __esModule: true, default: mockBodyStub('playground') }));
 jest.mock('./ClusterLogicalTopologyDetails', () => ({
     __esModule: true,
     ClusterLogicalTopologyBody: mockBodyStub('cluster-logical'),
@@ -359,6 +361,23 @@ describe('OvnReconApp, the explorer shell', () => {
             await render(url);
             expect(byTestId('explorer-not-found')?.textContent).toContain('Page not found');
             expect(byTestId('explorer-tree')).not.toBeNull();
+        });
+
+        it('serves the hidden playground at its path, and links to it from nowhere (ovn-recon-jdc.3)', async () => {
+            await render(playgroundPath());
+            expect(byTestId('explorer-not-found')).toBeNull();
+            expect(byTestId('passthrough')?.textContent).toMatch(/^playground /);
+            expect(byTestId('explorer-tree')).not.toBeNull();
+            // No scope: no header, no tabs, nothing selected in the tree.
+            expect(viewForLocation({ pathname: playgroundPath(), search: '' })).toBeNull();
+
+            // Every other cluster tab: no link to it and no mention of it.
+            for (const url of [overviewPath(), networksPath(), clusterFindingsPath(), clusterNetworkConfigPath()]) {
+                await go(url);
+                expect(container.textContent?.toLowerCase()).not.toContain('playground');
+                const hrefs = Array.from(container.querySelectorAll('a[href]')).map((a) => a.getAttribute('href') ?? '');
+                expect(hrefs.filter((href) => href.includes(playgroundPath()))).toEqual([]);
+            }
         });
 
         it('matches each pattern to the paths the builders make, as viewForLocation reads them', () => {

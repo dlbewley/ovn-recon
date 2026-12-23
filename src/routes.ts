@@ -254,6 +254,21 @@ export const SHELL_ROUTES = {
     nad: `${NETWORKS_SEGMENT}/nad/:namespace/:name`,
 } as const;
 
+/**
+ * Paths the shell serves that nothing links to (ovn-recon-jdc.3): no tab, no tree
+ * item, no README row, reached only by typing the URL. They are kept out of
+ * `SHELL_ROUTES` so the route table's guards and `viewForLocation` do not count them
+ * as a scope; `hiddenRoutes.guard.test.ts` checks that nothing else in `src` builds
+ * one.
+ */
+export const HIDDEN_SHELL_ROUTES = {
+    /** The NodeNetworkState playground: a pasted NodeNetworkState drawn as a physical graph. */
+    playground: 'playground',
+} as const;
+
+/** The NodeNetworkState playground (ovn-recon-jdc). Hidden: link to it from nowhere. */
+export const playgroundPath = (): string => `${BASE_PATH}/${HIDDEN_SHELL_ROUTES.playground}`;
+
 // --- Locations -----------------------------------------------------------------
 
 const decode = (value: string): string => {
