@@ -14,9 +14,11 @@ import {
 } from '@patternfly/react-core';
 import { CodeEditor, Language } from '@patternfly/react-code-editor';
 import { DocumentTitle } from '@openshift-console/dynamic-plugin-sdk';
+import { useLocation } from 'react-router';
 
 import NodeVisualization from './NodeVisualization';
 import {
+    handoffTextOf,
     NO_NETWORKS,
     parsePlaygroundInput,
     PlaygroundNetworks,
@@ -108,7 +110,10 @@ interface NnsPlaygroundProps {
 
 const NnsPlayground: React.FC<NnsPlaygroundProps> = ({ onTree }) => {
     const isDarkTheme = useIsDarkTheme();
-    const [text, setText] = React.useState('');
+    // A node's "Open in playground" hands its documents over in the location's state
+    // (ovn-recon-jdc.6): the editor starts with them, and Back and Forward keep them.
+    const handed = handoffTextOf(useLocation().state);
+    const [text, setText] = React.useState(handed ?? '');
     // The text the graph was last asked to draw: anything else is still waiting.
     const [readText, setReadText] = React.useState('');
     const [parse, setParse] = React.useState<PlaygroundParse>(EMPTY);
@@ -134,6 +139,14 @@ const NnsPlayground: React.FC<NnsPlaygroundProps> = ({ onTree }) => {
         const timer = window.setTimeout(() => apply(text), PARSE_DELAY_MS);
         return () => window.clearTimeout(timer);
     }, [text, apply]);
+
+    // What was handed over is drawn at once, as the example is.
+    const drewHandoff = React.useRef(false);
+    React.useEffect(() => {
+        if (drewHandoff.current || !handed) return;
+        drewHandoff.current = true;
+        apply(handed);
+    }, [handed, apply]);
 
     const loadExample = () => {
         setText(PLAYGROUND_EXAMPLE);

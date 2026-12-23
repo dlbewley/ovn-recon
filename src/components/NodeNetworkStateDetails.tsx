@@ -17,7 +17,9 @@ import { NODE_MASQUERADE_SUBNET_ANNOTATION } from './masqueradeIps';
 import { useNodeAddressOwners } from './useNodeAddressOwners';
 import KernelRouteTable, { InterfaceSelector } from './KernelRouteTable';
 import { logicalViewPath, physicalViewPath } from './networkPageModel';
-import { nodeLogicalPath, nodePhysicalPath, overviewPath } from '../routes';
+import { nodeLogicalPath, nodePhysicalPath, overviewPath, playgroundPath } from '../routes';
+import { PlaygroundHandoff, playgroundTextOf } from './nnsPlaygroundModel';
+import type { ViewAction } from './ViewToolbar';
 import { readSelectParam, withSelectParam } from './useSelectParam';
 import { buildGraphContext } from '../topology/context';
 import { resolveInterfaceLinkRef } from '../topology/ids';
@@ -320,6 +322,19 @@ export const NodeNetworkStateBody: React.FC<NodeNetworkStateBodyProps> = ({
     const displayName = nns?.metadata?.name || name || 'Unknown Node';
 
     if (inExplorer) {
+        // The one way into the playground (ovn-recon-jdc.6): this node's documents,
+        // handed over in the router's state, to read and change without touching the node.
+        const moreActions: ViewAction[] = [{
+            id: 'open-in-playground',
+            label: 'Open in playground',
+            description: 'Edit a copy of this NodeNetworkState and its networks',
+            onClick: () => {
+                const state: PlaygroundHandoff = {
+                    playgroundText: playgroundTextOf(nns, { cudns: cudns ?? [], udns: udns ?? [], nads: nads ?? [] }),
+                };
+                navigate(playgroundPath(), { state });
+            },
+        }];
         return (
             <>
                 <DocumentTitle>{`OVN Recon - ${displayName}`}</DocumentTitle>
@@ -335,6 +350,7 @@ export const NodeNetworkStateBody: React.FC<NodeNetworkStateBodyProps> = ({
                         hideHostSelect
                         plain
                         collectorEnabled={ovnCollectorEnabled}
+                        moreActions={moreActions}
                     />
                 </PageSection>
             </>

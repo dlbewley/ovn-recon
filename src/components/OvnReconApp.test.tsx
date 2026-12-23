@@ -82,16 +82,17 @@ jest.mock('./NodeNetworkStateDetails', () => ({
 jest.mock('./NodeLogicalTopologyDetails', () => ({ __esModule: true, NodeLogicalTopologyBody: mockBodyStub('node-logical') }));
 jest.mock('./ConstructDetails', () => ({ __esModule: true, ConstructExplorerBody: mockBodyStub('construct') }));
 jest.mock('./NetworkDetails', () => ({ __esModule: true, NetworkExplorerBody: mockBodyStub('network') }));
-// The playground stub reports two pasted nodes to the shell, as the page does.
+// The playground stub reports two nodes to the shell, as the page does: one with the
+// name of a node on the cluster, one without.
 const mockPastedSelect = jest.fn();
 jest.mock('./NnsPlayground', () => {
     const Stub = mockBodyStub('playground');
     const Reporting: React.FC<{ onTree?: (tree: unknown) => void }> = ({ onTree }) => {
         React.useEffect(() => {
             onTree?.({
-                nodes: [{ name: 'pasted-a', interfaces: 3 }, { name: 'pasted-b', interfaces: 1 }],
+                nodes: [{ name: 'worker-1', interfaces: 3 }, { name: 'pasted-b', interfaces: 1 }],
                 networks: [{ kind: 'CUDN', name: 'pasted-net' }, { kind: 'NAD', name: 'pasted-nad', namespace: 'demo' }],
-                selected: 'pasted-a',
+                selected: 'worker-1',
                 onSelect: mockPastedSelect,
             });
             return () => onTree?.(null);
@@ -380,19 +381,29 @@ describe('OvnReconApp, the explorer shell', () => {
             expect(byTestId('explorer-tree')).not.toBeNull();
         });
 
-        it('serves the hidden playground at its path, and links to it from nowhere (ovn-recon-jdc.3)', async () => {
+        it('serves the playground at its path, with its own tree, and no cluster tab links to it (ovn-recon-jdc.3)', async () => {
             await render(playgroundPath());
             expect(byTestId('explorer-not-found')).toBeNull();
             expect(byTestId('passthrough')?.textContent).toMatch(/^playground /);
             // The tree lists what was pasted, not the cluster's nodes (ovn-recon-jdc.4).
             expect(byTestId('explorer-tree')).toBeNull();
             const pasted = byTestId('playground-tree');
-            expect(pasted?.textContent).toContain('pasted-a');
+            expect(pasted?.textContent).toContain('worker-1');
+            // Plain group names under a label that says whose tree this is (ovn-recon-jdc.6).
+            expect(byTestId('playground-tree-banner')?.textContent).toBe('PlaygroundFrom the editor, not this cluster');
+            expect(pasted?.textContent).not.toMatch(/Pasted/);
+            expect(pasted?.textContent).toContain('Nodes');
+            expect(pasted?.textContent).toContain('Networks');
             expect(pasted?.textContent).toContain('3 interfaces');
             expect(pasted?.textContent).toContain('1 interface');
             expect(byTestId('playground-tree-network-CUDN-pasted-net')?.textContent).toBe('pasted-netCUDN');
             expect(byTestId('playground-tree-network-NAD-demo/pasted-nad')).not.toBeNull();
-            expect(pasted?.querySelectorAll('a[href]')).toHaveLength(0);
+            // Two links, both out: back to the cluster, and to the live node of the same name.
+            expect(Array.from(pasted?.querySelectorAll('a[href]') ?? []).map((a) => a.getAttribute('href'))).toEqual([
+                overviewPath(),
+                nodePhysicalPath('worker-1'),
+            ]);
+            expect(byTestId('playground-tree-live-node')?.textContent).toBe('View the live node worker-1');
             act(() => byTestId('playground-tree-pasted-b')?.closest('button')?.click());
             expect(mockPastedSelect).toHaveBeenCalledWith('pasted-b');
             // No scope: no header, no tabs, nothing selected in the tree.

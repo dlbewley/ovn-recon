@@ -273,6 +273,10 @@ const OvnReconApp: React.FC = () => {
     // While the hidden playground is open it says what it was given, and the tree
     // lists that in place of the cluster (ovn-recon-jdc.4); null on every other page.
     const [pastedTree, setPastedTree] = React.useState<PlaygroundTreeState | null>(null);
+    const clusterNodeNames = React.useMemo(
+        () => new Set(data.summaries.map((summary) => summary.name)),
+        [data.summaries],
+    );
 
     // A group that holds the selection is open, and stays open once the selection moves.
     React.useEffect(() => {
@@ -413,7 +417,7 @@ const OvnReconApp: React.FC = () => {
             data-testid="explorer-tree-panel"
         >
             <DrawerPanelBody>
-                {pastedTree ? <NnsPlaygroundTree state={pastedTree} /> : (
+                {pastedTree ? <NnsPlaygroundTree state={pastedTree} clusterNodes={clusterNodeNames} /> : (
                 <ExplorerTree
                     nodes={treeNodes}
                     networks={treeNetworks}

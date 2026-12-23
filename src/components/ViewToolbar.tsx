@@ -72,8 +72,18 @@ export interface ViewToolbarProps {
     };
     /** The raw payload, offered as "View JSON" in the overflow menu. */
     json?: SnapshotJsonProps;
+    /** Further items of the overflow menu, after "View JSON". */
+    actions?: ViewAction[];
     /** The freshness status line, at the end of the row beside refresh. */
     status?: React.ReactNode;
+}
+
+/** An item of the "More actions" menu. */
+export interface ViewAction {
+    id: string;
+    label: string;
+    description?: string;
+    onClick: () => void;
 }
 
 const IconButton: React.FC<{ label: string; icon: React.ReactNode; onClick: () => void; isDisabled?: boolean }> = ({
@@ -130,7 +140,7 @@ const ViewOptionsMenu: React.FC<{ options: ViewOption[] }> = ({ options }) => {
     );
 };
 
-const MoreActions: React.FC<{ json: SnapshotJsonProps }> = ({ json }) => {
+const MoreActions: React.FC<{ json?: SnapshotJsonProps; actions?: ViewAction[] }> = ({ json, actions = [] }) => {
     const [open, setOpen] = React.useState(false);
     const [jsonOpen, setJsonOpen] = React.useState(false);
     const toggleRef = React.useRef<HTMLButtonElement>(null);
@@ -163,12 +173,24 @@ const MoreActions: React.FC<{ json: SnapshotJsonProps }> = ({ json }) => {
                 }}
             >
                 <DropdownList>
-                    <DropdownItem key="json" onClick={() => setJsonOpen(true)}>
-                        View JSON
-                    </DropdownItem>
+                    {json && (
+                        <DropdownItem key="json" onClick={() => setJsonOpen(true)}>
+                            View JSON
+                        </DropdownItem>
+                    )}
+                    {actions.map((action) => (
+                        <DropdownItem
+                            key={action.id}
+                            description={action.description}
+                            onClick={action.onClick}
+                            data-testid={`view-action-${action.id}`}
+                        >
+                            {action.label}
+                        </DropdownItem>
+                    ))}
                 </DropdownList>
             </Dropdown>
-            <SnapshotJsonModal {...json} isOpen={jsonOpen} onClose={closeJson} />
+            {json && <SnapshotJsonModal {...json} isOpen={jsonOpen} onClose={closeJson} />}
         </>
     );
 };
@@ -181,8 +203,11 @@ const ViewToolbar: React.FC<ViewToolbarProps> = ({
     legend,
     refresh,
     json,
+    actions,
     status,
-}) => (
+}) => {
+    const hasMore = Boolean(json) || (actions?.length ?? 0) > 0;
+    return (
     <Toolbar aria-label={label} data-testid="view-toolbar" inset={{ default: 'insetNone' }}>
         <ToolbarContent alignItems="center">
             {filters && <ToolbarGroup variant="filter-group">{filters}</ToolbarGroup>}
@@ -205,7 +230,7 @@ const ViewToolbar: React.FC<ViewToolbarProps> = ({
             <ToolbarItem>
                 <LegendButton>{legend}</LegendButton>
             </ToolbarItem>
-            {(status || refresh || json) && (
+            {(status || refresh || hasMore) && (
                 // At the end, and wrapping as one: the freshness line beside the
                 // button that refreshes it.
                 <ToolbarGroup
@@ -225,15 +250,16 @@ const ViewToolbar: React.FC<ViewToolbarProps> = ({
                             />
                         </ToolbarItem>
                     )}
-                    {json && (
+                    {hasMore && (
                         <ToolbarItem>
-                            <MoreActions json={json} />
+                            <MoreActions json={json} actions={actions} />
                         </ToolbarItem>
                     )}
                 </ToolbarGroup>
             )}
         </ToolbarContent>
     </Toolbar>
-);
+    );
+};
 
 export default ViewToolbar;

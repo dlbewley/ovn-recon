@@ -32,7 +32,8 @@ const LocationSpy: React.FC<{ onLocation: (record: LocationRecord) => void }> = 
 };
 
 export const TestRouter: React.FC<{
-    initialEntry?: string;
+    /** A path, or a path with the location state a navigation would have carried. */
+    initialEntry?: string | { pathname: string; state?: unknown };
     onLocation?: (record: LocationRecord) => void;
     children: React.ReactNode;
 }> = ({ initialEntry = '/', onLocation, children }) => (

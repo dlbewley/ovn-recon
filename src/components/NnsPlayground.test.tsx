@@ -253,6 +253,23 @@ describe('NnsPlayground', () => {
         expect(graphNodeNames().length).toBeLessThan(withNetworks);
     });
 
+    it('starts with what a node handed over, drawn at once (ovn-recon-jdc.6)', () => {
+        act(() => root.unmount());
+        root = createRoot(container);
+        const playgroundText = fixtureText('basic-host.json');
+        act(() => {
+            root.render(
+                <TestRouter initialEntry={{ pathname: '/ovn-recon/playground', state: { playgroundText } }}>
+                    <NnsPlayground onTree={onTree} />
+                </TestRouter>,
+            );
+        });
+        expect(editor().value).toBe(playgroundText);
+        expect(has('eno1')).toBe(true);
+        expect(lastTree()?.selected).toBe('worker-basic');
+        expect(byTestId('playground-status')?.textContent).toContain('Graph up to date');
+    });
+
     it('has no picker for one node', () => {
         type(fixtureText('basic-host.json'));
         expect(container.querySelector('[aria-label="Pasted node"]')).toBeNull();

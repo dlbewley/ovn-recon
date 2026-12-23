@@ -1,5 +1,8 @@
 import * as React from 'react';
-import { TreeView, TreeViewDataItem } from '@patternfly/react-core';
+import { Link } from 'react-router';
+import { Label, TreeView, TreeViewDataItem } from '@patternfly/react-core';
+
+import { nodePhysicalPath, overviewPath } from '../routes';
 
 /**
  * The tree while the NodeNetworkState playground is open (ovn-recon-jdc.4): the nodes
@@ -7,7 +10,11 @@ import { TreeView, TreeViewDataItem } from '@patternfly/react-core';
  * which draws this in place of the explorer's tree; choosing one draws its graph.
  * Networks pasted beside them (ovn-recon-jdc.5) are listed under the nodes: they are
  * drawn on every node, so choosing one changes nothing.
- * It holds no link and names no path: the page stays hidden.
+ *
+ * A label at the top says this is the playground's tree, so the groups are plainly
+ * Nodes and Networks (ovn-recon-jdc.6). It links back to the cluster, and to the live
+ * node when the one drawn has the name of a node on this cluster; it never names the
+ * playground's own path.
  */
 
 export interface PlaygroundTreeNode {
@@ -44,14 +51,20 @@ const subtle: React.CSSProperties = {
 
 const NO_TREE_NETWORKS: PlaygroundTreeNetwork[] = [];
 
-const BADGE_PROPS = { isRead: true, screenReaderText: 'pasted' };
+const BADGE_PROPS = { isRead: true, screenReaderText: 'in the editor' };
 
-const NnsPlaygroundTree: React.FC<{ state: PlaygroundTreeState }> = ({ state }) => {
+interface NnsPlaygroundTreeProps {
+    state: PlaygroundTreeState;
+    /** The names of this cluster's nodes, for the link to the live one. */
+    clusterNodes?: ReadonlySet<string>;
+}
+
+const NnsPlaygroundTree: React.FC<NnsPlaygroundTreeProps> = ({ state, clusterNodes }) => {
     const { nodes, selected, onSelect } = state;
     const networks = state.networks ?? NO_TREE_NETWORKS;
     const data = React.useMemo<TreeViewDataItem[]>(() => [{
         id: GROUP_ID,
-        name: 'Pasted nodes',
+        name: 'Nodes',
         defaultExpanded: true,
         hasBadge: true,
         customBadgeContent: nodes.length,
@@ -73,7 +86,7 @@ const NnsPlaygroundTree: React.FC<{ state: PlaygroundTreeState }> = ({ state }) 
         })),
     }, ...(networks.length === 0 ? [] : [{
         id: NETWORKS_GROUP_ID,
-        name: 'Pasted networks',
+        name: 'Networks',
         defaultExpanded: true,
         hasBadge: true,
         customBadgeContent: networks.length,
@@ -85,7 +98,7 @@ const NnsPlaygroundTree: React.FC<{ state: PlaygroundTreeState }> = ({ state }) 
                 name: (
                     <span
                         data-testid={`playground-tree-network-${network.kind}-${label}`}
-                        title={`${label} (${network.kind}), drawn on each pasted node`}
+                        title={`${label} (${network.kind}), drawn on each node in the editor`}
                         style={{ display: 'flex', alignItems: 'baseline', minWidth: 0, whiteSpace: 'nowrap' }}
                     >
                         <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', flex: '0 1 auto' }}>{label}</span>
@@ -101,12 +114,25 @@ const NnsPlaygroundTree: React.FC<{ state: PlaygroundTreeState }> = ({ state }) 
     );
 
     return (
-        <nav aria-label="Pasted nodes" data-testid="playground-tree">
-            <p style={{ color: 'var(--pf-t--global--text--color--subtle)', marginBlockEnd: 'var(--pf-t--global--spacer--sm)' }}>
-                From the pasted text, not this cluster.
+        <nav aria-label="Playground: nodes and networks in the editor" data-testid="playground-tree">
+            <div
+                data-testid="playground-tree-banner"
+                style={{
+                    display: 'flex',
+                    flexWrap: 'wrap',
+                    alignItems: 'center',
+                    gap: 'var(--pf-t--global--spacer--sm)',
+                    marginBlockEnd: 'var(--pf-t--global--spacer--sm)',
+                }}
+            >
+                <Label color="purple" isCompact>Playground</Label>
+                <span>From the editor, not this cluster</span>
+            </div>
+            <p style={{ marginBlockEnd: 'var(--pf-t--global--spacer--md)' }}>
+                <Link to={overviewPath()} data-testid="playground-tree-back">Back to the cluster</Link>
             </p>
             {nodes.length === 0 ? (
-                <p data-testid="playground-tree-empty">No nodes yet.</p>
+                <p data-testid="playground-tree-empty">No nodes in the editor yet.</p>
             ) : (
                 <TreeView
                     aria-label="Nodes in the pasted text"
@@ -118,6 +144,13 @@ const NnsPlaygroundTree: React.FC<{ state: PlaygroundTreeState }> = ({ state }) 
                         if (node) onSelect(node.name);
                     }}
                 />
+            )}
+            {selected !== null && clusterNodes?.has(selected) && (
+                <p style={{ marginBlockStart: 'var(--pf-t--global--spacer--md)' }}>
+                    <Link to={nodePhysicalPath(selected)} data-testid="playground-tree-live-node">
+                        View the live node {selected}
+                    </Link>
+                </p>
             )}
         </nav>
     );

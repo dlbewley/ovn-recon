@@ -4,11 +4,13 @@ import path from 'path';
 import { BASE_PATH, HIDDEN_SHELL_ROUTES, SHELL_ROUTES, viewForLocation } from './routes';
 
 /**
- * Guard for ovn-recon-jdc.3: a hidden route stays hidden. The NodeNetworkState
- * playground is served by the shell at a path that nothing links to, documents or
- * registers. Showing it is a decision, made by moving its entry to SHELL_ROUTES and
- * giving it a place in the shell; until then anything that names it outside the
- * files listed here fails.
+ * Guard for ovn-recon-jdc.3: an unadvertised route stays unadvertised. The
+ * NodeNetworkState playground is served by the shell at a path with no tab, tree
+ * item, README row or extension. Since ovn-recon-jdc.6 it has one way in, the
+ * "Open in playground" item of a node's Physical topology "More actions" menu
+ * (`NodeNetworkStateDetails.tsx`). Advertising it further is a decision, made by
+ * moving its entry to SHELL_ROUTES and giving it a place in the shell; until then
+ * anything that names it outside the files listed here fails.
  */
 
 const root = process.cwd();
@@ -18,6 +20,8 @@ const SRC = path.join(root, 'src');
 const ALLOWED = new Set([
     'src/routes.ts',
     'src/components/OvnReconApp.tsx',
+    // The one way in: a node's "Open in playground" action.
+    'src/components/NodeNetworkStateDetails.tsx',
     'src/components/NnsPlayground.tsx',
     'src/components/NnsPlaygroundTree.tsx',
     'src/components/nnsPlaygroundModel.ts',
@@ -36,7 +40,18 @@ const sourceFiles = (dir: string): string[] =>
     });
 
 describe('hidden routes stay hidden (ovn-recon-jdc.3)', () => {
-    it('is named by no shipped file but the route table, the shell and its own modules', () => {
+    it('is linked from one place only: a node body builds its path once', () => {
+        const linkers = sourceFiles(SRC)
+            .filter((file) => !isTestFile(file))
+            .map((file) => path.relative(root, file).split(path.sep).join('/'))
+            .filter((file) => file !== 'src/routes.ts')
+            .filter((file) => /playgroundPath/.test(fs.readFileSync(path.join(root, file), 'utf-8')));
+        expect(linkers).toEqual(['src/components/NodeNetworkStateDetails.tsx']);
+        const body = fs.readFileSync(path.join(root, linkers[0]), 'utf-8');
+        expect(body.match(/playgroundPath\(\)/g)).toHaveLength(1);
+    });
+
+    it('is named by no shipped file but the route table, the shell, its way in and its own modules', () => {
         const offenders = sourceFiles(SRC)
             .filter((file) => !isTestFile(file))
             .map((file) => path.relative(root, file).split(path.sep).join('/'))
