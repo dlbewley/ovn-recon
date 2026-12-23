@@ -16,7 +16,13 @@ describe('useIsDarkTheme', () => {
         expect(renderHook(() => useIsDarkTheme())).toBe(false);
     });
 
-    it('defaults to light when nothing signals a theme (jsdom)', () => {
-        expect(renderHook(() => useIsDarkTheme())).toBe(false);
+    it('reads light when the console stamps no theme class, even if the OS prefers dark', () => {
+        const realMatchMedia = window.matchMedia;
+        window.matchMedia = (() => ({ matches: true, addEventListener: () => undefined, removeEventListener: () => undefined })) as unknown as typeof window.matchMedia;
+        try {
+            expect(renderHook(() => useIsDarkTheme())).toBe(false);
+        } finally {
+            window.matchMedia = realMatchMedia;
+        }
     });
 });

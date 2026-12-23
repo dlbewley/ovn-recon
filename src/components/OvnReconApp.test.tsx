@@ -82,7 +82,23 @@ jest.mock('./NodeNetworkStateDetails', () => ({
 jest.mock('./NodeLogicalTopologyDetails', () => ({ __esModule: true, NodeLogicalTopologyBody: mockBodyStub('node-logical') }));
 jest.mock('./ConstructDetails', () => ({ __esModule: true, ConstructExplorerBody: mockBodyStub('construct') }));
 jest.mock('./NetworkDetails', () => ({ __esModule: true, NetworkExplorerBody: mockBodyStub('network') }));
-jest.mock('./NnsPlayground', () => ({ __esModule: true, default: mockBodyStub('playground') }));
+// The playground stub reports two pasted nodes to the shell, as the page does.
+const mockPastedSelect = jest.fn();
+jest.mock('./NnsPlayground', () => {
+    const Stub = mockBodyStub('playground');
+    const Reporting: React.FC<{ onTree?: (tree: unknown) => void }> = ({ onTree }) => {
+        React.useEffect(() => {
+            onTree?.({
+                nodes: [{ name: 'pasted-a', interfaces: 3 }, { name: 'pasted-b', interfaces: 1 }],
+                selected: 'pasted-a',
+                onSelect: mockPastedSelect,
+            });
+            return () => onTree?.(null);
+        }, [onTree]);
+        return <Stub />;
+    };
+    return { __esModule: true, default: Reporting };
+});
 jest.mock('./ClusterLogicalTopologyDetails', () => ({
     __esModule: true,
     ClusterLogicalTopologyBody: mockBodyStub('cluster-logical'),
@@ -367,13 +383,24 @@ describe('OvnReconApp, the explorer shell', () => {
             await render(playgroundPath());
             expect(byTestId('explorer-not-found')).toBeNull();
             expect(byTestId('passthrough')?.textContent).toMatch(/^playground /);
-            expect(byTestId('explorer-tree')).not.toBeNull();
+            // The tree lists what was pasted, not the cluster's nodes (ovn-recon-jdc.4).
+            expect(byTestId('explorer-tree')).toBeNull();
+            const pasted = byTestId('playground-tree');
+            expect(pasted?.textContent).toContain('pasted-a');
+            expect(pasted?.textContent).toContain('3 interfaces');
+            expect(pasted?.textContent).toContain('1 interface');
+            expect(pasted?.querySelectorAll('a[href]')).toHaveLength(0);
+            act(() => byTestId('playground-tree-pasted-b')?.closest('button')?.click());
+            expect(mockPastedSelect).toHaveBeenCalledWith('pasted-b');
             // No scope: no header, no tabs, nothing selected in the tree.
             expect(viewForLocation({ pathname: playgroundPath(), search: '' })).toBeNull();
 
             // Every other cluster tab: no link to it and no mention of it.
             for (const url of [overviewPath(), networksPath(), clusterFindingsPath(), clusterNetworkConfigPath()]) {
                 await go(url);
+                // Leaving hands the tree back to the cluster.
+                expect(byTestId('playground-tree')).toBeNull();
+                expect(byTestId('explorer-tree')).not.toBeNull();
                 expect(container.textContent?.toLowerCase()).not.toContain('playground');
                 const hrefs = Array.from(container.querySelectorAll('a[href]')).map((a) => a.getAttribute('href') ?? '');
                 expect(hrefs.filter((href) => href.includes(playgroundPath()))).toEqual([]);

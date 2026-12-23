@@ -19,6 +19,7 @@ const ALLOWED = new Set([
     'src/routes.ts',
     'src/components/OvnReconApp.tsx',
     'src/components/NnsPlayground.tsx',
+    'src/components/NnsPlaygroundTree.tsx',
     'src/components/nnsPlaygroundModel.ts',
     'src/components/nnsPlaygroundExample.ts',
 ]);
@@ -61,8 +62,12 @@ describe('hidden routes stay hidden (ovn-recon-jdc.3)', () => {
     it('lets the shell name it only as a route', () => {
         const shell = fs.readFileSync(path.join(SRC, 'components', 'OvnReconApp.tsx'), 'utf-8');
         // One import, one lazy load, one <Route>; never a <Link>, a tab or a tree item.
+        // The tree it draws while the page is open is the page's own report (`onTree`),
+        // so the shell still never asks whether the playground is where the user is.
         expect(shell.match(/HIDDEN_SHELL_ROUTES/g)).toHaveLength(2);
-        expect(shell).toContain('<Route path={HIDDEN_SHELL_ROUTES.playground} element={<NnsPlayground />} />');
+        expect(shell).toContain(
+            '<Route path={HIDDEN_SHELL_ROUTES.playground} element={<NnsPlayground onTree={setPastedTree} />} />',
+        );
         expect(shell).not.toMatch(/playgroundPath/);
     });
 });
