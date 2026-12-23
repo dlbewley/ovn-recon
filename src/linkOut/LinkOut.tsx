@@ -51,14 +51,38 @@ const LauncherVmWatch: React.FC<{ children?: React.ReactNode }> = ({ children })
 };
 
 /**
- * Reads what the console has loaded once and shares it with every link below.
- * Links outside a provider still work: they resolve against nothing loaded,
- * which is the generic console page.
+ * Set by NoLinkOuts: nothing below links anywhere. For a view of a document that is
+ * not an object on this cluster (a pasted NodeNetworkState, ovn-recon-jdc.1), where
+ * a link to "its" Node or policy would lead to nothing or to another object.
  */
-export const LinkOutProvider: React.FC<{ children?: React.ReactNode }> = ({ children }) => (
+const LinksOffContext = React.createContext(false);
+
+/**
+ * Turns every link below into its plain text and stops the providers below from
+ * reading the console: no extension list, no flag, no watch.
+ */
+export const NoLinkOuts: React.FC<{ children?: React.ReactNode }> = ({ children }) => (
+    <LinksOffContext.Provider value>{children}</LinksOffContext.Provider>
+);
+
+/** Whether links are off here, for a caller that draws a frame around its links. */
+export const useLinkOutsOff = (): boolean => React.useContext(LinksOffContext);
+
+const LiveLinkOutProvider: React.FC<{ children?: React.ReactNode }> = ({ children }) => (
     <CapabilitiesContext.Provider value={useConsoleCapabilities()}>
         <LauncherVmWatch>{children}</LauncherVmWatch>
     </CapabilitiesContext.Provider>
+);
+
+/**
+ * Reads what the console has loaded once and shares it with every link below.
+ * Links outside a provider still work: they resolve against nothing loaded,
+ * which is the generic console page. Under NoLinkOuts it reads nothing.
+ */
+export const LinkOutProvider: React.FC<{ children?: React.ReactNode }> = ({ children }) => (
+    React.useContext(LinksOffContext)
+        ? <>{children}</>
+        : <LiveLinkOutProvider>{children}</LiveLinkOutProvider>
 );
 
 /**
@@ -97,10 +121,11 @@ export const useLauncherVmLookup = (wanted: boolean) => {
 
 export const useLinkOuts = (target: LinkTarget | undefined) => {
     const capabilities = React.useContext(CapabilitiesContext);
+    const off = React.useContext(LinksOffContext);
     return React.useMemo(
-        () => (target ? resolveLinkOuts(target, capabilities) : { secondary: [] as LinkOutDestination[] }),
+        () => (target && !off ? resolveLinkOuts(target, capabilities) : { secondary: [] as LinkOutDestination[] }),
         // A target is a small literal rebuilt each render; its JSON is its identity.
-        [JSON.stringify(target), capabilities],
+        [JSON.stringify(target), capabilities, off],
     );
 };
 

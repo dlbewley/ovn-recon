@@ -59,9 +59,10 @@ import { useNodeRouting } from './useNodeRouting';
 import { useOvsBondState } from './useOvsBondState';
 import { rememberedCollectorSnapshot } from './collectorApi';
 import { useNodeAddressOwners } from './useNodeAddressOwners';
+import { NoLinkOuts } from '../linkOut/LinkOut';
 
 /** The card the graph sits in on the routed page, or nothing for a host that frames it. */
-const ViewFrame: React.FC<{ plain: boolean; children: React.ReactNode }> = ({ plain, children }) => (plain ? (
+const CardFrame: React.FC<{ plain: boolean; children: React.ReactNode }> = ({ plain, children }) => (plain ? (
     <div data-testid="node-visualization-plain">{children}</div>
 ) : (
     <Card isFullHeight>
@@ -69,6 +70,13 @@ const ViewFrame: React.FC<{ plain: boolean; children: React.ReactNode }> = ({ pl
         {children}
     </Card>
 ));
+
+/** The frame, with every link below turned to plain text for a detached view (ovn-recon-jdc.1). */
+const ViewFrame: React.FC<{ plain: boolean; detached: boolean; children: React.ReactNode }> = ({
+    plain, detached, children
+}) => (detached
+    ? <NoLinkOuts><CardFrame plain={plain}>{children}</CardFrame></NoLinkOuts>
+    : <CardFrame plain={plain}>{children}</CardFrame>);
 
 interface NodeVisualizationProps {
     nns: NodeNetworkState;
@@ -101,7 +109,23 @@ interface NodeVisualizationProps {
      * for the bonds' runtime state (ovn-recon-1tw.7); off, it never does.
      */
     collectorEnabled?: boolean;
+    /**
+     * Draw `nns` from its own contents alone (ovn-recon-jdc.1): for a NodeNetworkState
+     * that is not an object on this cluster, such as a pasted one. Nothing is watched,
+     * the collector is never asked, there is no host select, the findings are the
+     * node's own, and nothing in the drawer links to a console page.
+     */
+    detached?: boolean;
 }
+
+const ALL_NODE_NETWORK_STATES = {
+    groupVersionKind: {
+        group: 'nmstate.io',
+        version: 'v1beta1',
+        kind: 'NodeNetworkState',
+    },
+    isList: true,
+};
 
 /** A stable default: a fresh `[]` per render would rebuild the graph context every time. */
 const NO_VTEPS: Vtep[] = [];
@@ -158,20 +182,18 @@ const NodeVisualization: React.FC<NodeVisualizationProps> = ({
     nns, cudns = [], udns = [], nads = [], routeAdvertisements = [], enactments = [],
     otherNodeEnactments = NO_ENACTMENTS, vteps = NO_VTEPS, nodeVtepsAnnotation,
     nodeMasqueradeSubnetAnnotation,
-    sriovNodeState, bgp, hideHostSelect = false, plain = false, collectorEnabled = false
+    sriovNodeState, bgp, hideHostSelect: hideHostSelectProp = false, plain = false,
+    collectorEnabled: collectorEnabledProp = false, detached = false
 }) => {
-
-
+    const hideHostSelect = hideHostSelectProp || detached;
+    const collectorEnabled = collectorEnabledProp && !detached;
 
     // Every NodeNetworkState: the host select's options, and the cluster half of the findings.
-    const [allNodeNetworkStates, allNodeNetworkStatesLoaded] = useK8sWatchResource<NodeNetworkState[]>({
-        groupVersionKind: {
-            group: 'nmstate.io',
-            version: 'v1beta1',
-            kind: 'NodeNetworkState',
-        },
-        isList: true,
-    });
+    // A null resource watches nothing, which is what a detached view wants.
+    const [watchedNodeNetworkStates, watchedNodeNetworkStatesLoaded] = useK8sWatchResource<NodeNetworkState[]>(
+        detached ? null : ALL_NODE_NETWORK_STATES);
+    const allNodeNetworkStates = detached ? undefined : watchedNodeNetworkStates;
+    const allNodeNetworkStatesLoaded = !detached && watchedNodeNetworkStatesLoaded;
 
     const navigate = useNavigate();
     const handleHostSelect = (event: React.FormEvent<HTMLSelectElement>) => {
@@ -1027,7 +1049,7 @@ const NodeVisualization: React.FC<NodeVisualizationProps> = ({
 
     if (interfaces.length === 0) {
         return (
-            <ViewFrame plain={plain}>
+            <ViewFrame plain={plain} detached={detached}>
                 <CardBody>
                     No interfaces found in NodeNetworkState status.
                 </CardBody>
@@ -1062,7 +1084,7 @@ const NodeVisualization: React.FC<NodeVisualizationProps> = ({
     );
 
     return (
-        <ViewFrame plain={plain}>
+        <ViewFrame plain={plain} detached={detached}>
             <CardBody style={{ padding: 0, overflow: 'hidden', position: 'relative' }}>
                 <Drawer isExpanded={!!activeNode} isInline>
                     <DrawerContent
