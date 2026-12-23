@@ -1,5 +1,6 @@
 import { nadsOfNetwork, NetworkIdentity, RawEvpnVni, VrfBgp } from '../components/bgpModel';
 import { parsePrefix, prefixContains } from '../components/ipPrefix';
+import { formatUptime, NodeRoutingRuntime } from '../components/nodeRouting';
 import {
     evpnVtepDeviceName,
     findEvpnNetworkForDevice,
@@ -8,7 +9,7 @@ import {
     NODE_VTEPS_ANNOTATION,
     parseNadConfig,
 } from '../components/nodeVisualizationSelectors';
-import type { EvpnNetworkConfig, Interface, Vtep } from '../types';
+import type { BgpPeerRuntime, EvpnNetworkConfig, EvpnVniRuntime, Interface, Vtep } from '../types';
 import type { GraphContext } from './context';
 import { ifaceNodeId } from './ids';
 import type { Fact, FactItem, ResourceRef } from './types';
@@ -32,6 +33,8 @@ export interface VrfEvpnVrf {
 }
 
 export interface VrfEvpn {
+    /** The kernel VRF's name on this node, as FRR's `tenantVrf` spells it. */
+    vrfName?: string;
     network: NetworkIdentity;
     vtepName?: string;
     /** The VTEP object, when it could be read. */
@@ -81,6 +84,7 @@ export const vrfEvpnInContext = (vrf: Interface | undefined, ctx: GraphContext):
     const address = annotated ?? vxlan?.vxlan?.local;
 
     return {
+        vrfName: vrf.name,
         network,
         vtepName,
         vtep: ctx.vteps.find((candidate) => candidate.metadata?.name === vtepName),
@@ -183,11 +187,101 @@ export const rawEvpnProblems = (evpn: VrfEvpn, raw: RawEvpnVni[]): string[] => {
     return problems;
 };
 
+/** The collector's warning when FRR's EVPN commands could not be run on the node. */
+const EVPN_STATE_UNAVAILABLE = 'EVPN_STATE_UNAVAILABLE';
+const EVPN_FAMILY = 'l2VpnEvpn';
+
+const count = (value: number, one: string, many: string): string => `${value} ${value === 1 ? one : many}`;
+
+/**
+ * What FRR reports for this VRF's EVPN (ovn-recon-az0.12), from the collector's read
+ * of the node: the sessions carrying the l2vpn evpn family, and the VNIs whose
+ * `tenantVrf` is this VRF. A VNI that names no tenant VRF is taken by its number.
+ */
+export interface VrfEvpnRuntime {
+    sessions: (BgpPeerRuntime & { vrf: string })[];
+    /** Undefined when the answer has no VNI list at all: not read, not "none". */
+    vnis?: EvpnVniRuntime[];
+    /** One line on why nothing was read, when the collector was asked. */
+    problem?: string;
+}
+
+export const vrfEvpnRuntime = (evpn: VrfEvpn | undefined, runtime: NodeRoutingRuntime | undefined): VrfEvpnRuntime | undefined => {
+    if (!evpn || !runtime) return undefined;
+    const frr = runtime.bgp;
+    if (!frr) return runtime.bgpProblem ? { sessions: [], problem: runtime.bgpProblem } : undefined;
+    const unavailable = (frr.warnings ?? []).find((warning) => warning.code === EVPN_STATE_UNAVAILABLE);
+    const sessions = (frr.vrfs ?? []).flatMap((vrf) => (vrf.peers ?? [])
+        .filter((peer) => peer.addressFamily === EVPN_FAMILY)
+        .map((peer) => ({ ...peer, vrf: vrf.name })));
+    if (unavailable) return { sessions, problem: unavailable.message || 'FRR\'s EVPN state could not be read' };
+    const declared = new Set(evpn.vrfs.map((entry) => entry.vni).filter((vni): vni is number => vni !== undefined));
+    const vnis = frr.evpnVnis?.filter((vni) => (vni.tenantVrf ? vni.tenantVrf === evpn.vrfName : declared.has(vni.vni)));
+    return { sessions, ...(vnis ? { vnis } : {}) };
+};
+
+const runtimeFacts = (evpn: VrfEvpn, runtime: VrfEvpnRuntime | undefined): Omit<Fact, 'section'>[] => {
+    if (!runtime) return [];
+    if (runtime.problem && runtime.sessions.length === 0) {
+        return [{ label: 'EVPN Runtime', value: `Not read. ${runtime.problem.replace(/\.$/, '')}.`, provenance: 'observed' }];
+    }
+    const declared = new Set(evpn.vrfs.map((entry) => entry.vni));
+    return [
+        ...(runtime.sessions.length > 0
+            ? [{
+                label: 'EVPN Sessions',
+                value: runtime.sessions.map((peer): FactItem => ({
+                    text: `${peer.address} (AS ${peer.remoteAs}): ${peer.state}`,
+                    detail: [
+                        peer.state === 'Established' && peer.uptimeMs !== undefined ? `up ${formatUptime(peer.uptimeMs)}` : '',
+                        peer.prefixesSent !== undefined ? `sent ${peer.prefixesSent}` : '',
+                        peer.prefixesReceived !== undefined ? `received ${peer.prefixesReceived}` : '',
+                        peer.connectionsDropped !== undefined
+                            ? `dropped ${count(peer.connectionsDropped, 'time', 'times')}` : '',
+                        peer.vrf !== 'default' ? `VRF ${peer.vrf}` : '',
+                    ].filter(Boolean).join(', ')
+                })),
+                provenance: 'observed',
+                hint: 'The l2vpn evpn address family of each BGP session, from "show bgp l2vpn evpn summary" on this node\'s FRR, '
+                    + 'read by the collector. The session carries every EVPN network of the node, so the EVPN routes sent '
+                    + 'and received are for all of them, not for this network alone.'
+            } as Omit<Fact, 'section'>]
+            : []),
+        ...(runtime.problem
+            ? [{ label: 'VNIs in FRR', value: `Not read. ${runtime.problem.replace(/\.$/, '')}.`, provenance: 'observed' } as Omit<Fact, 'section'>]
+            : runtime.vnis
+                ? [{
+                    label: 'VNIs in FRR',
+                    value: runtime.vnis.map((vni): FactItem => ({
+                        text: `VNI ${vni.vni}${vni.type ? ` (${vni.type})` : ''}: ${[
+                            vni.macs !== undefined ? count(vni.macs, 'MAC', 'MACs') : '',
+                            vni.arpNd !== undefined ? count(vni.arpNd, 'ARP/ND entry', 'ARP/ND entries') : '',
+                            vni.remoteVteps.length > 0
+                                ? `remote ${vni.remoteVteps.length === 1 ? 'VTEP' : 'VTEPs'} ${vni.remoteVteps.join(', ')}`
+                                : '⚠ no remote VTEP',
+                        ].filter(Boolean).join(', ')}`,
+                        detail: [
+                            vni.vxlanInterface ? `on ${vni.vxlanInterface}` : '',
+                            declared.has(vni.vni) ? '' : '⚠ the network declares no VRF with this VNI',
+                        ].filter(Boolean).join('; ') || undefined,
+                        ...(vni.vxlanInterface && vni.vxlanInterface === evpn.vxlan ? { node: ifaceNodeId(vni.vxlanInterface) } : {})
+                    })),
+                    provenance: 'observed',
+                    hint: 'From "show evpn vni" on this node\'s FRR, read by the collector: the VNIs whose tenant VRF is this VRF. '
+                        + 'MACs and ARP/ND entries count what the VNI holds, local and remote. A VNI with no remote VTEP has '
+                        + 'learned of no other tunnel endpoint, so nothing is reachable over it.',
+                    emptyText: 'FRR reports no VNI for this VRF.'
+                } as Omit<Fact, 'section'>]
+                : []),
+    ];
+};
+
 /**
  * The VRF drawer's EVPN section: empty for a VRF whose network is not carried over
- * EVPN. `bgp` adds what the generated FRRConfiguration's raw section says.
+ * EVPN. `bgp` adds what the generated FRRConfiguration's raw section says, and
+ * `runtime` what FRR reports when the collector read the node.
  */
-export const vrfEvpnFacts = (evpn: VrfEvpn | undefined, bgp?: VrfBgp): Fact[] => {
+export const vrfEvpnFacts = (evpn: VrfEvpn | undefined, bgp?: VrfBgp, runtime?: NodeRoutingRuntime): Fact[] => {
     if (!evpn) return [];
     const accepted = evpn.vtep?.status?.conditions?.find((condition) => condition.type === 'Accepted');
     const vtepItems: FactItem[] = evpn.vtepName
@@ -276,6 +370,7 @@ export const vrfEvpnFacts = (evpn: VrfEvpn | undefined, bgp?: VrfBgp): Fact[] =>
                 emptyText: 'The raw section of the generated FRRConfiguration names no VNI.'
             } as Fact]
             : []),
+        ...runtimeFacts(evpn, vrfEvpnRuntime(evpn, runtime)),
     ];
     return facts.map((fact) => ({ ...fact, section: 'EVPN' }) as Fact);
 };

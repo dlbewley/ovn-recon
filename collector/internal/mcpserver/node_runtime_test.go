@@ -94,6 +94,10 @@ func TestGetBGPStateLiveDownUnavailableAndFailed(t *testing.T) {
 			Metadata:  snapshot.Metadata{GeneratedAt: testNow, SourceHealth: snapshot.SourceHealthy},
 			Available: true,
 			VRFs:      []snapshot.BGPVRF{{Name: "default", LocalAS: 65002, Peers: []snapshot.BGPPeer{established, evpn, down}, TotalRoutes: 900, Routes: []snapshot.BGPRoute{}}},
+			EVPNVNIs: []snapshot.EVPNVNI{
+				{VNI: 300, Type: "L2", VXLANInterface: "vxlan300", TenantVRF: "purple", MACs: int64p(2), ARPND: int64p(5), RemoteVTEPs: []string{"192.0.2.160"}},
+				{VNI: 301, Type: "L2", TenantVRF: "green", RemoteVTEPs: []string{}},
+			},
 		},
 	}
 	session := connect(t, source, Options{})
@@ -104,6 +108,12 @@ func TestGetBGPStateLiveDownUnavailableAndFailed(t *testing.T) {
 		t.Errorf("live=%v provenance=%q", live.Live, live.Provenance)
 	}
 	wantContains(t, live.Summary, "1 of 3 BGP sessions are not Established: 192.0.2.2 (AS 65001, Active, VRF default)")
+	// The EVPN VNIs ride along, and the summary counts the ones no other
+	// VTEP has joined (ovn-recon-az0.12).
+	wantContains(t, live.Summary, "2 EVPN VNIs, 1 with no remote VTEP.")
+	if len(live.EVPNVNIs) != 2 || live.EVPNVNIs[0].TenantVRF != "purple" || *live.EVPNVNIs[0].MACs != 2 || live.EVPNVNIs[0].RemoteVTEPs[0] != "192.0.2.160" || live.EVPNVNIs[1].RemoteVTEPs == nil {
+		t.Errorf("EVPN VNIs = %s", dump(live.EVPNVNIs))
+	}
 	peers := live.VRFs[0].Peers
 	if len(peers[0].Advertised) != bgpPrefixesShown || !strings.Contains(peers[0].AdvertisedNote, "Showing 40 of 60") || *peers[0].ConnectionsDropped != 3 {
 		t.Errorf("the long advertised list is not capped: %d shown, note %q", len(peers[0].Advertised), peers[0].AdvertisedNote)

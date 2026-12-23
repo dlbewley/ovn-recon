@@ -50,7 +50,12 @@ const emptyIPv6Tables = `{
 
 func vtyshFixture(t *testing.T) map[string]json.RawMessage {
 	t.Helper()
-	raw, err := os.ReadFile(vtyshFixturePath)
+	return vtyshFixtureAt(t, vtyshFixturePath)
+}
+
+func vtyshFixtureAt(t *testing.T, path string) map[string]json.RawMessage {
+	t.Helper()
+	raw, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatalf("read the vtysh fixture: %v", err)
 	}
@@ -73,7 +78,103 @@ func capturedAdvertised(t *testing.T) string {
 	return string(vtyshFixture(t)["show bgp ipv4 unicast neighbors <peer> advertised-routes json"]) + "\n"
 }
 
+// mixedVtyshFixturePath holds the two EVPN commands as an OpenShift 5 node
+// with a VRF-lite, a leaked and an EVPN network answered them.
+const mixedVtyshFixturePath = "../../../test/fixtures/frr/mixed-vrf-lite-leaked-evpn.vtysh.json"
+
+func capturedEVPNState(t *testing.T) string {
+	t.Helper()
+	raw, err := os.ReadFile(mixedVtyshFixturePath)
+	if err != nil {
+		t.Fatalf("read the EVPN vtysh fixture: %v", err)
+	}
+	var byCommand map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &byCommand); err != nil {
+		t.Fatalf("decode the EVPN vtysh fixture: %v", err)
+	}
+	return string(byCommand["show bgp l2vpn evpn summary json"]) + "\n" + string(byCommand["show evpn vni json"]) + "\n"
+}
+
 func int64p(value int64) *int64 { return &value }
+
+func TestApplyEVPNStateCapture(t *testing.T) {
+	result, err := ParseBGPState(capturedBGPState(t))
+	if err != nil {
+		t.Fatalf("ParseBGPState: %v", err)
+	}
+	before := len(result.VRFs[0].Peers)
+	ApplyEVPNState(&result, capturedEVPNState(t))
+
+	peers := result.VRFs[0].Peers
+	if result.VRFs[0].Name != "default" || len(peers) != before+1 {
+		t.Fatalf("the EVPN peer should join the default VRF's peers: %+v", peers)
+	}
+	var evpn *snapshot.BGPPeer
+	for index := range peers {
+		if peers[index].AddressFamily == snapshot.BGPL2VPNEVPN {
+			evpn = &peers[index]
+		}
+	}
+	want := snapshot.BGPPeer{
+		Address: "192.0.2.160", AddressFamily: snapshot.BGPL2VPNEVPN, Hostname: "evpn-peer", RemoteAS: 64513, LocalAS: 64512,
+		State: "Established", PeerState: "OK", UptimeMs: int64p(6075000), PrefixesReceived: int64p(1), PrefixesSent: int64p(6),
+		ConnectionsEstablished: int64p(1), ConnectionsDropped: int64p(0), Advertised: []snapshot.BGPAdvertisedRoute{},
+	}
+	if evpn == nil || !reflect.DeepEqual(*evpn, want) {
+		t.Fatalf("EVPN peer %+v, want %+v", evpn, want)
+	}
+	wantVNIs := []snapshot.EVPNVNI{{
+		VNI: 300, Type: "L2", VXLANInterface: "evx4.bec79cb6", TenantVRF: "purple-net",
+		MACs: int64p(2), ARPND: int64p(5), RemoteVTEPs: []string{"192.0.2.160"},
+	}}
+	if !reflect.DeepEqual(result.EVPNVNIs, wantVNIs) {
+		t.Fatalf("VNIs %+v, want %+v", result.EVPNVNIs, wantVNIs)
+	}
+
+	// Applied twice, or over a summary that already listed the family, the
+	// peer is not repeated.
+	ApplyEVPNState(&result, string(vtyshFixtureAt(t, mixedVtyshFixturePath)["show bgp l2vpn evpn summary json"]))
+	if len(result.VRFs[0].Peers) != before+1 {
+		t.Fatalf("the EVPN peer was repeated: %+v", result.VRFs[0].Peers)
+	}
+}
+
+func TestApplyEVPNStateShapes(t *testing.T) {
+	for name, output := range map[string]string{
+		"nothing":       "",
+		"empty objects": "{}\n{}\n",
+		"text for both": "% No BGP neighbors found in VRF default\n% EVPN is not enabled\n",
+		"a warning":     `{"warning":"No BGP process"}` + "\n{}\n",
+	} {
+		result := FRRBGP{Available: true, VRFs: []snapshot.BGPVRF{}, Warnings: []snapshot.Warning{}}
+		ApplyEVPNState(&result, output)
+		if len(result.VRFs) != 0 || result.EVPNVNIs != nil {
+			t.Errorf("%s: a node with no EVPN should stay as it was, got %+v", name, result)
+		}
+	}
+
+	// Text in place of the summary does not cost the VNIs; an L3 VNI has no
+	// counts; remote VTEPs come as addresses or as objects, in address order.
+	result := FRRBGP{Available: true, VRFs: []snapshot.BGPVRF{}}
+	ApplyEVPNState(&result, `% No BGP neighbors found
+{"4000":{"vni":4000,"type":"L3","vxlanIf":"vx4000","tenantVrf":"red"},
+ "300":{"vni":300,"type":"L2","numMacs":0,"numArpNd":0,"remoteVteps":[{"vtepIp":"192.0.2.20"},"192.0.2.3",{"ip":"192.0.2.3"}]}}`)
+	want := []snapshot.EVPNVNI{
+		{VNI: 300, Type: "L2", MACs: int64p(0), ARPND: int64p(0), RemoteVTEPs: []string{"192.0.2.3", "192.0.2.20"}},
+		{VNI: 4000, Type: "L3", VXLANInterface: "vx4000", TenantVRF: "red", RemoteVTEPs: []string{}},
+	}
+	if !reflect.DeepEqual(result.EVPNVNIs, want) {
+		t.Fatalf("VNIs %+v, want %+v", result.EVPNVNIs, want)
+	}
+
+	// A summary for a VRF the unicast read did not list adds the VRF.
+	result = FRRBGP{Available: true, VRFs: []snapshot.BGPVRF{}}
+	ApplyEVPNState(&result, `{"routerId":"192.0.2.1","as":64512,"peers":{"192.0.2.9":{"remoteAs":64513,"localAs":64512,"state":"Active"}}}`)
+	if len(result.VRFs) != 1 || result.VRFs[0].Name != "default" || result.VRFs[0].LocalAS != 64512 ||
+		len(result.VRFs[0].Peers) != 1 || result.VRFs[0].Peers[0].State != "Active" || result.VRFs[0].Routes == nil {
+		t.Fatalf("VRFs %+v", result.VRFs)
+	}
+}
 
 func TestParseBGPStateCapture(t *testing.T) {
 	result, err := ParseBGPState(capturedBGPState(t))
@@ -261,10 +362,13 @@ func TestFRRBGPCollector(t *testing.T) {
 			t.Fatalf("vtysh must run in the node's frr container, got %s/%s/%s", namespace, pod, container)
 		}
 		commands = append(commands, command)
-		if len(commands) == 1 {
+		switch len(commands) {
+		case 1:
 			return capturedBGPState(t), "", nil
+		case 2:
+			return capturedAdvertised(t), "", nil
 		}
-		return capturedAdvertised(t), "", nil
+		return capturedEVPNState(t), "", nil
 	}
 	collector := NewFRRBGPCollector(factory, slog.Default(), false)
 	result, err := collector.CollectFRRBGP(context.Background(), "worker-a")
@@ -274,6 +378,7 @@ func TestFRRBGPCollector(t *testing.T) {
 	wantCommands := [][]string{
 		bgpStateCommand,
 		{"vtysh", "-c", "show bgp vrf default ipv4 unicast neighbors 192.0.2.1 advertised-routes json"},
+		evpnStateCommand,
 	}
 	if !reflect.DeepEqual(commands, wantCommands) {
 		t.Fatalf("commands %v, want %v", commands, wantCommands)
@@ -281,13 +386,39 @@ func TestFRRBGPCollector(t *testing.T) {
 	if !result.Available || len(result.Warnings) != 0 || len(result.VRFs[0].Peers[0].Advertised) != 1 {
 		t.Fatalf("result %+v", result)
 	}
+	if len(result.EVPNVNIs) != 1 || result.EVPNVNIs[0].TenantVRF != "purple-net" {
+		t.Fatalf("EVPN VNIs %+v", result.EVPNVNIs)
+	}
+
+	// The EVPN read failing costs only the EVPN part.
+	commands = nil
+	factory.exec = func(_ context.Context, _, _, _ string, command []string) (string, string, error) {
+		commands = append(commands, command)
+		switch len(commands) {
+		case 1:
+			return capturedBGPState(t), "", nil
+		case 2:
+			return capturedAdvertised(t), "", nil
+		}
+		return "", "vtysh timed out", errors.New("exit 1")
+	}
+	result, err = collector.CollectFRRBGP(context.Background(), "worker-a")
+	if err != nil || len(result.Warnings) != 1 || result.Warnings[0].Code != snapshot.WarningEVPNStateUnavailable || result.EVPNVNIs != nil {
+		t.Fatalf("expected the unicast answer with an EVPN warning, got %+v, %v", result, err)
+	}
+	if len(result.VRFs[0].Peers[0].Advertised) != 1 {
+		t.Fatalf("the unicast answer should be whole: %+v", result.VRFs[0].Peers)
+	}
 
 	// The advertised read failing costs only the lists.
 	commands = nil
 	factory.exec = func(_ context.Context, _, _, _ string, command []string) (string, string, error) {
 		commands = append(commands, command)
-		if len(commands) == 1 {
+		switch len(commands) {
+		case 1:
 			return capturedBGPState(t), "", nil
+		case 3:
+			return "{}\n{}\n", "", nil
 		}
 		return "", "vtysh timed out", errors.New("exit 1")
 	}

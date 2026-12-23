@@ -35,19 +35,31 @@ type GetBGPStateInput struct {
 
 // GetBGPStateOutput is get_bgp_state's answer.
 type GetBGPStateOutput struct {
-	Node         string        `json:"node"`
-	Live         bool          `json:"live" jsonschema:"true only when this was read from the node just now. false means fixture or placeholder data that says nothing about the node's present state"`
-	Provenance   string        `json:"provenance" jsonschema:"Where the answer came from, in a sentence. Repeat it when you report BGP state"`
-	SourceHealth string        `json:"sourceHealth" jsonschema:"healthy, or degraded when the live read failed"`
-	GeneratedAt  string        `json:"generatedAt,omitempty" jsonschema:"When the answer was produced (RFC 3339)"`
-	Warnings     []Warning     `json:"warnings,omitempty" jsonschema:"LIVE_PROBE_FAILED carries the reason a live read failed. BGP_ADVERTISED_UNAVAILABLE: some peers' advertised lists could not be read and are empty, not known to be empty. BGP_ROUTES_TRUNCATED: the collector cut a list; the counts are still whole"`
-	Available    bool          `json:"available" jsonschema:"false when the node has no frr-k8s pod: FRR does not run there, so it has no BGP sessions. That is an answer, not a failure (unless live is false too, when nothing is known)"`
-	Total        int           `json:"total" jsonschema:"VRFs FRR runs BGP in on the node, before filtering and paging"`
-	Summary      string        `json:"summary" jsonschema:"The result in a sentence or two: sessions up and down, and with prefix whether it is advertised"`
-	VRFs         []BGPVRFState `json:"vrfs"`
-	More         string        `json:"more,omitempty" jsonschema:"Present when VRFs were left out: how to get them"`
-	ConsoleLink  string        `json:"consoleLink" jsonschema:"The node's physical topology in OVN Recon, which draws its VRFs with their BGP state"`
-	NotCovered   string        `json:"notCovered" jsonschema:"What this answer cannot see, and where to look instead"`
+	Node         string         `json:"node"`
+	Live         bool           `json:"live" jsonschema:"true only when this was read from the node just now. false means fixture or placeholder data that says nothing about the node's present state"`
+	Provenance   string         `json:"provenance" jsonschema:"Where the answer came from, in a sentence. Repeat it when you report BGP state"`
+	SourceHealth string         `json:"sourceHealth" jsonschema:"healthy, or degraded when the live read failed"`
+	GeneratedAt  string         `json:"generatedAt,omitempty" jsonschema:"When the answer was produced (RFC 3339)"`
+	Warnings     []Warning      `json:"warnings,omitempty" jsonschema:"LIVE_PROBE_FAILED carries the reason a live read failed. BGP_ADVERTISED_UNAVAILABLE: some peers' advertised lists could not be read and are empty, not known to be empty. BGP_ROUTES_TRUNCATED: the collector cut a list; the counts are still whole. EVPN_STATE_UNAVAILABLE: the EVPN commands could not be run, so l2VpnEvpn peers and evpnVnis are missing, not known to be absent"`
+	Available    bool           `json:"available" jsonschema:"false when the node has no frr-k8s pod: FRR does not run there, so it has no BGP sessions. That is an answer, not a failure (unless live is false too, when nothing is known)"`
+	Total        int            `json:"total" jsonschema:"VRFs FRR runs BGP in on the node, before filtering and paging"`
+	Summary      string         `json:"summary" jsonschema:"The result in a sentence or two: sessions up and down, and with prefix whether it is advertised"`
+	VRFs         []BGPVRFState  `json:"vrfs"`
+	EVPNVNIs     []EVPNVNIState `json:"evpnVnis,omitempty" jsonschema:"The node's EVPN VNIs as zebra reports them (show evpn vni): absent when the node has none. With vrf, only that VRF's. An EVPN session is a peer with addressFamily l2VpnEvpn in vrfs"`
+	More         string         `json:"more,omitempty" jsonschema:"Present when VRFs were left out: how to get them"`
+	ConsoleLink  string         `json:"consoleLink" jsonschema:"The node's physical topology in OVN Recon, which draws its VRFs with their BGP state"`
+	NotCovered   string         `json:"notCovered" jsonschema:"What this answer cannot see, and where to look instead"`
+}
+
+// EVPNVNIState is one EVPN VNI on the node.
+type EVPNVNIState struct {
+	VNI            int64    `json:"vni"`
+	Type           string   `json:"type,omitempty" jsonschema:"L2 (a MAC-VRF: one layer 2 segment) or L3 (an IP-VRF: routing between segments)"`
+	VXLANInterface string   `json:"vxlanInterface,omitempty"`
+	TenantVRF      string   `json:"tenantVrf,omitempty" jsonschema:"The kernel VRF the VNI belongs to: the same name as a vrfs entry and as get_host_routes' vrf"`
+	MACs           *int64   `json:"macs,omitempty" jsonschema:"MAC addresses the VNI holds, local and remote"`
+	ARPND          *int64   `json:"arpNd,omitempty" jsonschema:"ARP and neighbour entries the VNI holds"`
+	RemoteVTEPs    []string `json:"remoteVteps" jsonschema:"Tunnel endpoints the VNI reaches. Empty means no other VTEP has joined it: nothing is reachable over the tunnel"`
 }
 
 // BGPVRFState is one BGP instance on the node.
@@ -109,6 +121,7 @@ The collector runs vtysh in the node's frr-k8s pod at the moment of the call. FR
 
 Reading the answer:
 - Check live first. live false means the collector could not read the node, or runs without a cluster, and what is shown is fixture or placeholder data: say so whenever you report it, and never present it as the node's present state. provenance says which.
+- EVPN: a session carrying EVPN routes is a peer with addressFamily l2VpnEvpn, and evpnVnis lists each VNI with its tenant VRF, MAC and neighbour counts and remote VTEPs. A VNI with no remote VTEP reaches nothing over the tunnel. evpnVnis is absent on a node with no EVPN.
 - available false (with live true) means the node has no frr-k8s pod, so it runs no BGP. That is normal on a cluster, or a node, that advertises nothing.
 - A peer whose state is not Established advertises nothing and learns nothing. prefixesSent 0 on an Established session means the session is up and nothing is selected for advertisement.
 - Pass prefix (an address or CIDR) to ask about one network: advertised and the BGP table are narrowed to it and summary says to which peers it is advertised.
@@ -225,6 +238,31 @@ func getBGPState(ctx context.Context, d deps, input GetBGPStateInput) (GetBGPSta
 		}
 	}
 	output.Summary = tally.summary(payload, live, len(vrfs))
+	wantedVRF := strings.TrimSpace(input.VRF)
+	lonely := 0
+	for _, vni := range payload.EVPNVNIs {
+		if wantedVRF != "" && vni.TenantVRF != wantedVRF {
+			continue
+		}
+		remote := vni.RemoteVTEPs
+		if remote == nil {
+			remote = []string{}
+		}
+		if len(remote) == 0 {
+			lonely++
+		}
+		output.EVPNVNIs = append(output.EVPNVNIs, EVPNVNIState{
+			VNI: vni.VNI, Type: vni.Type, VXLANInterface: vni.VXLANInterface, TenantVRF: vni.TenantVRF,
+			MACs: vni.MACs, ARPND: vni.ARPND, RemoteVTEPs: remote,
+		})
+	}
+	if count := len(output.EVPNVNIs); count > 0 {
+		output.Summary += fmt.Sprintf(" %d EVPN VNIs", count)
+		if lonely > 0 {
+			output.Summary += fmt.Sprintf(", %d with no remote VTEP", lonely)
+		}
+		output.Summary += "."
+	}
 	return output, nil
 }
 

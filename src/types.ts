@@ -1078,7 +1078,7 @@ export interface BgpAdvertisedRoute {
 export interface BgpPeerRuntime {
     /** An address, or an interface name for an unnumbered session. */
     address: string;
-    /** `ipv4Unicast`, `ipv6Unicast`, or another family FRR prints (`l2VpnEvpn`). */
+    /** `ipv4Unicast`, `ipv6Unicast`, `l2VpnEvpn` (the EVPN family), or another family FRR prints. */
     addressFamily: string;
     hostname?: string;
     remoteAs: number;
@@ -1137,12 +1137,34 @@ export interface BgpVrfRuntime {
 export interface FrrBgpResponse {
     /** `sourceHealth` "healthy" when live, "degraded" on LIVE_PROBE_FAILED. */
     metadata: LogicalTopologyMetadata;
-    /** LIVE_PROBE_FAILED, BGP_ADVERTISED_UNAVAILABLE, BGP_ROUTES_TRUNCATED. */
+    /** LIVE_PROBE_FAILED, BGP_ADVERTISED_UNAVAILABLE, BGP_ROUTES_TRUNCATED, EVPN_STATE_UNAVAILABLE. */
     warnings: LogicalTopologyWarning[];
     /** False when the node has no frr-k8s pod (a healthy answer), or after a failed probe with no fixture. */
     available: boolean;
     /** `default` first, then by name. */
     vrfs: BgpVrfRuntime[];
+    /**
+     * Every VNI zebra knows on the node, by number (`show evpn vni json`, ovn-recon-az0.12).
+     * Absent on a node with none, after EVPN_STATE_UNAVAILABLE, and from a collector older
+     * than the read: absent never means "this node has no VNI".
+     */
+    evpnVnis?: EvpnVniRuntime[];
+}
+
+/** One EVPN VNI as zebra reports it. */
+export interface EvpnVniRuntime {
+    vni: number;
+    /** `L2` (a MAC-VRF) or `L3` (an IP-VRF). */
+    type?: string;
+    vxlanInterface?: string;
+    /** The kernel VRF the VNI belongs to, spelled as `BgpVrfRuntime.name`. */
+    tenantVrf?: string;
+    /** MAC addresses the VNI holds, local and remote. */
+    macs?: number;
+    /** ARP and neighbour entries the VNI holds. */
+    arpNd?: number;
+    /** The tunnel endpoints the VNI reaches, in address order. */
+    remoteVteps: string[];
 }
 
 // Host routes contract: the response of GET /api/v1/host/routes/<node>

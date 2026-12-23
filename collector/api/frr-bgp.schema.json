@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/dlbewley/ovn-recon/collector/api/frr-bgp.schema.json",
   "title": "FRRBGPResponse",
-  "description": "Payload from GET /api/v1/frr/bgp/{node} (ovn-recon-az0.4): what the node's FRR is doing, parsed from vtysh run in the `frr` container of the node's frr-k8s pod. One exec reads `show bgp vrf all summary json`, `show bgp vrf all ipv4 unicast json` and `show bgp vrf all ipv6 unicast json`; a second reads `show bgp vrf <vrf> <ipv4|ipv6> unicast neighbors <peer> advertised-routes json` for each Established unicast session. The FRR-K8s objects say what is configured and whether a session is up; this says what was sent and learned. Read live on every request (a memo of a few seconds aside), never cached.",
+  "description": "Payload from GET /api/v1/frr/bgp/{node} (ovn-recon-az0.4): what the node's FRR is doing, parsed from vtysh run in the `frr` container of the node's frr-k8s pod. One exec reads `show bgp vrf all summary json`, `show bgp vrf all ipv4 unicast json` and `show bgp vrf all ipv6 unicast json`; a second reads `show bgp vrf <vrf> <ipv4|ipv6> unicast neighbors <peer> advertised-routes json` for each Established unicast session. A third reads `show bgp l2vpn evpn summary json` and `show evpn vni json` (ovn-recon-az0.12): the EVPN peers join their VRF's `peers` with `addressFamily` `l2VpnEvpn`, and the VNIs are `evpnVnis`. The FRR-K8s objects say what is configured and whether a session is up; this says what was sent and learned. Read live on every request (a memo of a few seconds aside), never cached.",
   "type": "object",
   "required": [
     "metadata",
@@ -45,7 +45,7 @@
       "additionalProperties": false
     },
     "warnings": {
-      "description": "`LIVE_PROBE_FAILED`: vtysh could not be run on the node; the answer is the node's fixture or empty, not live state. `BGP_ADVERTISED_UNAVAILABLE`: the advertised routes of some or all peers could not be read. `BGP_ROUTES_TRUNCATED`: a table or an advertised list was cut.",
+      "description": "`LIVE_PROBE_FAILED`: vtysh could not be run on the node; the answer is the node's fixture or empty, not live state. `BGP_ADVERTISED_UNAVAILABLE`: the advertised routes of some or all peers could not be read. `BGP_ROUTES_TRUNCATED`: a table or an advertised list was cut. `EVPN_STATE_UNAVAILABLE`: the EVPN commands could not be run; the l2vpn evpn peers and `evpnVnis` are missing, not known to be absent.",
       "type": "array",
       "items": {
         "type": "object",
@@ -110,7 +110,7 @@
                   "type": "string"
                 },
                 "addressFamily": {
-                  "description": "The summary's key: ipv4Unicast, ipv6Unicast, or another family FRR prints (l2VpnEvpn), passed through.",
+                  "description": "The summary's key: ipv4Unicast, ipv6Unicast, l2VpnEvpn (the EVPN family, also read with `show bgp l2vpn evpn summary json`), or another family FRR prints, passed through.",
                   "type": "string"
                 },
                 "hostname": {
@@ -277,6 +277,53 @@
             "description": "How many prefixes the table holds, cut or not.",
             "type": "integer",
             "minimum": 0
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "evpnVnis": {
+      "description": "Every VNI zebra knows on the node, by number, from `show evpn vni json`. Absent on a node with none (and after `EVPN_STATE_UNAVAILABLE`).",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "vni",
+          "remoteVteps"
+        ],
+        "properties": {
+          "vni": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "type": {
+            "description": "`L2` (a MAC-VRF) or `L3` (an IP-VRF).",
+            "type": "string"
+          },
+          "vxlanInterface": {
+            "description": "The VXLAN device carrying the VNI (FRR's `vxlanIf`).",
+            "type": "string"
+          },
+          "tenantVrf": {
+            "description": "The kernel VRF the VNI belongs to, spelled as `vrfs[].name` and the host routes' `vrf`: it ties the VNI to a VRF with no naming rule.",
+            "type": "string"
+          },
+          "macs": {
+            "description": "MAC addresses the VNI holds, local and remote (FRR's `numMacs`).",
+            "type": "integer",
+            "minimum": 0
+          },
+          "arpNd": {
+            "description": "ARP and neighbour entries the VNI holds (FRR's `numArpNd`).",
+            "type": "integer",
+            "minimum": 0
+          },
+          "remoteVteps": {
+            "description": "The tunnel endpoints the VNI reaches, in address order.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         },
         "additionalProperties": false

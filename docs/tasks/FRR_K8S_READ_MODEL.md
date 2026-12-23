@@ -306,6 +306,26 @@ As built (`az0.8`), the VRF drawer's EVPN section (`topology/evpn.ts`):
 - An underlay prefix inside a VTEP CIDR, or equal to the VTEP's address on the node, is
   marked "VTEP address (underlay)" with the interface holding it.
 
+As built (`az0.12`), FRR's own EVPN state, through the collector:
+
+- `GET /api/v1/frr/bgp/<node>` runs a third exec, `show bgp l2vpn evpn summary json` and
+  `show evpn vni json`. The EVPN peers join their VRF's `peers` as `addressFamily`
+  `l2VpnEvpn`; the VNIs are `evpnVnis` (number, type, VXLAN device, `tenantVrf`, MAC and
+  ARP/ND counts, remote VTEPs), left out on a node with none. The exec failing costs only
+  this part (`EVPN_STATE_UNAVAILABLE`).
+- The drawer's EVPN section adds two observed rows when the answer is live
+  (`vrfEvpnRuntime`): "EVPN Sessions" (every `l2VpnEvpn` peer: state, uptime, sent,
+  received, dropped; the counts are the session's, for every EVPN network of the node)
+  and "VNIs in FRR" (the VNIs whose `tenantVrf` is this VRF; one with no `tenantVrf` is
+  taken by its number). A VNI with no remote VTEP, or one the network does not declare,
+  is marked.
+- An answer with no `evpnVnis` says nothing about VNIs (no VNI on the node, or a
+  collector older than the read), so the row is left out and never reads "none". With
+  the read failed the section says "Not read" and why; with the collector off it is
+  exactly the `az0.8` section.
+- The Session VRF, Underlay Prefixes and unicast counters of the BGP section are
+  unchanged: they count the IPv4 and IPv6 unicast families only.
+
 As built (`az0.11`), three more findings on the VRF, each quiet unless FRRConfiguration is read:
 
 - `bgp-vrf-no-uplink`: a VRF-lite router with a neighbour in a VRF that holds only its

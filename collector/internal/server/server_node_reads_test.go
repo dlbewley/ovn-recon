@@ -115,6 +115,10 @@ func TestFRRBGPLiveAnswer(t *testing.T) {
 	if raw := rr.Body.String(); !strings.Contains(raw, `"warnings":[]`) {
 		t.Fatalf("warnings should encode as []: %s", raw)
 	}
+	// A node with no EVPN: the field is left out, not sent empty.
+	if raw := rr.Body.String(); strings.Contains(raw, "evpnVnis") || strings.Contains(raw, "l2VpnEvpn") {
+		t.Fatalf("a node with no EVPN should not carry EVPN fields: %s", raw)
+	}
 
 	// A second request within the memo does not exec again; a later one does.
 	getNodeRead[snapshot.FRRBGPResponse](t, s, "/api/v1/frr/bgp/worker-1")
@@ -125,6 +129,29 @@ func TestFRRBGPLiveAnswer(t *testing.T) {
 	getNodeRead[snapshot.FRRBGPResponse](t, s, "/api/v1/frr/bgp/worker-1")
 	if collector.calls != 2 {
 		t.Fatalf("expected a fresh probe after the memo, got %d", collector.calls)
+	}
+}
+
+// A node running EVPN answers with the l2vpn evpn peer among its VRF's
+// peers and its VNIs (ovn-recon-az0.12).
+func TestFRRBGPLiveAnswerWithEVPN(t *testing.T) {
+	live := liveBGP()
+	count := int64(2)
+	live.VRFs[0].Peers = append(live.VRFs[0].Peers, snapshot.BGPPeer{Address: "192.0.2.160", AddressFamily: snapshot.BGPL2VPNEVPN,
+		RemoteAS: 64513, LocalAS: 65002, State: "Established", PrefixesSent: &count, Advertised: []snapshot.BGPAdvertisedRoute{}})
+	live.EVPNVNIs = []snapshot.EVPNVNI{{VNI: 300, Type: "L2", VXLANInterface: "evx4.bec79cb6", TenantVRF: "purple-net",
+		MACs: &count, ARPND: &count, RemoteVTEPs: []string{"192.0.2.160"}}}
+	s := newNodeReadsServer(&fakeBGPCollector{result: live}, nil, []string{"worker-1"})
+
+	rr, payload := getNodeRead[snapshot.FRRBGPResponse](t, s, "/api/v1/frr/bgp/worker-1")
+	if rr.Code != http.StatusOK || len(payload.EVPNVNIs) != 1 || payload.EVPNVNIs[0].TenantVRF != "purple-net" || payload.EVPNVNIs[0].RemoteVTEPs[0] != "192.0.2.160" {
+		t.Fatalf("status %d, VNIs %+v", rr.Code, payload.EVPNVNIs)
+	}
+	if peers := payload.VRFs[0].Peers; len(peers) != 2 || peers[1].AddressFamily != "l2VpnEvpn" || *peers[1].PrefixesSent != 2 {
+		t.Fatalf("peers %+v", peers)
+	}
+	if raw := rr.Body.String(); !strings.Contains(raw, `"evpnVnis":[{"vni":300,"type":"L2"`) {
+		t.Fatalf("unexpected encoding: %s", raw)
 	}
 }
 

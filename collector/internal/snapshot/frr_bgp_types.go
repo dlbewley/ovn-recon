@@ -22,13 +22,19 @@ const (
 	// WarningBGPAdvertisedUnavailable: the advertised routes of one or more
 	// peers could not be read; their lists are empty, not known to be.
 	WarningBGPAdvertisedUnavailable = "BGP_ADVERTISED_UNAVAILABLE"
+	// WarningEVPNStateUnavailable: the EVPN commands could not be run; the
+	// l2vpn evpn peers and evpnVnis are missing, not known to be absent.
+	WarningEVPNStateUnavailable = "EVPN_STATE_UNAVAILABLE"
 )
 
 // BGP address families as FRR's summary keys them. Any other key FRR
-// prints (l2VpnEvpn, for one) is passed through on a peer as it is.
+// prints is passed through on a peer as it is.
 const (
 	BGPIPv4Unicast = "ipv4Unicast"
 	BGPIPv6Unicast = "ipv6Unicast"
+	// BGPL2VPNEVPN is the EVPN family: a peer in it carries the MAC and IP
+	// routes of every EVPN network of the node (ovn-recon-az0.12).
+	BGPL2VPNEVPN = "l2VpnEvpn"
 )
 
 // FRRBGPResponse is one node's BGP runtime state.
@@ -41,6 +47,26 @@ type FRRBGPResponse struct {
 	// VRFs holds every VRF FRR runs BGP in, the default VRF first, then by
 	// name. Empty, never absent.
 	VRFs []BGPVRF `json:"vrfs"`
+	// EVPNVNIs is every VNI zebra knows, by number, from `show evpn vni
+	// json` (ovn-recon-az0.12). Absent on a node with none.
+	EVPNVNIs []EVPNVNI `json:"evpnVnis,omitempty"`
+}
+
+// EVPNVNI is one VNI of `show evpn vni json`: what the node learned over
+// the tunnel. TenantVRF is the kernel VRF, which ties the VNI to a network
+// at runtime with no naming rule.
+type EVPNVNI struct {
+	VNI int64 `json:"vni"`
+	// Type is L2 (a MAC-VRF) or L3 (an IP-VRF).
+	Type           string `json:"type,omitempty"`
+	VXLANInterface string `json:"vxlanInterface,omitempty"`
+	TenantVRF      string `json:"tenantVrf,omitempty"`
+	// MACs and ARPND count what an L2 VNI holds, local and remote.
+	MACs  *int64 `json:"macs,omitempty"`
+	ARPND *int64 `json:"arpNd,omitempty"`
+	// RemoteVTEPs is the tunnel endpoints the VNI reaches, in address
+	// order. Empty, never absent.
+	RemoteVTEPs []string `json:"remoteVteps"`
 }
 
 // BGPVRF is one BGP instance: FRR names it for the kernel VRF, and

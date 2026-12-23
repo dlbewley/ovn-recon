@@ -129,6 +129,7 @@ func TestFRRBGPSchemaMatchesGoTypes(t *testing.T) {
 		{"advertised", schemaAt(t, peer, "properties", "advertised", "items"), reflect.TypeOf(BGPAdvertisedRoute{})},
 		{"route", route, reflect.TypeOf(BGPRoute{})},
 		{"path", schemaAt(t, route, "properties", "paths", "items"), reflect.TypeOf(BGPPath{})},
+		{"evpnVni", schemaAt(t, schema, "properties", "evpnVnis", "items"), reflect.TypeOf(EVPNVNI{})},
 	})
 	version := stringsOf(schemaAt(t, schema, "properties", "metadata", "properties", "schemaVersion")["enum"])
 	if !reflect.DeepEqual(version, []string{FRRBGPSchemaVersion}) {
@@ -158,6 +159,10 @@ func TestFRRBGPResponsesConformToSchema(t *testing.T) {
 				Metric: &number, LocalPref: &number, SourceVRF: "default",
 			}}}},
 		}},
+		EVPNVNIs: []EVPNVNI{
+			{VNI: 300, Type: "L2", VXLANInterface: "vxlan300", TenantVRF: "red", MACs: &number, ARPND: &number, RemoteVTEPs: []string{"192.0.2.160"}},
+			{VNI: 301, RemoteVTEPs: []string{}},
+		},
 	}
 	assertConforms(t, schema, "full response", full)
 
