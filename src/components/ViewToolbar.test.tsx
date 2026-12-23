@@ -122,6 +122,16 @@ describe('ViewToolbar', () => {
         expect(toolbarButton(container, 'More actions')).toBeNull();
     });
 
+    it('lists a view\'s own actions in the overflow menu, with or without JSON', async () => {
+        const onClick = jest.fn();
+        await render({ json: undefined, actions: [{ id: 'copy', label: 'Make a copy', onClick }] });
+        act(() => toolbarButton(container, 'More actions')!.click());
+        expect(Array.from(document.querySelectorAll('button')).some((button) => button.textContent === 'View JSON')).toBe(false);
+        const item = document.querySelector<HTMLElement>('[data-testid="view-action-copy"]');
+        act(() => (item?.querySelector('button') ?? item)!.click());
+        expect(onClick).toHaveBeenCalledTimes(1);
+    });
+
     it('opens the raw JSON from the overflow menu', async () => {
         await render();
         act(() => toolbarButton(container, 'More actions')!.click());

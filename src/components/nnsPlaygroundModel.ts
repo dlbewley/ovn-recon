@@ -315,6 +315,38 @@ const nothingFound = (walk: Walk): string => {
     return `No ${NNS_KIND} found: the text holds ${kinds.join(', ')}.`;
 };
 
+/**
+ * What a page hands the playground through the router's location state, so a node's
+ * documents are in the editor when it opens. Never in the URL.
+ */
+export interface PlaygroundHandoff {
+    playgroundText: string;
+}
+
+export const handoffTextOf = (state: unknown): string | undefined => {
+    const text = isMapping(state) ? state.playgroundText : undefined;
+    return typeof text === 'string' && text.trim() !== '' ? text : undefined;
+};
+
+/** A watched object as a document to read and edit: its type stated, the server's bookkeeping left out. */
+const asDocument = (object: object, apiVersion: string, kind: string): Mapping => {
+    const { apiVersion: givenVersion, kind: givenKind, metadata, ...rest } = object as Mapping;
+    const { managedFields, ...kept } = isMapping(metadata) ? metadata : {};
+    void managedFields;
+    return { apiVersion: givenVersion ?? apiVersion, kind: givenKind ?? kind, metadata: kept, ...rest };
+};
+
+/**
+ * The text for one node of this cluster and the networks drawn on it: one YAML
+ * document each, the node first, as `parsePlaygroundInput` reads them back.
+ */
+export const playgroundTextOf = (nns: NodeNetworkState, networks: PlaygroundNetworks = NO_NETWORKS): string => [
+    asDocument(nns, NNS_API_VERSION, NNS_KIND),
+    ...networks.cudns.map((network) => asDocument(network, 'k8s.ovn.org/v1', 'ClusterUserDefinedNetwork')),
+    ...networks.udns.map((network) => asDocument(network, 'k8s.ovn.org/v1', 'UserDefinedNetwork')),
+    ...networks.nads.map((network) => asDocument(network, 'k8s.cni.cncf.io/v1', 'NetworkAttachmentDefinition')),
+].map((doc) => yaml.dump(doc, { schema: yaml.CORE_SCHEMA, noRefs: true, lineWidth: -1 })).join('---\n');
+
 export const parsePlaygroundInput = (text: string): PlaygroundParse => {
     if (text.trim() === '') return { ok: true, nodes: [], networks: NO_NETWORKS, notes: [] };
 

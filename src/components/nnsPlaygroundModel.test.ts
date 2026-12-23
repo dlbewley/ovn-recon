@@ -4,7 +4,14 @@ import * as yaml from 'js-yaml';
 
 import { buildGraphContext } from '../topology/context';
 import type { NodeNetworkState } from '../types';
-import { networkCount, NO_NETWORKS, parsePlaygroundInput, PlaygroundParse } from './nnsPlaygroundModel';
+import {
+    handoffTextOf,
+    networkCount,
+    NO_NETWORKS,
+    parsePlaygroundInput,
+    PlaygroundParse,
+    playgroundTextOf,
+} from './nnsPlaygroundModel';
 
 const FIXTURE_DIR = path.resolve(__dirname, '../../test/fixtures/nns');
 
@@ -375,6 +382,39 @@ describe('nnsPlaygroundModel (ovn-recon-jdc.2)', () => {
         it('lets a NAD whose config is not JSON through: the graph reads it as it reads a live one', () => {
             const nad = { kind: 'NetworkAttachmentDefinition', metadata: { name: 'x', namespace: 'd' }, spec: { config: 'not json' } };
             expect(okOf(parseObject({ kind: 'List', items: [nns('a'), nad] })).networks.nads).toHaveLength(1);
+        });
+    });
+
+    describe('the text handed over from a node (ovn-recon-jdc.6)', () => {
+        const items = <T>(dir: string): T[] => (JSON.parse(
+            fs.readFileSync(path.resolve(__dirname, '../../test/fixtures', dir, 'cluster-localnet-coverage.json'), 'utf8'),
+        ) as { items: T[] }).items;
+
+        it('reads back as the same node and networks, the node first', () => {
+            const [node] = items<NodeNetworkState>('nns');
+            const networks = { cudns: items<never>('cudn'), udns: [], nads: items<never>('nad') };
+            const text = playgroundTextOf(node, networks);
+            expect(text.startsWith('apiVersion: nmstate.io/v1beta1\nkind: NodeNetworkState\n')).toBe(true);
+            const result = okOf(parsePlaygroundInput(text));
+            expect(result.nodes).toEqual([{ name: node.metadata?.name, nns: node }]);
+            expect(result.networks).toEqual(networks);
+            expect(result.notes).toEqual([]);
+        });
+
+        it('states the type a watched list item lacks, and leaves managedFields out', () => {
+            const bare = { metadata: { name: 'n', managedFields: [{ manager: 'x' }] }, status: { currentState: { interfaces: [] } } };
+            const text = playgroundTextOf(bare as NodeNetworkState);
+            expect(text).toContain('kind: NodeNetworkState');
+            expect(text).not.toContain('managedFields');
+            expect(okOf(parsePlaygroundInput(text)).nodes[0].name).toBe('n');
+        });
+
+        it('takes the text from location state, and nothing else', () => {
+            expect(handoffTextOf({ playgroundText: 'a: 1' })).toBe('a: 1');
+            expect(handoffTextOf({ playgroundText: '  ' })).toBeUndefined();
+            expect(handoffTextOf({ playgroundText: 3 })).toBeUndefined();
+            expect(handoffTextOf(null)).toBeUndefined();
+            expect(handoffTextOf('text')).toBeUndefined();
         });
     });
 });

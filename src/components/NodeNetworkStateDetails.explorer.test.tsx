@@ -4,7 +4,9 @@ import * as React from 'react';
 import { createRoot, Root } from 'react-dom/client';
 import { act } from 'react';
 
-import { nodePhysicalPath, nodeRoutesPath } from '../routes';
+import { nodePhysicalPath, nodeRoutesPath, playgroundPath } from '../routes';
+import { handoffTextOf, parsePlaygroundInput } from './nnsPlaygroundModel';
+import { toolbarButton } from './viewToolbarTestUtils';
 import { NodeNetworkState } from '../types';
 import { collectorRouting } from './bgpTesting';
 import { NodeNetworkStateBody, NodeRoutesBody } from './NodeNetworkStateDetails';
@@ -87,6 +89,28 @@ describe('node physical views in the explorer', () => {
             expect(container.textContent).not.toContain('OVN Recon - Network Topology');
             // The graph itself is there: its interfaces are drawn.
             expect(container.textContent).toContain('br-ex');
+        });
+
+        it('opens the playground with a copy of the node, from More actions (ovn-recon-jdc.6)', async () => {
+            render(nodePhysicalPath('worker-1'), <NodeNetworkStateBody name="worker-1" inExplorer />);
+            await act(async () => toolbarButton(container, 'More actions')!.click());
+            const item = document.querySelector<HTMLElement>('[data-testid="view-action-open-in-playground"]');
+            expect(item?.textContent).toContain('Open in playground');
+            await act(async () => (item?.querySelector('button') ?? item)!.click());
+
+            expect(current().pathname).toBe(playgroundPath());
+            // The text rides in the location's state, never the URL.
+            expect(current().search).toBe('');
+            const text = handoffTextOf(current().location.state);
+            expect(text).toContain('kind: NodeNetworkState');
+            expect(text).not.toContain('managedFields');
+            const parsed = parsePlaygroundInput(text ?? '');
+            expect(parsed.ok && parsed.nodes.map((node) => node.name)).toEqual([mockNns?.metadata?.name]);
+        });
+
+        it('offers the playground only in the explorer', () => {
+            render(nodePhysicalPath('worker-1'), <NodeNetworkStateBody name="worker-1" />);
+            expect(toolbarButton(container, 'More actions')).toBeNull();
         });
 
         it('leaves the routed page as it was', () => {

@@ -44,7 +44,7 @@ import { edgeAppearance } from '../topology/edgeStyles';
 import { BADGE_TONE_COLOR, STATUS_STYLE, SURFACE } from '../topology/palette';
 import { NodeStatusIcon } from '../topology/statusIcon';
 import { PhysicalLegend } from './GraphLegend';
-import ViewToolbar from './ViewToolbar';
+import ViewToolbar, { ViewAction } from './ViewToolbar';
 import { buildFlowGraph, flowPath } from '../topology/flowPath';
 import { useSelectionDeepLink } from './useSelectParam';
 import {
@@ -116,6 +116,8 @@ interface NodeVisualizationProps {
      * node's own, and nothing in the drawer links to a console page.
      */
     detached?: boolean;
+    /** Items for the toolbar's "More actions" menu, from the host that knows where they lead. */
+    moreActions?: ViewAction[];
 }
 
 const ALL_NODE_NETWORK_STATES = {
@@ -183,7 +185,7 @@ const NodeVisualization: React.FC<NodeVisualizationProps> = ({
     otherNodeEnactments = NO_ENACTMENTS, vteps = NO_VTEPS, nodeVtepsAnnotation,
     nodeMasqueradeSubnetAnnotation,
     sriovNodeState, bgp, hideHostSelect: hideHostSelectProp = false, plain = false,
-    collectorEnabled: collectorEnabledProp = false, detached = false
+    collectorEnabled: collectorEnabledProp = false, detached = false, moreActions
 }) => {
     const hideHostSelect = hideHostSelectProp || detached;
     const collectorEnabled = collectorEnabledProp && !detached;
@@ -1129,6 +1131,7 @@ const NodeVisualization: React.FC<NodeVisualizationProps> = ({
                                     ]}
                                     zoom={{ onZoomOut: handleZoomOut, onZoomIn: handleZoomIn, onReset: handleResetZoom }}
                                     legend={<PhysicalLegend />}
+                                    actions={moreActions}
                                 />
                             </div>
                             <svg
