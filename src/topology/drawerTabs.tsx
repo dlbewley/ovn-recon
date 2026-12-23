@@ -8,7 +8,7 @@ import { TopologyEdge } from '../components/nodeVisualizationModel';
 import { useIsDarkTheme } from '../components/useIsDarkTheme';
 import type { Finding } from '../insights/types';
 import { FindingsSection } from '../insights/ui/FindingsViews';
-import { ConsoleLink, LinkOutProvider, SecondaryLinks } from '../linkOut/LinkOut';
+import { ConsoleLink, LinkOutProvider, SecondaryLinks, useLinkOutsOff } from '../linkOut/LinkOut';
 import { LinkTarget, resourceTarget } from '../linkOut/registry';
 import { Interface } from '../types';
 import { GraphContext } from './context';
@@ -149,7 +149,8 @@ export const elsewhereTarget = (node: NodeViewModel, ctx: GraphContext): LinkTar
 const ElsewhereLinks: React.FC<{ node: NodeViewModel; ctx: GraphContext }> = ({ node, ctx }) => {
     const owner = ownerTarget(node, ctx);
     const elsewhere = elsewhereTarget(node, ctx);
-    if (!owner && !elsewhere) return null;
+    const linksOff = useLinkOutsOff();
+    if (linksOff || (!owner && !elsewhere)) return null;
     return (
         <div
             data-testid="elsewhere-links"
