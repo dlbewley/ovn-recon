@@ -156,6 +156,57 @@ class Regression(unittest.TestCase):
         self.assertTrue(any("REMOVED" in p for p in verify.check_regression(old, new)))
 
 
+class Lifecycle(unittest.TestCase):
+    def catalog(self, head="v1.0.1"):
+        return catalog(entries(("v1.0.0",), (head, "v1.0.0")), channel="stable")
+
+    def doc(self, **version):
+        v = {"name": "1.0",
+             "phases": [{"name": "Community support", "startDate": "2026-08-18", "endDate": "2099-12-31"}],
+             "platformCompatibility": [{"name": "openshift", "versions": ["4.22", "5.0"]}]}
+        v.update(version)
+        return [{"schema": verify.LIFECYCLE_SCHEMA, "package": "ovn-recon-operator", "versions": [v]}]
+
+    def test_head_stream_with_an_entry_is_sound(self):
+        self.assertEqual(verify.check_lifecycle(self.catalog(), self.doc()), [])
+
+    def test_prerelease_head_is_in_its_release_stream(self):
+        self.assertEqual(verify.stream_of(P + "v1.0.9-a7"), "1.0")
+        self.assertEqual(verify.check_lifecycle(self.catalog("v1.0.1-a1"), self.doc()), [])
+
+    def test_new_stream_without_an_entry_is_a_problem(self):
+        problems = verify.check_lifecycle(self.catalog("v1.1.0"), self.doc())
+        self.assertTrue(any("stream 1.1" in p and "no entry" in p for p in problems))
+
+    def test_entry_without_openshift_versions_is_a_problem(self):
+        problems = verify.check_lifecycle(self.catalog(), self.doc(platformCompatibility=[]))
+        self.assertTrue(any("platformCompatibility" in p for p in problems))
+
+    def test_patch_version_as_a_name_is_a_problem(self):
+        problems = verify.check_lifecycle(self.catalog(), self.doc(name="1.0.1"))
+        self.assertTrue(any("MAJOR.MINOR" in p for p in problems))
+
+    def test_phases_must_be_dated_and_contiguous(self):
+        gap = [{"name": "a", "startDate": "2026-01-01", "endDate": "2026-06-30"},
+               {"name": "b", "startDate": "2026-07-02", "endDate": "2026-12-31"}]
+        self.assertTrue(any("day after" in p for p in verify.check_lifecycle(self.catalog(), self.doc(phases=gap))))
+        self.assertTrue(any("at least one phase" in p
+                            for p in verify.check_lifecycle(self.catalog(), self.doc(phases=[]))))
+        bad = [{"name": "a", "startDate": "2026-01-01", "endDate": "open"}]
+        self.assertTrue(any("YYYY-MM-DD" in p for p in verify.check_lifecycle(self.catalog(), self.doc(phases=bad))))
+
+    def test_two_documents_or_another_package_is_a_problem(self):
+        self.assertTrue(any("exactly 1" in p for p in verify.check_lifecycle(self.catalog(), self.doc() * 2)))
+        other = self.doc()
+        other[0]["package"] = "operator"
+        self.assertTrue(any("package" in p for p in verify.check_lifecycle(self.catalog(), other)))
+
+    def test_committed_lifecycle_matches_the_committed_catalog(self):
+        pkg = os.path.join(os.path.dirname(__file__), "..", "catalog", "ovn-recon-operator")
+        self.assertEqual(verify.check_lifecycle(verify.load(os.path.join(pkg, "catalog.json")),
+                                                verify.load(os.path.join(pkg, "lifecycle.json"))), [])
+
+
 class Prune(unittest.TestCase):
     def test_head_accounts_for_skips(self):
         chan = simulate(["v1.0.3", "v1.0.4-a0", "v1.0.4-a1"])
