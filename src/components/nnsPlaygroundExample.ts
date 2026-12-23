@@ -82,4 +82,23 @@ status:
           next-hop-address: 192.0.2.1
           next-hop-interface: br-ex
           table-id: 254
+---
+# A network pasted beside the node is drawn on it: this one rides the physnet-vm mapping.
+apiVersion: k8s.ovn.org/v1
+kind: ClusterUserDefinedNetwork
+metadata:
+  name: vm-network
+spec:
+  namespaceSelector:
+    matchLabels:
+      network/vm: ""
+  network:
+    topology: Localnet
+    localnet:
+      role: Secondary
+      physicalNetworkName: physnet-vm
+      vlan:
+        mode: Access
+        access:
+          id: 200
 `;

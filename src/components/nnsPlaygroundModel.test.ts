@@ -4,7 +4,7 @@ import * as yaml from 'js-yaml';
 
 import { buildGraphContext } from '../topology/context';
 import type { NodeNetworkState } from '../types';
-import { parsePlaygroundInput, PlaygroundParse } from './nnsPlaygroundModel';
+import { networkCount, NO_NETWORKS, parsePlaygroundInput, PlaygroundParse } from './nnsPlaygroundModel';
 
 const FIXTURE_DIR = path.resolve(__dirname, '../../test/fixtures/nns');
 
@@ -68,9 +68,9 @@ describe('nnsPlaygroundModel (ovn-recon-jdc.2)', () => {
 
     describe('what is accepted', () => {
         it('reads blank input as no nodes', () => {
-            expect(parsePlaygroundInput('')).toEqual({ ok: true, nodes: [], notes: [] });
-            expect(parsePlaygroundInput('  \n\t\n')).toEqual({ ok: true, nodes: [], notes: [] });
-            expect(parsePlaygroundInput('# nothing yet\n---\n---\n')).toEqual({ ok: true, nodes: [], notes: [] });
+            expect(parsePlaygroundInput('')).toEqual({ ok: true, nodes: [], networks: NO_NETWORKS, notes: [] });
+            expect(parsePlaygroundInput('  \n\t\n')).toEqual({ ok: true, nodes: [], networks: NO_NETWORKS, notes: [] });
+            expect(parsePlaygroundInput('# nothing yet\n---\n---\n')).toEqual({ ok: true, nodes: [], networks: NO_NETWORKS, notes: [] });
         });
 
         it('reads each item of a List, in order', () => {
@@ -96,7 +96,7 @@ describe('nnsPlaygroundModel (ovn-recon-jdc.2)', () => {
                 items: [nns('worker-0'), { kind: 'Node', metadata: { name: 'worker-0' } }],
             }));
             expect(result.nodes.map((node) => node.name)).toEqual(['worker-0']);
-            expect(result.notes).toEqual(['Ignored a Node named "worker-0": only NodeNetworkState is drawn.']);
+            expect(result.notes).toEqual(['Ignored a Node named "worker-0": it is not a kind the graph reads.']);
         });
 
         it('reads several documents and skips empty ones', () => {
@@ -189,23 +189,23 @@ describe('nnsPlaygroundModel (ovn-recon-jdc.2)', () => {
     });
 
     describe('other kinds', () => {
-        const cudn = { kind: 'ClusterUserDefinedNetwork', metadata: { name: 'foo' } };
+        const pod = { kind: 'Pod', metadata: { name: 'foo' } };
 
         it('ignores another kind beside a NodeNetworkState, with a note', () => {
-            const text = [yaml.dump(cudn), yaml.dump(nns('a')), yaml.dump({ kind: 'Node' })].join('---\n');
+            const text = [yaml.dump(pod), yaml.dump(nns('a')), yaml.dump({ kind: 'Node' })].join('---\n');
             const result = okOf(parsePlaygroundInput(text));
             expect(result.nodes.map((node) => node.name)).toEqual(['a']);
             expect(result.notes).toEqual([
-                'Ignored a ClusterUserDefinedNetwork named "foo": only NodeNetworkState is drawn.',
-                'Ignored a Node: only NodeNetworkState is drawn.',
+                'Ignored a Pod named "foo": it is not a kind the graph reads.',
+                'Ignored a Node: it is not a kind the graph reads.',
             ]);
         });
 
         it('says what was found when no document is a NodeNetworkState', () => {
-            const text = [yaml.dump(cudn), yaml.dump({ kind: 'Node' }), yaml.dump({ kind: 'Node' })].join('---\n');
+            const text = [yaml.dump(pod), yaml.dump({ kind: 'Node' }), yaml.dump({ kind: 'Node' })].join('---\n');
             expect(errorOf(parsePlaygroundInput(text))).toEqual({
                 ok: false,
-                error: 'No NodeNetworkState found: the text holds a ClusterUserDefinedNetwork, a Node (2).',
+                error: 'No NodeNetworkState found: the text holds a Pod, a Node (2).',
             });
         });
 
@@ -306,6 +306,75 @@ describe('nnsPlaygroundModel (ovn-recon-jdc.2)', () => {
             };
             const [node] = okOf(parseObject(nns('odd', state))).nodes;
             expect(() => buildGraphContext({ nns: node.nns })).not.toThrow();
+        });
+    });
+    describe('networks beside the nodes (ovn-recon-jdc.5)', () => {
+        const fixture = <T>(dir: string, file: string): T[] =>
+            (JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../test/fixtures', dir, file), 'utf8')) as { items: T[] }).items;
+        const cudns = fixture<Record<string, unknown>>('cudn', 'cluster-localnet-coverage.json');
+        const nads = fixture<Record<string, unknown>>('nad', 'cluster-localnet-coverage.json');
+        const udn = {
+            apiVersion: 'k8s.ovn.org/v1',
+            kind: 'UserDefinedNetwork',
+            metadata: { name: 'blue', namespace: 'demo' },
+            spec: { topology: 'Layer2', layer2: { role: 'Primary', subnets: ['10.10.0.0/24'] } },
+        };
+
+        it('reads CUDNs, UDNs and NADs from further documents, in order, with no note', () => {
+            const text = [nns('a'), cudns[0], udn, nads[0], cudns[1]].map((doc) => yaml.dump(doc)).join('---\n');
+            const result = okOf(parsePlaygroundInput(text));
+            expect(result.nodes.map((node) => node.name)).toEqual(['a']);
+            expect(result.networks.cudns).toEqual([cudns[0], cudns[1]]);
+            expect(result.networks.udns).toEqual([udn]);
+            expect(result.networks.nads).toEqual([nads[0]]);
+            expect(networkCount(result.networks)).toBe(4);
+            expect(result.notes).toEqual([]);
+        });
+
+        it('reads them from one List of mixed kinds, as oc get with several kinds prints', () => {
+            const result = okOf(parseObject({ apiVersion: 'v1', kind: 'List', items: [...cudns, nns('a'), ...nads, nns('b')] }));
+            expect(result.nodes.map((node) => node.name)).toEqual(['a', 'b']);
+            expect(result.networks.cudns).toHaveLength(cudns.length);
+            expect(result.networks.nads).toHaveLength(nads.length);
+        });
+
+        it('reads a typed list whose items carry no kind', () => {
+            const items = cudns.map((item) => {
+                const { kind, ...rest } = item;
+                void kind;
+                return rest;
+            });
+            const text = [yaml.dump(nns('a')), yaml.dump({ kind: 'ClusterUserDefinedNetworkList', items })].join('---\n');
+            const result = okOf(parsePlaygroundInput(text));
+            expect(result.networks.cudns.map((cudn) => cudn.metadata?.name)).toEqual(cudns.map((cudn) => (cudn.metadata as { name: string }).name));
+            expect(result.networks.cudns.every((cudn) => cudn.kind === 'ClusterUserDefinedNetwork')).toBe(true);
+        });
+
+        it('has no networks for a node alone', () => {
+            expect(okOf(parseObject(nns('a'))).networks).toEqual({ cudns: [], udns: [], nads: [] });
+        });
+
+        it('says a network alone needs a node', () => {
+            expect(errorOf(parsePlaygroundInput(yaml.dump(cudns[0]))).error).toBe(
+                'No NodeNetworkState found: the text holds 1 network, and a network is drawn on a node. '
+                + 'Add the NodeNetworkState of a node.',
+            );
+            expect(errorOf(parseObject({ kind: 'List', items: [cudns[0], nads[0]] })).error).toContain('holds 2 networks');
+        });
+
+        it.each([
+            ['no name', { kind: 'ClusterUserDefinedNetwork', metadata: {} }, 'the ClusterUserDefinedNetwork has no metadata.name'],
+            ['a spec that is a list', { kind: 'UserDefinedNetwork', metadata: { name: 'x' }, spec: [] }, 'UserDefinedNetwork "x": spec must be a mapping, not a list.'],
+            ['a CUDN network that is text', { kind: 'ClusterUserDefinedNetwork', metadata: { name: 'x' }, spec: { network: 'Localnet' } }, 'ClusterUserDefinedNetwork "x": spec.network must be a mapping, not text.'],
+            ['a NAD config that is a mapping', { kind: 'NetworkAttachmentDefinition', metadata: { name: 'x' }, spec: { config: { type: 'bridge' } } }, 'NetworkAttachmentDefinition "x": spec.config must be text'],
+        ])('refuses a network with %s', (_name, network, message) => {
+            const result = errorOf(parseObject({ kind: 'List', items: [nns('a'), network] }));
+            expect(result.error).toContain(message);
+        });
+
+        it('lets a NAD whose config is not JSON through: the graph reads it as it reads a live one', () => {
+            const nad = { kind: 'NetworkAttachmentDefinition', metadata: { name: 'x', namespace: 'd' }, spec: { config: 'not json' } };
+            expect(okOf(parseObject({ kind: 'List', items: [nns('a'), nad] })).networks.nads).toHaveLength(1);
         });
     });
 });

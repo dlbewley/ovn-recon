@@ -5,6 +5,8 @@ import { TreeView, TreeViewDataItem } from '@patternfly/react-core';
  * The tree while the NodeNetworkState playground is open (ovn-recon-jdc.4): the nodes
  * found in the pasted text, never the cluster's. The page reports them to the shell,
  * which draws this in place of the explorer's tree; choosing one draws its graph.
+ * Networks pasted beside them (ovn-recon-jdc.5) are listed under the nodes: they are
+ * drawn on every node, so choosing one changes nothing.
  * It holds no link and names no path: the page stays hidden.
  */
 
@@ -14,14 +16,24 @@ export interface PlaygroundTreeNode {
     interfaces: number;
 }
 
+/** A network pasted beside the nodes; listed, not a place to go. */
+export interface PlaygroundTreeNetwork {
+    kind: 'CUDN' | 'UDN' | 'NAD';
+    name: string;
+    namespace?: string;
+}
+
 export interface PlaygroundTreeState {
     nodes: PlaygroundTreeNode[];
+    /** Absent reads as none. */
+    networks?: PlaygroundTreeNetwork[];
     /** The node whose graph is drawn; null while nothing is. */
     selected: string | null;
     onSelect: (name: string) => void;
 }
 
 const GROUP_ID = 'pasted-nodes';
+const NETWORKS_GROUP_ID = 'pasted-networks';
 const nodeId = (name: string): string => `pasted-node:${name}`;
 
 const subtle: React.CSSProperties = {
@@ -30,10 +42,13 @@ const subtle: React.CSSProperties = {
     flex: '0 0 auto',
 };
 
+const NO_TREE_NETWORKS: PlaygroundTreeNetwork[] = [];
+
 const BADGE_PROPS = { isRead: true, screenReaderText: 'pasted' };
 
 const NnsPlaygroundTree: React.FC<{ state: PlaygroundTreeState }> = ({ state }) => {
     const { nodes, selected, onSelect } = state;
+    const networks = state.networks ?? NO_TREE_NETWORKS;
     const data = React.useMemo<TreeViewDataItem[]>(() => [{
         id: GROUP_ID,
         name: 'Pasted nodes',
@@ -56,7 +71,30 @@ const NnsPlaygroundTree: React.FC<{ state: PlaygroundTreeState }> = ({ state }) 
                 </span>
             ),
         })),
-    }], [nodes]);
+    }, ...(networks.length === 0 ? [] : [{
+        id: NETWORKS_GROUP_ID,
+        name: 'Pasted networks',
+        defaultExpanded: true,
+        hasBadge: true,
+        customBadgeContent: networks.length,
+        badgeProps: BADGE_PROPS,
+        children: networks.map((network, index) => {
+            const label = network.namespace ? `${network.namespace}/${network.name}` : network.name;
+            return {
+                id: `pasted-network:${index}`,
+                name: (
+                    <span
+                        data-testid={`playground-tree-network-${network.kind}-${label}`}
+                        title={`${label} (${network.kind}), drawn on each pasted node`}
+                        style={{ display: 'flex', alignItems: 'baseline', minWidth: 0, whiteSpace: 'nowrap' }}
+                    >
+                        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', flex: '0 1 auto' }}>{label}</span>
+                        <span style={subtle}>{network.kind}</span>
+                    </span>
+                ),
+            };
+        }),
+    }])], [nodes, networks]);
     const active = React.useMemo(
         () => (selected === null ? [] : [{ id: nodeId(selected), name: selected }]),
         [selected],
