@@ -85,7 +85,7 @@ OLM from the CSV in the bundle, and the CSV is rendered into the file-based cata
 the operator Deployment's image directly works but is undone the moment OLM reconciles the CSV.
 
 For operator changes, cut a prerelease instead (see
-[BUILDING.md § Releasing](BUILDING.md#releasing)). A prerelease tag containing a hyphen goes to
+[RELEASING.md](RELEASING.md)). A prerelease tag containing a hyphen goes to
 the `latest` channel only and does not move `:latest` or the `stable` channel, which makes it
 the right tool for cluster testing.
 

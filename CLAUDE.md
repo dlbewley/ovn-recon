@@ -69,16 +69,18 @@ source setup_env.sh && \
   oc wait --for=condition=ready pod -l "$APP_SELECTOR" -n "$APP_NAMESPACE" --timeout=60s
 ```
 
-> **Release images on Quay** (`ovn-recon`, `ovn-collector`, operator/bundle/catalog) are published as **multi-arch** manifest lists (**linux/amd64** and **linux/arm64**) from GitHub Actions. For local `make image` in `collector/`, the default is still **`linux/amd64`** unless you override **`IMAGE_PLATFORM`**.
+> **Release images on Quay** (`ovn-recon`, `ovn-collector`, `ovn-collector-models`, operator/bundle/catalog) are published as **multi-arch** manifest lists (**linux/amd64** and **linux/arm64**) from GitHub Actions. For local `make image` in `collector/`, the default is still **`linux/amd64`** unless you override **`IMAGE_PLATFORM`**.
 
 ### Releasing
 
-```bash
-npm version patch|minor|major   # bumps package.json + consolePlugin.version, creates git tag
-git push --follow-tags           # triggers CI to build, push image, create GitHub Release
-```
+Follow `docs/RELEASING.md` step by step, for a prerelease or a stable release; it gives each
+command, what it should print and when to stop. Do not use `npm version patch` with
+`git push --follow-tags`: a release also needs the catalog entry (`make -C operator release-prep`),
+and the tag is pushed by name. One tag releases every component. Never reuse a version, and never
+pass `--allow-downgrade`: after `a9` comes `b0`, because `a10` sorts below `a9`.
 
-Prereleases containing `-` in the tag (e.g. `v1.0.1-beta.1`) do **not** update the `latest` image tag.
+Prereleases containing `-` in the tag (e.g. `v1.0.9-b0`) do **not** update the `latest` image tag
+or the `stable` channel.
 
 ## Architecture
 

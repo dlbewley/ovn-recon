@@ -713,53 +713,16 @@ A tag containing a hyphen (e.g. `v1.0.1-beta.1`) is treated as a prerelease: it 
 
 ### Releasing the operator
 
-Unlike the plugin (where `npm version` creates the tag), the operator is tagged by hand. Two steps
-are easy to get wrong:
+The operator is never released alone: one tag releases it with the plugin and the collector.
+The procedure is [docs/RELEASING.md](docs/RELEASING.md). Two things it guards against:
 
-1. **Update the catalog first.** The file-based catalog under `operator/catalog/` is source of
-   truth and is updated during release prep, not written back by CI. CI fails the release if the
-   version being tagged is not already in the committed catalog. See
-   [docs/tasks/fbc-migration.md](docs/tasks/fbc-migration.md).
-
-   ```bash
-   cd operator
-   make bundle VERSION=<x.y.z> IMG=quay.io/dbewley/ovn-recon-operator:v<x.y.z>
-   make catalog-fbc-add BUNDLE_IMG=quay.io/dbewley/ovn-recon-operator-bundle:v<x.y.z>
-   git add catalog/   # only the catalog; the rest is generated
-   ```
-
-2. **Tag with `-a`.** `git push --follow-tags` pushes only *annotated* tags. A tag created with a
-   bare `git tag <name>` is lightweight and is silently skipped, while any other unpushed annotated
-   tags in your repo get pushed instead — re-triggering a release for an old version and
-   overwriting its published images with freshly built content.
-
-   ```bash
-   git tag -a v<x.y.z> -m "v<x.y.z>" && git push --follow-tags
-   ```
-
-   Verify before pushing: `git cat-file -t v<x.y.z>` prints `tag` for annotated, `commit` for
-   lightweight. `git push --dry-run --follow-tags` lists exactly which refs would go.
-
-> [!IMPORTANT]
-> The workflow triggers on `tags: ['v*']` with **no branch restriction**, and several outputs are branch-independent: the floating `:latest` image tags, the channel selection (`stable,latest`), and the floating catalog tags (`quay.io/dbewley/bewley-operator-catalog:latest` and `:stable`). Those outputs being branch-independent no longer matters for a maintenance branch, since the 4.22
-break means there will not be one, but it still means any tag pushed from any branch publishes as if
-it came from `main`.
->
-> Before any maintenance branch is cut, the workflow must derive the channel, the floating tags, and the catalog content from the branch or tag pattern. Tracked in `ovn-recon-ych`.
-
-**Upgrade graph shape.** `catalog-fbc-add` gives every new bundle `replaces: <newest stable
-release below it>` and `skips: [<every entry between that stable and itself>]`. So a prerelease
-replaces the last GA and skips the earlier prereleases of the same version, and a GA replaces the
-previous GA and skips all of its own prereleases. OLM can then upgrade from the stable, or from any
-skipped prerelease, straight to the channel head in one InstallPlan. Before this (v1.0.4-b3 and
-earlier) `latest` was a linear chain through every prerelease, and a `latest` subscriber on v1.0.3
-walked 26 hops to reach the head, each hop a full rollout that needed that prerelease's images to
-still exist. The `stable` channel carries no prereleases, so its entries simply replace each other.
-`make catalog-fbc-verify` enforces one head per channel and that every entry still reaches it;
-against the published catalog it allows a prerelease entry to be rewired (that only adds upgrade
-paths) but refuses any change to a stable entry's edges.
-
-The catalog is a [File-Based Catalog](docs/tasks/fbc-migration.md) under `operator/catalog/`, where channel membership and upgrade edges are **declared** rather than inferred. This is what makes two independent upgrade graphs expressible in one catalog, and therefore a prerequisite for the pre/post-4.22 split. The previous sqlite index (`opm index add --mode semver`) inferred edges from version ordering and would have synthesized an upgrade edge from the legacy stream to the current one.
+- **The catalog entry comes first.** The file-based catalog under `operator/catalog/` is source of
+  truth and is updated by `make release-prep` before the tag, not written back by CI. CI fails the
+  release if the version being tagged is not already in the committed catalog. See
+  [docs/tasks/fbc-migration.md](docs/tasks/fbc-migration.md).
+- **The tag is annotated and pushed by name.** `git push --follow-tags` skips a lightweight tag
+  silently and pushes any other unpushed annotated tag instead, re-releasing an old version over
+  its published images.
 
 ### Cluster compatibility in the console
 
