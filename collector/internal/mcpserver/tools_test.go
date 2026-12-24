@@ -680,13 +680,15 @@ func TestGetConstructSwitchPortsArePaged(t *testing.T) {
 		if port.Type == "localnet" {
 			found = true
 			wantContains(t, port.Detail, "physical network physnet-vmdata", "VLAN 1924")
-			if port.State != "down" {
-				t.Errorf("localnet port state = %s, want down as the fixture reports", port.State)
+			// The fixture holds up=false for it, as OVN does for every localnet
+			// port: it must not read as down (ovn-recon-khy.16).
+			if port.State != portStateNotApplicable {
+				t.Errorf("localnet port state = %s, want %s", port.State, portStateNotApplicable)
 			}
 		}
 	}
-	if !found || localnet.Counts.PortsDown == 0 {
-		t.Errorf("localnet port found=%v, portsDown=%d", found, localnet.Counts.PortsDown)
+	if !found || localnet.Counts.PortsDown != 0 {
+		t.Errorf("localnet port found=%v, portsDown=%d, want it found and not counted as down", found, localnet.Counts.PortsDown)
 	}
 }
 

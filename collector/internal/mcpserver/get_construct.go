@@ -69,7 +69,7 @@ type GetConstructOutput struct {
 type ConstructCounts struct {
 	Ports              int            `json:"ports"`
 	PortsByType        map[string]int `json:"portsByType,omitempty" jsonschema:"Switch ports by OVN type: vif is a pod or VM interface, router a link to a logical router, localnet a link to a physical network, remote a port whose workload is on another node"`
-	PortsDown          int            `json:"portsDown" jsonschema:"Switch ports OVN reports as not up, or ports administratively disabled"`
+	PortsDown          int            `json:"portsDown" jsonschema:"Switch ports OVN reports as not up, or ports administratively disabled. Localnet and localport ports are never counted: OVN reports no up state for them"`
 	NATRules           int            `json:"natRules"`
 	StaticRoutes       int            `json:"staticRoutes"`
 	RouterPolicies     int            `json:"routerPolicies"`
@@ -84,7 +84,7 @@ type ConstructPort struct {
 	Type      string   `json:"type,omitempty" jsonschema:"Switch port type: vif (a pod or VM interface), router, localnet, remote, and others"`
 	Addresses []string `json:"addresses,omitempty" jsonschema:"A switch port's 'MAC IP' entries, or a router port's networks (address/length)"`
 	MAC       string   `json:"mac,omitempty" jsonschema:"A router port's MAC"`
-	State     string   `json:"state" jsonschema:"up, down, disabled, or unknown when OVN does not report it (router ports report no up state)"`
+	State     string   `json:"state" jsonschema:"up, down, disabled, unknown when OVN does not report it (router ports report no up state), or not-applicable for a localnet or localport port, which no chassis binds: that is not a fault"`
 	Pod       string   `json:"pod,omitempty" jsonschema:"namespace/name of the pod behind a switch port; pass it to explain_policy"`
 	Peer      string   `json:"peer,omitempty" jsonschema:"The port on the other side: a switch port's router port, or a router port's peer"`
 	Detail    string   `json:"detail,omitempty" jsonschema:"What else matters about the port: a localnet port's physical network and VLAN, the chassis hosting a gateway port, the node a remote port stands for"`
@@ -125,6 +125,7 @@ Reading the answer:
 - counts covers the whole construct even when lists are cut; more says how to get the rest.
 - A switch port of type vif is a pod or VM (pod gives its namespace/name); router links to a logical router (peer names the router port); localnet links to a physical network; remote stands for a workload on another node.
 - state down on a vif port means OVN has not seen the interface bound on the node.
+- state not-applicable on a localnet (or localport) port is not a fault and not worth remarking on: no chassis binds such a port, so OVN has no up state for it. Whether a localnet network works on a node depends on the physical network in detail being in that node's bridge mappings, which is on the physical view.
 - NAT: a folded snat entry is the usual one rule per pod translating to the node's address. dnat_and_snat is a one-to-one address such as an EgressIP.
 - Router policies are counted only: the collector does not collect their rows.
 
@@ -260,7 +261,7 @@ func getConstruct(ctx context.Context, d deps, input GetConstructInput) (GetCons
 		}
 		for _, port := range ports {
 			output.Counts.PortsByType[labelOr(port.Type, "vif")]++
-			if state := switchPortState(*port); state == "down" || state == "disabled" {
+			if state := switchPortState(*port); state == portStateDown || state == portStateDisabled {
 				output.Counts.PortsDown++
 			}
 		}
@@ -416,19 +417,6 @@ func errNoConstruct(db *snapshot.LogicalDatabase, node, kind, name string, names
 		return fmt.Errorf("node %q's zone has no %s named %q, but it has a %s of that name. Call again with kind=%s", node, kind, name, otherKind, otherKind)
 	}
 	return fmt.Errorf("node %q's zone has no %s named %q. Its %s names: %s. Names are exact, and per-node constructs are named after their node, so the same construct has another name in another node's zone", node, kind, name, kind, listNames(names))
-}
-
-func switchPortState(port snapshot.LogicalSwitchPortRow) string {
-	switch {
-	case port.Enabled != nil && !*port.Enabled:
-		return "disabled"
-	case port.Up == nil:
-		return "unknown"
-	case *port.Up:
-		return "up"
-	default:
-		return "down"
-	}
 }
 
 func switchPortOf(port snapshot.LogicalSwitchPortRow, detailed bool) ConstructPort {
