@@ -1,0 +1,20 @@
+{
+    "description": "Modules that must load under plain Node, with no React, JSX, PatternFly or console SDK anywhere in what they import (ovn-recon-khy.10.3). The MCP sidecar's bundle is built from these; src/nodeSafeModules.guard.test.ts walks each one's imports. Paths are relative to the repository root.",
+    "modules": [
+        "src/insights/index.ts",
+        "src/insights/links.ts",
+        "src/routes.ts",
+        "src/components/addressBook.ts",
+        "src/components/bgpModel.ts",
+        "src/components/clusterSearchModel.ts",
+        "src/components/cnoAppliedModel.ts",
+        "src/components/cnoConfigModel.ts",
+        "src/components/masqueradeIps.ts",
+        "src/components/masqueradeLayoutModel.ts",
+        "src/components/networkPageModel.ts",
+        "src/components/networkScopeModel.ts",
+        "src/components/nodeVisualizationSelectors.ts",
+        "src/topology/context.ts",
+        "src/topology/registry.ts"
+    ]
+}
