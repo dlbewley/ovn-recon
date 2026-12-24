@@ -465,6 +465,7 @@ catalog-fbc-prune-dangling: ## Report prerelease catalog entries whose images ar
 # so a locally prepared catalog entry carries the same values instead of ':dev'.
 PLUGIN_IMAGE_BASE ?= quay.io/dbewley/ovn-recon
 COLLECTOR_IMAGE_BASE ?= quay.io/dbewley/ovn-collector
+COLLECTOR_MODELS_IMAGE_BASE ?= quay.io/dbewley/ovn-collector-models
 
 .PHONY: release-prep
 release-prep: opm ## Prepare a release: stamp operand images, generate the bundle, and add it to the catalog. Requires VERSION.
@@ -475,6 +476,7 @@ release-prep: opm ## Prepare a release: stamp operand images, generate the bundl
 s=s.replace('value: dev','value: v$(VERSION)');\
 s=s.replace('$(PLUGIN_IMAGE_BASE):dev','$(PLUGIN_IMAGE_BASE):v$(VERSION)');\
 s=s.replace('$(COLLECTOR_IMAGE_BASE):dev','$(COLLECTOR_IMAGE_BASE):v$(VERSION)');\
+s=s.replace('$(COLLECTOR_MODELS_IMAGE_BASE):dev','$(COLLECTOR_MODELS_IMAGE_BASE):v$(VERSION)');\
 open(p,'w').write(s)"
 	@echo ">> generating bundle"
 	@$(MAKE) bundle VERSION=$(VERSION) IMG=$(PLUGIN_IMAGE_BASE)-operator:v$(VERSION) >/dev/null
