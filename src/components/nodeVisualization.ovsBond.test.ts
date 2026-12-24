@@ -10,7 +10,7 @@ import { nodeKindRegistry } from '../topology/registry';
 import { Fact, FactItem } from '../topology/types';
 import { buildNodeViewModel } from '../topology/viewModel';
 import { buildTopologyEdges, TopologyEdge } from './nodeVisualizationModel';
-import { readSelectParam, withSelectParam } from './useSelectParam';
+import { readSelectParam, withSelectParam } from './selectParam';
 import {
     describeBond, describeOvsBond, formatOvsBondMembers, getBondMembers, getOvsBonds, getPoliciesClaimingInterface, OvsBond
 } from './nodeVisualizationSelectors';

@@ -16,7 +16,8 @@ import {
     FactRow, FactRows, IdentifiersSection, InferredLabel, InfoPopover, ValueList
 } from '../components/drawerKit';
 import { physicalIdentifiers } from './drawerIdentity';
-import { baseFacts, FactList } from './facts';
+import { baseFacts } from './baseFacts';
+import { FactList } from './facts';
 import { resolveInterfaceLinkRef } from './ids';
 import { nodeKindRegistry } from './registry';
 import { DrawerTabDefinition, DrawerTabId, NodeViewModel } from './types';

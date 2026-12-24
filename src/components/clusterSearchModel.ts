@@ -36,7 +36,7 @@ import {
     overviewSearchPath,
     SEARCH_PARAM,
 } from '../routes';
-import { encodeSelectValue } from './useSelectParam';
+import { encodeSelectValue } from './selectParam';
 
 /**
  * The cluster-wide search behind the overview's search box (ovn-recon-tpp.2):
