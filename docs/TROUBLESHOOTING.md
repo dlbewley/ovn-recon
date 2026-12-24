@@ -251,6 +251,22 @@ through a Route limited to `/mcp`.
 oc get networkpolicy "${APP_NAME}-collector" -n "$APP_NAMESPACE" -o yaml
 ```
 
+**A resource is listed and cannot be read (`Resource not found`, or `resources not supported`).**
+The client is connected through the MCP gateway. The Kuadrant MCP gateway federates tools,
+prompts and `ui://` resources (MCP Apps) and nothing else, by design
+([its guide](https://github.com/Kuadrant/mcp-gateway/blob/main/docs/guides/register-mcp-servers.md),
+[issue 788](https://github.com/Kuadrant/mcp-gateway/issues/788)); general URI schemes and
+resource templates were closed as not planned
+([issue 1238](https://github.com/Kuadrant/mcp-gateway/issues/1238)). So `resources/list`
+shows OVN Recon's two static resources, `resources/read` of either is answered by the gateway
+itself with `Resource not found`, and the node snapshot template is never offered. The
+collector is not asked and logs nothing. **Resources need direct access today**: a client
+connected to the collector's own `/mcp` (`spec.mcp.auth.mode: direct`, or a port-forward).
+Through a gateway use the tools, which all pass: `get_construct` and `find` return the rows of
+a node's snapshot; no tool returns the whole snapshot, its schema or the event-reason catalog
+(`ovn-recon-khy.14`). The answers that carry a snapshot URI (`list_nodes` and
+`get_logical_summary` with `response_format: detailed`) say this in `resourceNote`.
+
 **An answer describes fixture data, or says it is not live.** With a cluster, a zone whose
 live read failed is served from the cache or, failing that, from a placeholder fixture, and
 says so: its `warnings` carry `LIVE_PROBE_FAILED`, `list_nodes` reports the zone's
@@ -264,6 +280,58 @@ from a collector started without a cluster (`make run` on a workstation) is fixt
 **A prompt names a tool the client cannot find.** Behind the gateway tools are prefixed
 (`ovnrecon_find`) while the prompt text names them bare (`find`): the collector does not know
 the gateway's prefix. Tell the agent the prefix, or call the tools by their prefixed names.
+
+### MCP gateway smoke test
+
+Run this after installing or upgrading the MCP gateway, and after a collector release that
+adds a tool, prompt or resource. It sends the same seven requests to the gateway and to the
+collector, so a difference is the gateway's doing. Read-only throughout.
+
+```bash
+# The gateway's MCP endpoint, or http://localhost:18090/mcp for the collector behind the
+# port-forward above. MCP_TOKEN only where the endpoint wants a bearer token.
+MCP_URL=https://<gateway-host>/mcp
+hdr=(-H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream')
+[ -n "$MCP_TOKEN" ] && hdr+=(-H "Authorization: Bearer $MCP_TOKEN")
+
+# The gateway issues a session at initialize and wants it on every request; the collector is
+# stateless and issues none. Answers may arrive as one server-sent event.
+sid=$(curl -s -D - -o /dev/null "$MCP_URL" "${hdr[@]}" -d '{"jsonrpc":"2.0","id":0,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"smoke-test","version":"0"}}}' \
+  | tr -d '\r' | awk 'tolower($1)=="mcp-session-id:"{print $2}')
+[ -n "$sid" ] && hdr+=(-H "Mcp-Session-Id: $sid")
+mcp() { curl -s "$MCP_URL" "${hdr[@]}" -d "$1" | sed 's/^data: //' | grep '^{'; }
+mcp '{"jsonrpc":"2.0","method":"notifications/initialized"}'
+
+P=ovnrecon_   # the gateway's prefix (spec.mcp.gateway.prefix); empty against the collector
+
+mcp '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' | jq -r '.result.tools[].name'
+mcp '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"'$P'list_nodes","arguments":{}}}' | jq '.result.isError, (.result.content[0].text | fromjson | .total)'
+mcp '{"jsonrpc":"2.0","id":3,"method":"prompts/list"}' | jq -r '.result.prompts[].name'
+mcp '{"jsonrpc":"2.0","id":4,"method":"prompts/get","params":{"name":"'$P'explain_node","arguments":{"node":"<node>"}}}' | jq '.result.messages | length'
+mcp '{"jsonrpc":"2.0","id":5,"method":"resources/list"}' | jq -r '.result.resources[].uri'
+mcp '{"jsonrpc":"2.0","id":6,"method":"resources/read","params":{"uri":"ovnrecon://docs/event-reasons"}}' | jq '{error, isError: .result.isError, text: (.result.contents // .result.content)[0].text[0:60]}'
+mcp '{"jsonrpc":"2.0","id":7,"method":"resources/templates/list"}' | jq '{error, templates: [.result.resourceTemplates[]?.uriTemplate]}'
+```
+
+What passed on 2026-12-23, collector v1.0.9-a8, through the Kuadrant MCP gateway
+(`mcp.kuadrant.io/v1`) as shipped with OpenShift AI 3.6, and sent straight to the collector:
+
+| # | Request | Through the gateway | Collector directly |
+|---|---|---|---|
+| 1 | `tools/list` | Pass: twelve tools, each prefixed `ovnrecon_` | Pass: twelve tools, bare names |
+| 2 | `tools/call` | Pass, all twelve tools | Pass |
+| 3 | `prompts/list` | Pass: two prompts, prefixed | Pass: two prompts |
+| 4 | `prompts/get` | Pass, by the prefixed name | Pass |
+| 5 | `resources/list` | Lists the two static resources, URIs not prefixed | Pass: the same two |
+| 6 | `resources/read` | **Fails**: a result with `isError` true and `MCP error -32602: Resource not found`, for either URI | Pass |
+| 7 | `resources/templates/list` | **Fails**: error -32601 `resources not supported` | Pass: `ovnrecon://nodes/{name}/snapshot` |
+
+Rows 6 and 7 are how the gateway is built, not a fault in this installation: see "A resource
+is listed and cannot be read" below. The table was recorded with an MCP client; the `curl`
+commands above were run only against a fixture collector, so against a gateway expect to
+adjust the handshake to its version. If a later gateway passes rows 6 and 7, update this table
+and drop the notes that tell agents resources need direct access (`resourceAccessNote` and
+`snapshotResourceNote` in `collector/internal/mcpserver/resources.go`).
 
 ## Playbook: Console Plugin (nginx) Problems
 

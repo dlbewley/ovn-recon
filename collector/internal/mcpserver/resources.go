@@ -25,6 +25,22 @@ const (
 	nodeSnapshotURITemplate = nodeSnapshotURIPrefix + "{name}" + nodeSnapshotURISuffix
 )
 
+// Resources reach only a client connected to the collector's own /mcp. The
+// Kuadrant MCP gateway federates ui:// resources and nothing else: it lists
+// these, answers resources/read with "Resource not found" without asking the
+// collector, and does not serve resource templates (ovn-recon-khy.14). The
+// collector cannot tell whether a gateway is in front of it, so every place
+// that hands out a resource URI says so, and names the tools that do pass.
+const (
+	// resourceAccessNote ends each resource's description, which a gateway
+	// client sees in resources/list.
+	resourceAccessNote = " Readable only from the collector's /mcp directly: an MCP gateway may list this resource and still not pass resources/read."
+
+	// snapshotResourceNote goes beside a snapshot resource URI in a tool
+	// answer.
+	snapshotResourceNote = "snapshotResource is read with resources/read from the collector's /mcp directly. An MCP gateway may not pass resource reads (tool names carrying a prefix such as ovnrecon_ mean a gateway): do not retry there. No tool returns the whole snapshot; get_construct returns one switch's or router's rows and find locates a row by IP, MAC, CIDR or name."
+)
+
 // eventReasonCatalog is a copy of docs/EVENT_REASON_CATALOG.md: go:embed
 // cannot reach outside the module, and the image build sees only collector/.
 // resources_test.go fails when the copy and the original differ.
@@ -56,7 +72,7 @@ func registerResources(server *sdk.Server, d deps) {
 		URI:         schemaResourceURI,
 		Name:        "logical-topology-snapshot-schema",
 		Title:       "Logical topology snapshot schema",
-		Description: "JSON Schema of a node zone's snapshot (" + nodeSnapshotURITemplate + "): the OVN northbound tables the collector transcribes, with what each column means.",
+		Description: "JSON Schema of a node zone's snapshot (" + nodeSnapshotURITemplate + "): the OVN northbound tables the collector transcribes, with what each column means." + resourceAccessNote,
 		MIMEType:    "application/schema+json",
 		Size:        int64(len(api.LogicalTopologySnapshotSchema)),
 	}, func(_ context.Context, request *sdk.ReadResourceRequest) (*sdk.ReadResourceResult, error) {
@@ -67,7 +83,7 @@ func registerResources(server *sdk.Server, d deps) {
 		URI:         eventReasonsResourceURI,
 		Name:        "event-reasons",
 		Title:       "OVN Recon operator event reasons",
-		Description: "The Kubernetes Event reasons the OVN Recon operator emits and what each means, for explaining events on an OvnRecon resource.",
+		Description: "The Kubernetes Event reasons the OVN Recon operator emits and what each means, for explaining events on an OvnRecon resource. No tool returns it." + resourceAccessNote,
 		MIMEType:    "text/markdown",
 		Size:        int64(len(eventReasonCatalog)),
 	}, func(_ context.Context, request *sdk.ReadResourceRequest) (*sdk.ReadResourceResult, error) {
@@ -78,7 +94,7 @@ func registerResources(server *sdk.Server, d deps) {
 		URITemplate: nodeSnapshotURITemplate,
 		Name:        "node-snapshot",
 		Title:       "Node zone snapshot",
-		Description: "The raw snapshot of one node's OVN northbound database, as GET /api/v1/snapshots/{name} serves it: routers, switches, ports, NAT rules, static routes, bridge mappings. Hundreds of kilobytes on a real cluster; prefer the summary tools, and read this only for a row they do not show. {name} is a node name from list_nodes. Its schema is " + schemaResourceURI + ".",
+		Description: "The raw snapshot of one node's OVN northbound database, as GET /api/v1/snapshots/{name} serves it: routers, switches, ports, NAT rules, static routes, bridge mappings. Hundreds of kilobytes on a real cluster; prefer the summary tools, and read this only for a row they do not show. {name} is a node name from list_nodes. Its schema is " + schemaResourceURI + "." + resourceAccessNote + " Through a gateway use get_construct and find instead.",
 		MIMEType:    "application/json",
 	}, func(ctx context.Context, request *sdk.ReadResourceRequest) (*sdk.ReadResourceResult, error) {
 		uri := request.Params.URI

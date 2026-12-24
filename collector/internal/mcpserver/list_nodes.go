@@ -17,7 +17,7 @@ const (
 
 // ListNodesInput is list_nodes' arguments.
 type ListNodesInput struct {
-	ResponseFormat string `json:"response_format,omitempty" jsonschema:"concise (default): per zone its node, health, age, OVN version, warnings with their messages, counts and console link. That is everything needed to judge a zone; detailed only adds the snapshot time, NAT and static route counts, the physical view link and the snapshot resource URI"`
+	ResponseFormat string `json:"response_format,omitempty" jsonschema:"concise (default): per zone its node, health, age, OVN version, warnings with their messages, counts and console link. That is everything needed to judge a zone; detailed only adds the snapshot time, NAT and static route counts, the physical view link and the snapshot resource URI, which only a client connected to the collector directly (no MCP gateway) can read"`
 	Limit          int    `json:"limit,omitempty" jsonschema:"Most zones to return. Default 50, at most 200"`
 	Offset         int    `json:"offset,omitempty" jsonschema:"Zones to skip, for the next page. Zones are ordered as the collector lists nodes"`
 }
@@ -31,6 +31,7 @@ type ListNodesOutput struct {
 	Warnings     []Warning  `json:"warnings,omitempty" jsonschema:"Warnings about the collection as a whole: a node whose zone could not be collected at all is named here and is missing from zones"`
 	WarmUp       *WarmUp    `json:"warmUp,omitempty" jsonschema:"Present only while the collector warms its cache after start-up. Until done equals nodes, a degraded zone may simply not have been collected yet"`
 	More         string     `json:"more,omitempty" jsonschema:"Present when zones were left out: how to get them"`
+	ResourceNote string     `json:"resourceNote,omitempty" jsonschema:"Who can read the zones' snapshotResource URIs, and which tools to use instead (detailed only)"`
 	NotCovered   string     `json:"notCovered" jsonschema:"What this answer cannot see, and where to look instead"`
 }
 
@@ -46,7 +47,7 @@ type NodeZone struct {
 	Counts             ZoneCounts `json:"counts" jsonschema:"Rows in the zone's northbound database"`
 	ConsoleLink        string     `json:"consoleLink" jsonschema:"OVN Recon's logical topology page for this node: an absolute URL when the collector knows the console's address, else a path under the console URL"`
 	PhysicalLink       string     `json:"physicalLink,omitempty" jsonschema:"OVN Recon's physical topology page for this node (detailed only)"`
-	SnapshotResource   string     `json:"snapshotResource,omitempty" jsonschema:"URI of the resource holding this zone's raw snapshot (detailed only). Large: read it only when the summary tools do not answer"`
+	SnapshotResource   string     `json:"snapshotResource,omitempty" jsonschema:"URI of the resource holding this zone's raw snapshot (detailed only). Large: read it only when the summary tools do not answer, and see resourceNote for who can read it"`
 }
 
 // ZoneCounts counts a zone's northbound rows.
@@ -112,6 +113,9 @@ func listNodes(ctx context.Context, d deps, input ListNodesInput) (ListNodesOutp
 		Warnings:     warningsOf(status.Warnings),
 		More:         window.more("zones", ""),
 		NotCovered:   "Logical (OVN northbound) state only. Physical interfaces, bridges, VRFs and NodeNetworkState are not visible to this server: open a node's physical view in the console (" + strings.Replace(d.links.nodePhysical("NODE"), "NODE", "{node}", 1) + ").",
+	}
+	if detailed && window.end > window.start {
+		output.ResourceNote = snapshotResourceNote
 	}
 	if status.WarmUp != nil {
 		output.WarmUp = &WarmUp{Nodes: status.WarmUp.Nodes, Done: status.WarmUp.Done}

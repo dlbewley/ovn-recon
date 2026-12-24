@@ -226,8 +226,8 @@ func TestListNodesOverTheFixtures(t *testing.T) {
 	if zone.ConsoleLink != "/ovn-recon/ovn/cnv-1" {
 		t.Errorf("cnv-1 consoleLink = %q", zone.ConsoleLink)
 	}
-	if zone.GeneratedAt != "" || zone.PhysicalLink != "" || zone.SnapshotResource != "" || zone.Counts.NATs != nil {
-		t.Errorf("concise carries detailed fields: %+v", zone)
+	if zone.GeneratedAt != "" || zone.PhysicalLink != "" || zone.SnapshotResource != "" || zone.Counts.NATs != nil || concise.ResourceNote != "" {
+		t.Errorf("concise carries detailed fields: %+v note=%q", zone, concise.ResourceNote)
 	}
 
 	var detailed ListNodesOutput
@@ -236,6 +236,9 @@ func TestListNodesOverTheFixtures(t *testing.T) {
 	if zone.GeneratedAt != "2026-08-29T15:30:40Z" || zone.PhysicalLink != "/ovn-recon/node-network-state/cnv-1" || zone.SnapshotResource != "ovnrecon://nodes/cnv-1/snapshot" {
 		t.Errorf("detailed cnv-1 = %+v", zone)
 	}
+	// A gateway client cannot read the URI, so the answer says who can (ovn-recon-khy.14).
+	wantContains(t, detailed.ResourceNote, "gateway")
+	wantContains(t, detailed.ResourceNote, "get_construct")
 	if zone.Counts.NATs == nil || *zone.Counts.NATs != 77 || zone.Counts.StaticRoutes == nil || *zone.Counts.StaticRoutes != 49 {
 		t.Errorf("detailed cnv-1 counts = %+v, want 77 NATs and 49 static routes", zone.Counts)
 	}
@@ -365,8 +368,8 @@ func TestLogicalSummaryGroupsAZonePerNetwork(t *testing.T) {
 	if primary := concise.Networks[1]; primary.Topology != "layer2" || primary.Role != "primary" {
 		t.Errorf("%s: topology=%q role=%q, want layer2 primary", primary.Network, primary.Topology, primary.Role)
 	}
-	if len(concise.BridgeMappings) != 0 || concise.SnapshotResource != "" {
-		t.Errorf("concise carries detailed fields: %+v %q", concise.BridgeMappings, concise.SnapshotResource)
+	if len(concise.BridgeMappings) != 0 || concise.SnapshotResource != "" || concise.ResourceNote != "" {
+		t.Errorf("concise carries detailed fields: %+v %q %q", concise.BridgeMappings, concise.SnapshotResource, concise.ResourceNote)
 	}
 	wantContains(t, concise.NotCovered, "/ovn-recon/node-network-state/cnv-1")
 }
@@ -432,6 +435,7 @@ func TestLogicalSummaryDetailedAndNetworkFilter(t *testing.T) {
 	if output.SnapshotResource != "ovnrecon://nodes/cnv-1/snapshot" || output.OVNVersion == "" {
 		t.Errorf("snapshotResource=%q ovnVersion=%q", output.SnapshotResource, output.OVNVersion)
 	}
+	wantContains(t, output.ResourceNote, "gateway")
 }
 
 func TestLogicalSummaryPagesNetworks(t *testing.T) {
@@ -490,6 +494,12 @@ func TestResources(t *testing.T) {
 	if len(templates.ResourceTemplates) != 1 || templates.ResourceTemplates[0].URITemplate != "ovnrecon://nodes/{name}/snapshot" {
 		t.Errorf("templates = %+v", templates.ResourceTemplates)
 	}
+	// A gateway lists resources it cannot read, and the description is what
+	// its client sees (ovn-recon-khy.14).
+	for _, resource := range listed.Resources {
+		wantContains(t, resource.Description, "gateway")
+	}
+	wantContains(t, templates.ResourceTemplates[0].Description, "gateway")
 
 	read := func(uri string) *sdk.ResourceContents {
 		t.Helper()

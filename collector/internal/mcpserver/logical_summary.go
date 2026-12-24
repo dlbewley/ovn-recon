@@ -27,7 +27,7 @@ const (
 type LogicalSummaryInput struct {
 	Node           string `json:"node" jsonschema:"Node whose zone to summarise, exactly as list_nodes names it"`
 	Network        string `json:"network,omitempty" jsonschema:"Return only this network, by the name the summary reports it under (default, or a user-defined network's OVN name such as cluster_udn_tenant-a)"`
-	ResponseFormat string `json:"response_format,omitempty" jsonschema:"concise (default): per network its routers and switches with port, NAT and static route counts. detailed: adds each switch's subnet and port types, each router's NAT types, console links per construct, bridge mappings and the snapshot resource URI"`
+	ResponseFormat string `json:"response_format,omitempty" jsonschema:"concise (default): per network its routers and switches with port, NAT and static route counts. detailed: adds each switch's subnet and port types, each router's NAT types, console links per construct, bridge mappings and the snapshot resource URI, which only a client connected to the collector directly (no MCP gateway) can read"`
 	Limit          int    `json:"limit,omitempty" jsonschema:"Most networks to return. Default 20, at most 100"`
 	Offset         int    `json:"offset,omitempty" jsonschema:"Networks to skip, for the next page. The default network is first, then the others by name"`
 }
@@ -46,7 +46,8 @@ type LogicalSummaryOutput struct {
 	BridgeMappings     []BridgeMapping  `json:"bridgeMappings,omitempty" jsonschema:"The node's localnet-to-OVS-bridge mappings (detailed only). A localnet switch works on this node only if its physical network name is mapped here"`
 	More               string           `json:"more,omitempty" jsonschema:"Present when networks were left out: how to get them"`
 	ConsoleLink        string           `json:"consoleLink" jsonschema:"OVN Recon's logical topology page for this node: an absolute URL when the collector knows the console's address, else a path under the console URL"`
-	SnapshotResource   string           `json:"snapshotResource,omitempty" jsonschema:"URI of the resource holding this zone's raw snapshot (detailed only)"`
+	SnapshotResource   string           `json:"snapshotResource,omitempty" jsonschema:"URI of the resource holding this zone's raw snapshot (detailed only). See resourceNote for who can read it"`
+	ResourceNote       string           `json:"resourceNote,omitempty" jsonschema:"Who can read snapshotResource, and which tools to use instead (detailed only)"`
 	NotCovered         string           `json:"notCovered" jsonschema:"What this answer cannot see, and where to look instead"`
 }
 
@@ -137,6 +138,7 @@ func logicalSummary(ctx context.Context, d deps, input LogicalSummaryInput) (Log
 	}
 	if detailed {
 		output.SnapshotResource = nodeSnapshotURI(node)
+		output.ResourceNote = snapshotResourceNote
 	}
 
 	db := payload.Database

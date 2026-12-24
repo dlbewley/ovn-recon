@@ -300,6 +300,24 @@ the person a link to the diagram.
 | `ovnrecon://nodes/{name}/snapshot` | The raw per-node snapshot (large; a resource, not a tool, on purpose) |
 | `ovnrecon://docs/event-reasons` | `docs/EVENT_REASON_CATALOG.md`, so an agent can explain operator events |
 
+Finding, 2026-12-23 (`ovn-recon-khy.14`): resources do not pass the Kuadrant MCP gateway.
+Through it `resources/list` shows the two static resources, `resources/read` of either
+answers `MCP error -32602: Resource not found`, and `resources/templates/list` answers
+-32601 `resources not supported`; the collector answers all three correctly when asked
+directly. This is the gateway's design, not a fault to wait out: it federates `ui://`
+resources only ([issue 788](https://github.com/Kuadrant/mcp-gateway/issues/788)), the
+follow-up for general URI schemes and templates was closed as not planned
+([issue 1238](https://github.com/Kuadrant/mcp-gateway/issues/1238)), and the project is in
+maintenance mode. So a resource is a feature of direct access only, and design rule 1 below
+(the server never knows which gateway is in front of it) means the server cannot hide them
+from a gateway client: it says in each resource description, and beside every resource URI a
+tool hands out, that they are read from the collector directly. The repeatable check is the
+[gateway smoke test](../TROUBLESHOOTING.md#mcp-gateway-smoke-test). Consequence for open
+question 6: with the gateway in front, "a resource, not a tool" means "not available", which
+weighs against moving `get_construct` or `get_service` to resources, and leaves the whole
+node snapshot, its schema and the event-reason catalog with no gateway path. Whether any of
+those earns a tool is not decided.
+
 ### Prompts
 
 - `diagnose_connectivity` — arguments `source`, `destination`; a playbook that
@@ -745,6 +763,7 @@ for end-to-end use from Claude Code.
 | Derived tools: `get_node_summary`, `get_network`, `get_network_config`, physical findings (tying BGP to a network or RouteAdvertisements included) | task | `ovn-recon-khy.10` | `OPEN` |
 | Decide: port the derived models to Go, or run the TypeScript ones server-side | decision | `ovn-recon-khy.11` | `OPEN` |
 | Tools: `get_bgp_state`, `get_host_routes` and a collector-native `match_route` | task | `ovn-recon-khy.12` | `IN_PROGRESS` |
+| Resources cannot be read through the Kuadrant MCP gateway: say so where a URI is handed out, record the smoke test | bug | `ovn-recon-khy.14` | `IN_PROGRESS` |
 
 ## Open questions
 
@@ -784,6 +803,9 @@ for end-to-end use from Claude Code.
      `get_construct` first for the gateway router. Haiku used `get_construct` as a
      search in 3 of 3 attempts before and after the description change.
    - What this does not show: behaviour with fourteen tools, since only nine exist.
+   - 2026-12-23 (`ovn-recon-khy.14`): a resource cannot be read through the Kuadrant MCP
+     gateway (see Resources above), so making either a resource would remove it for
+     gateway clients.
 7. Resolved 2026-12-01 (`ovn-recon-khy.4`): yes, cheaply enough, and the cost is not
    where the question put it. The collector never assembles a section per call: a zone
    is collected in one pass and kept whole, and `explain_policy` reads it as any
