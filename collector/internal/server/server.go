@@ -76,6 +76,9 @@ type Server struct {
 	store         snapshot.Store
 	liveCollector LiveCollector
 	nodeLister    NodeLister
+	// networkConfig reads the cluster network configuration for the MCP tool
+	// get_network_config; nil when there is nothing to read it from.
+	networkConfig NetworkConfigReader
 	cache         SnapshotCache
 	cacheTTL      time.Duration
 	now           func() time.Time

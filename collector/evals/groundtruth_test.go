@@ -15,7 +15,7 @@ import (
 // the server fails TestServerOffersTheToolsTheSuiteCovers until a task uses it.
 var serverTools = []string{
 	"explain_policy", "find", "get_bgp_state", "get_bond_state", "get_construct", "get_findings",
-	"get_host_routes", "get_logical_summary", "get_service", "list_nodes", "match_route", "trace_path",
+	"get_host_routes", "get_logical_summary", "get_network_config", "get_service", "list_nodes", "match_route", "trace_path",
 }
 
 // collectorBinary is built by `make eval-collector` in collector/.
@@ -29,11 +29,17 @@ func startForTest(t *testing.T) *mcp.ClientSession {
 		}
 		t.Skipf("%s is missing: run `make eval-test` in collector/", collectorBinary)
 	}
+	if _, err := os.Stat(modelsBundle); err != nil {
+		if os.Getenv("EVALS_REQUIRE_COLLECTOR") != "" {
+			t.Fatalf("%s is missing: run `make models-bundle` in collector/", modelsBundle)
+		}
+		t.Skipf("%s is missing: run `make eval-test` in collector/", modelsBundle)
+	}
 	built, err := buildCorpus(fixturesDir, t.TempDir())
 	if err != nil {
 		t.Fatal(err)
 	}
-	collector, err := startCollector(context.Background(), collectorBinary, built)
+	collector, err := startCollector(context.Background(), collectorBinary, modelsBundle, built)
 	if err != nil {
 		t.Fatal(err)
 	}

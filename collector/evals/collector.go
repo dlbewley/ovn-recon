@@ -9,6 +9,7 @@ import (
 	"net"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"sync"
 	"time"
@@ -26,9 +27,55 @@ const (
 // fixtureCollector is a collector process serving the eval corpus and nothing
 // else.
 type fixtureCollector struct {
-	URL  string
-	cmd  *exec.Cmd
-	logs *lockedBuffer
+	URL     string
+	cmd     *exec.Cmd
+	sidecar *exec.Cmd
+	dir     string
+	logs    *lockedBuffer
+}
+
+// modelsBundle is the derived-model sidecar's bundle (ovn-recon-khy.10.1),
+// built by `make models-bundle` in collector/.
+const modelsBundle = "../models/dist/models.cjs"
+
+// startSidecar runs the derived-model sidecar beside the collector, as the
+// second container of the pod does: Node on the bundle, listening on a Unix
+// socket in a directory of its own. It gets no environment but the socket's
+// path; it holds no credentials and makes no request.
+func startSidecar(bundle string) (cmd *exec.Cmd, dir, socket string, err error) {
+	if _, err := os.Stat(bundle); err != nil {
+		return nil, "", "", fmt.Errorf("the derived-model sidecar bundle %s is missing: run `make models-bundle` in collector/ (it needs `npm ci` at the repository root)", bundle)
+	}
+	node, err := exec.LookPath("node")
+	if err != nil {
+		return nil, "", "", fmt.Errorf("node is not installed, and the derived-model sidecar needs it: %w", err)
+	}
+	// Short, because a Unix socket path is limited to about 100 bytes.
+	dir, err = os.MkdirTemp("", "ovnm")
+	if err != nil {
+		return nil, "", "", err
+	}
+	socket = filepath.Join(dir, "m.sock")
+	cmd = exec.Command(node, bundle)
+	cmd.Env = []string{"MODELS_SOCKET=" + socket}
+	if err := cmd.Start(); err != nil {
+		_ = os.RemoveAll(dir)
+		return nil, "", "", fmt.Errorf("start the derived-model sidecar: %w", err)
+	}
+	deadline := time.Now().Add(15 * time.Second)
+	for {
+		if connection, dialErr := net.DialTimeout("unix", socket, 200*time.Millisecond); dialErr == nil {
+			_ = connection.Close()
+			return cmd, dir, socket, nil
+		}
+		if time.Now().After(deadline) {
+			_ = cmd.Process.Kill()
+			_, _ = cmd.Process.Wait()
+			_ = os.RemoveAll(dir)
+			return nil, "", "", fmt.Errorf("the derived-model sidecar did not listen on %s within 15s", socket)
+		}
+		time.Sleep(50 * time.Millisecond)
+	}
 }
 
 // startCollector runs the collector binary on the corpus, on a free local
@@ -40,8 +87,12 @@ type fixtureCollector struct {
 // null device, and no in-cluster service variables. And it fails closed: if
 // the collector does not say it is serving files only, it is killed and the
 // run stops before any tool is called.
-func startCollector(ctx context.Context, binary string, c corpus) (*fixtureCollector, error) {
+func startCollector(ctx context.Context, binary, bundle string, c corpus) (*fixtureCollector, error) {
 	port, err := freePort()
+	if err != nil {
+		return nil, err
+	}
+	sidecar, sidecarDir, socket, err := startSidecar(bundle)
 	if err != nil {
 		return nil, err
 	}
@@ -52,20 +103,29 @@ func startCollector(ctx context.Context, binary string, c corpus) (*fixtureColle
 		"OVS_BONDS_DIR=" + c.OVSBondsDir,
 		"FRR_BGP_DIR=" + c.FRRBGPDir,
 		"HOST_ROUTES_DIR=" + c.HostRoutesDir,
+		"NETWORK_CONFIG_DIR=" + c.NetworkConfigDir,
+		"COLLECTOR_MODELS_SOCKET=" + socket,
 		"COLLECTOR_MCP_ENABLED=true",
 		"COLLECTOR_MCP_AUTH_MODE=gateway",
 		"COLLECTOR_LOG_LEVEL=info",
 		"KUBECONFIG=" + os.DevNull,
 	}
+	stopSidecar := func() {
+		_ = sidecar.Process.Kill()
+		_, _ = sidecar.Process.Wait()
+		_ = os.RemoveAll(sidecarDir)
+	}
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
+		stopSidecar()
 		return nil, err
 	}
 	cmd.Stderr = cmd.Stdout
 	if err := cmd.Start(); err != nil {
+		stopSidecar()
 		return nil, fmt.Errorf("start %s: %w (build it with `make eval-collector` in collector/)", binary, err)
 	}
-	collector := &fixtureCollector{URL: "http://127.0.0.1:" + port + "/mcp", cmd: cmd, logs: &lockedBuffer{}}
+	collector := &fixtureCollector{URL: "http://127.0.0.1:" + port + "/mcp", cmd: cmd, sidecar: sidecar, dir: sidecarDir, logs: &lockedBuffer{}}
 
 	mode := make(chan string, 1)
 	go func() {
@@ -119,6 +179,13 @@ func (c *fixtureCollector) Stop() {
 	if c.cmd.Process != nil {
 		_ = c.cmd.Process.Kill()
 		_, _ = c.cmd.Process.Wait()
+	}
+	if c.sidecar != nil && c.sidecar.Process != nil {
+		_ = c.sidecar.Process.Kill()
+		_, _ = c.sidecar.Process.Wait()
+	}
+	if c.dir != "" {
+		_ = os.RemoveAll(c.dir)
 	}
 }
 

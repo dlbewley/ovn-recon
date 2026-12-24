@@ -13,6 +13,8 @@ import (
 
 	"github.com/dlbewley/ovn-recon/collector/internal/mcpauth"
 	"github.com/dlbewley/ovn-recon/collector/internal/mcpserver"
+	"github.com/dlbewley/ovn-recon/collector/internal/models"
+	"github.com/dlbewley/ovn-recon/collector/internal/netconfig"
 	"github.com/dlbewley/ovn-recon/collector/internal/probe"
 	"github.com/dlbewley/ovn-recon/collector/internal/server"
 	"github.com/dlbewley/ovn-recon/collector/internal/snapshot"
@@ -27,6 +29,10 @@ func main() {
 	ovsBondsDir := envOrDefault("OVS_BONDS_DIR", "./fixtures/ovs-bonds")
 	frrBGPDir := envOrDefault("FRR_BGP_DIR", "./fixtures/frr-bgp")
 	hostRoutesDir := envOrDefault("HOST_ROUTES_DIR", "./fixtures/host-routes")
+	networkConfigDir := envOrDefault("NETWORK_CONFIG_DIR", "./fixtures/network-config")
+	// The derived-model sidecar's Unix socket (ovn-recon-khy.10.1). Unset:
+	// the tools that need the plugin's models say there is no sidecar.
+	modelsSocket := strings.TrimSpace(envOrDefault("COLLECTOR_MODELS_SOCKET", ""))
 	targetNamespaces := parseCSV(envOrDefault("COLLECTOR_TARGET_NAMESPACES", "openshift-ovn-kubernetes,openshift-frr-k8s"))
 	logLevel := parseLogLevel(envOrDefault("COLLECTOR_LOG_LEVEL", "info"))
 	includeProbeOutput := parseBool(envOrDefault("COLLECTOR_INCLUDE_PROBE_OUTPUT", "false"))
@@ -53,7 +59,8 @@ func main() {
 	frrBGPFixtures := snapshot.NewFRRBGPFixtures(frrBGPDir)
 	hostRoutesFixtures := snapshot.NewHostRoutesFixtures(hostRoutesDir)
 	srv := server.New(store).WithNodeLister(store).WithOVSBonds(nil, ovsBondFixtures).
-		WithFRRBGP(nil, frrBGPFixtures).WithHostRoutes(nil, hostRoutesFixtures)
+		WithFRRBGP(nil, frrBGPFixtures).WithHostRoutes(nil, hostRoutesFixtures).
+		WithNetworkConfig(netconfig.NewFileReader(networkConfigDir))
 	liveCollector, runnerFactory, err := buildLiveCollector(targetNamespaces, logger, includeProbeOutput)
 	if err != nil {
 		logger.Warn("live OVN probing disabled; serving file snapshots only", "error", err)
@@ -70,6 +77,14 @@ func main() {
 		routesCollector := probe.NewHostRoutesCollector(runnerFactory, logger.With("component", "host-routes"), includeProbeOutput)
 		srv = server.NewWithLiveCollector(store, liveCollector).WithNodeLister(lister).WithOVSBonds(bondCollector, ovsBondFixtures).
 			WithFRRBGP(bgpCollector, frrBGPFixtures).WithHostRoutes(routesCollector, hostRoutesFixtures)
+		// With a cluster, its network configuration is read from the API with
+		// the collector's own credentials and never from the fixture: without
+		// a client the tool says it has nothing to read, not a capture.
+		if clientset, clientErr := reviewClient(); clientErr != nil {
+			logger.Warn("cluster network configuration will not be read", "error", clientErr)
+		} else {
+			srv = srv.WithNetworkConfig(netconfig.NewKubeReader(clientset.CoreV1().RESTClient()))
+		}
 		logger.Info("live OVN probing enabled", "targetNamespaces", targetNamespaces)
 
 		// The cache only makes sense in front of live probing; in
@@ -101,10 +116,17 @@ func main() {
 			}
 		}
 	}
+	mcpOptions := mcpserver.Options{ConsoleURL: consoleURL, Logger: logger.With("component", "mcp")}
+	if modelsSocket != "" {
+		mcpOptions.Models = models.NewClient(modelsSocket)
+		logger.Info("derived-model sidecar configured", "socket", modelsSocket)
+	} else if mcpEnabled {
+		logger.Info("no derived-model sidecar: COLLECTOR_MODELS_SOCKET is not set, so get_network_config will say so")
+	}
 	switch {
 	case !mcpEnabled:
 	case mcpAuthMode == mcpAuthModeGateway:
-		srv = srv.WithMCP(mcpserver.Options{ConsoleURL: consoleURL, Logger: logger.With("component", "mcp")})
+		srv = srv.WithMCP(mcpOptions)
 		logger.Info("MCP server enabled", "path", mcpserver.Path, "consoleURL", consoleURL, "auth", mcpAuthMode)
 	case mcpAuthMode == mcpAuthModeDirect:
 		// Fail closed: a direct mode that cannot review tokens serves no
@@ -114,7 +136,7 @@ func main() {
 			logger.Error("MCP server not served: direct auth mode cannot be set up", "error", guardErr)
 			break
 		}
-		srv = srv.WithMCP(mcpserver.Options{ConsoleURL: consoleURL, Logger: logger.With("component", "mcp")}).WithMCPGuard(guard)
+		srv = srv.WithMCP(mcpOptions).WithMCPGuard(guard)
 		logger.Info("MCP server enabled", "path", mcpserver.Path, "consoleURL", consoleURL, "auth", mcpAuthMode)
 	default:
 		logger.Error("MCP server not served: unknown COLLECTOR_MCP_AUTH_MODE", "mode", mcpAuthMode)

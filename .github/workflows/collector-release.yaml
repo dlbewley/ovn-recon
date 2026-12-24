@@ -14,6 +14,13 @@ on:
       - 'src/routes.ts'
       - 'src/insights/registry.ts'
       - 'src/insights/rules/**'
+      # The derived-model sidecar (collector/models) is bundled from the plugin's
+      # models, and the collector's tests run that bundle on the plugin's fixtures.
+      - 'src/components/cnoConfigModel.ts'
+      - 'src/components/cnoAppliedModel.ts'
+      - 'src/components/masqueradeLayoutModel.ts'
+      - 'test/fixtures/network-config/**'
+      - 'package-lock.json'
   pull_request:
     branches: [ main ]
     paths:
@@ -26,6 +33,13 @@ on:
       - 'src/routes.ts'
       - 'src/insights/registry.ts'
       - 'src/insights/rules/**'
+      # The derived-model sidecar (collector/models) is bundled from the plugin's
+      # models, and the collector's tests run that bundle on the plugin's fixtures.
+      - 'src/components/cnoConfigModel.ts'
+      - 'src/components/cnoAppliedModel.ts'
+      - 'src/components/masqueradeLayoutModel.ts'
+      - 'test/fixtures/network-config/**'
+      - 'package-lock.json'
 
 jobs:
   build:
@@ -40,10 +54,32 @@ jobs:
           go-version: '1.27'
           cache: false
 
+      # The collector's tests run the real derived-model sidecar: the bundle built
+      # from src/ by collector/models/build.js, under Node. That needs esbuild at
+      # the version package-lock.json pins.
+      - name: Set up Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 26.x
+          cache: 'npm'
+
+      - name: Install the bundle's build dependencies
+        run: npm ci --ignore-scripts
+
       - name: Test
+        env:
+          # Without it a missing Node or node_modules skips the sidecar tests.
+          MODELS_REQUIRE_SIDECAR: "1"
         run: |
           cd collector
           make test
+
+      # The MCP eval suite's own checks: the answer key against the tools, on the
+      # fixture corpus, with the sidecar running. No API key, no tokens.
+      - name: Test the eval suite
+        run: |
+          cd collector
+          make eval-test
 
       - name: Build
         run: |
@@ -103,7 +139,34 @@ jobs:
               collector
           fi
 
-      - name: Verify collector image is a multi-arch manifest list
+      # The sidecar's context is the repository root: its bundle is built from src/.
+      - name: Build and push derived-model sidecar image (multi-arch)
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          DOCKER_BUILDX_NO_ISOLATED_BUILDER: "1"
+        run: |
+          set -euo pipefail
+          echo "Building version $VERSION with $EXPIRY_LABEL"
+          if [[ "$VERSION" != *"-"* ]]; then
+            docker buildx build \
+              --platform linux/amd64,linux/arm64 \
+              $EXPIRY_LABEL \
+              -f collector/models/Dockerfile \
+              -t quay.io/dbewley/ovn-collector-models:$VERSION \
+              -t quay.io/dbewley/ovn-collector-models:latest \
+              --push \
+              .
+          else
+            docker buildx build \
+              --platform linux/amd64,linux/arm64 \
+              $EXPIRY_LABEL \
+              -f collector/models/Dockerfile \
+              -t quay.io/dbewley/ovn-collector-models:$VERSION \
+              --push \
+              .
+          fi
+
+      - name: Verify collector images are multi-arch manifest lists
         if: startsWith(github.ref, 'refs/tags/v')
         run: |
           set -euo pipefail
@@ -124,6 +187,8 @@ jobs:
             echo "$plats" | grep -qx 'linux/arm64' || { echo "ERROR: missing linux/arm64 in $img"; exit 1; }
           }
           verify "quay.io/dbewley/ovn-collector:${VERSION}"
+          verify "quay.io/dbewley/ovn-collector-models:${VERSION}"
           if [[ "$VERSION" != *"-"* ]]; then
             verify "quay.io/dbewley/ovn-collector:latest"
+            verify "quay.io/dbewley/ovn-collector-models:latest"
           fi

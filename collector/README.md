@@ -553,6 +553,7 @@ own and trusts whatever can reach it, which in a cluster is the MCP gateway;
 | `get_host_routes` | `node`, `vrf` or `table`, `protocol`, `family`, `type`, `response_format`, `limit`, `offset` | A node's kernel routing tables, as `GET /api/v1/host/routes/{node}`: a superset of NodeNetworkState's routes, which lack `bgp` and `kernel` routes. Unicast routes only unless `type` says otherwise, 25 a page (200 at most), main table first; `tables` counts every table's routes per protocol whatever the filters. `live` and `provenance` as `get_bond_state` |
 | `match_route` | `node`, `destination` (an address or CIDR), `vrf` or `table`, `response_format` | The longest-prefix match for the destination over the same kernel routes, in the VRF's table or else main: the winning route (`outcome` `matched`, `rejected` for an unreachable, blackhole or prohibit route, or `no-route`), the table it came from, the other routes that cover it, and the best match in each other table. It does not read `ip rule` or the kernel's local table |
 | `trace_path` | `source`, `destination` (each an IP or a pod as `namespace/name`), `network`, `source_node`, `destination_node`, `response_format` | The ordered hops through the logical network (switch port, switch, router port, router with the route chosen), across node zones; the ACLs each end meets, NAT rows and load balancers on the way; and where the walk stops, with the reason. An endpoint with several owners comes back as `ambiguous` with the candidates |
+| `get_network_config` | `feature`, `response_format` | The Cluster Network Operator's configuration, as the console's Network config tab models it: headline values (network type, gateway mode, transport, MTU, IPsec, routing), each setting marked `set`, `default`, `reported` or `unset` (concise: only those changed from the platform default), a checklist of the advanced features with each prerequisite `met`, `unmet` or `unknown` and the field to change, the operator's conditions, and whether the spec has been applied. `unread` names every object that could not be read; what it holds is left out, never reported as a default. `feature` gives one feature's prerequisites in full. Computed by the [derived-model sidecar](#derived-model-sidecar) |
 | `get_findings` | `node`, `severity`, `response_format`, `limit`, `offset` | Findings under the console's rule ids, from the three rules that read a snapshot alone (`match-ref-unresolved`, `mac-binding-orphan`, `collector-degraded`), each with a console link. Every answer names the rules that ran, the zones each skipped, and the rules it does not cover |
 
 Every tool takes `response_format`: `concise` (the default) or `detailed`. Lists
@@ -571,6 +572,21 @@ seconds). No tool argument becomes part of a command: `vrf`, `table`, `protocol`
 `prefix` and `destination` filter the answer. When the read fails the node's fixture
 or an empty answer stands in, with a `LIVE_PROBE_FAILED` warning, `live: false` and
 a `provenance` that says so.
+
+`get_network_config` reads nine objects by name at the moment of the call, with one
+`get` each and no list or watch: the `operator.openshift.io` and `config.openshift.io`
+`Network` named `cluster`, `ClusterOperator` `network`, `FeatureGate` and
+`Infrastructure` `cluster`, and the ConfigMaps `applied-cluster`, `mtu`,
+`ovn-kubernetes-config-overrides` and `gateway-mode-config` in
+`openshift-network-operator` (`internal/netconfig`; a test reads
+`src/components/cnoConfigModel.ts` and fails when the two lists differ). With a cluster
+they are read with the collector's ServiceAccount and never replaced by a fixture: a
+read that fails is passed to the model with its HTTP status, so a ConfigMap that is
+not there (404) reads absent, a refusal (403) forbidden, and anything else an error.
+Without a cluster `${NETWORK_CONFIG_DIR}/cluster.json` (default
+`./fixtures/network-config`) answers, with `live: false`. It does not list
+RouteAdvertisements, VTEPs, Nodes or the networks, so the model's notes about those
+and the masquerade subnet layout are not in the answer; it says so (`notCovered`).
 
 `trace_path` reads northbound rows only. It does not see southbound or datapath
 state, does not evaluate ACL or NAT matches, and does not see logical router
@@ -607,6 +623,66 @@ Console links in the answers are paths (`/ovn-recon/ovn/<node>`) unless
 are Go copies of the plugin's `src/routes.ts`; `internal/mcpserver/links_test.go`
 reads that file and fails when a pattern differs.
 
+### Derived-model sidecar
+
+Some tools need what the plugin derives in the browser, not what the collector
+collects. Those models are not ported to Go (`ovn-recon-khy.11`): they run as the
+plugin's own TypeScript, under Node, in a second container of the collector pod
+(`ovn-recon-khy.10.1`). The Go collector gathers a model's inputs, sends them to the
+sidecar, and shapes the answer; the tool is registered in Go like every other, so
+authorization, `provenance` and the eval coverage check are the same.
+
+| Part | Where |
+|---|---|
+| Entry point and routes | `models/server.ts`: `POST /v1/network-config`, `GET /healthz` |
+| Bundle | `models/build.js` (esbuild): `server.ts` and what it imports from `../src`, as one CommonJS file, `models/dist/models.cjs` |
+| Guard | The build fails when the bundle holds React, react-router, PatternFly, the console SDK, a `.tsx` file or an asset, and prints the import chain that reached it |
+| Go client | `internal/models`: the wire types and the contract number (`Contract`, `CONTRACT` in `server.ts`) |
+| Image | `models/Dockerfile`, built with the repository root as context; `quay.io/dbewley/ovn-collector-models` |
+
+The sidecar's code lives in `collector/models` because it ships and is released with
+the collector, and its only job is to answer the collector. It is not under `src/`
+because nothing there may import Node's `http` or `fs`, and the plugin's webpack
+build, lint and route guards would have to learn to skip it. It imports the models
+from `src/` in place, unchanged: there is one copy of each model.
+
+| Variable | Read by | Meaning |
+|---|---|---|
+| `COLLECTOR_MODELS_SOCKET` | collector | Path of the sidecar's Unix socket. Unset: no sidecar, and the tools that need one say so |
+| `MODELS_SOCKET` | sidecar | The path to listen on. Required; the image sets `/run/ovn-recon-models/models.sock` |
+| `NETWORK_CONFIG_DIR` | collector | Where `cluster.json` is read from when the collector has no cluster. Default `./fixtures/network-config` |
+
+The call is local to the pod. The sidecar listens on a Unix socket
+(`MODELS_SOCKET`) on a volume the two containers share, and on no TCP port, so it is
+not reachable from the pod network, a Service or a Route. It holds no credentials
+and makes no request: every route is a pure function of its request body. The
+collector is told the socket's path with `COLLECTOR_MODELS_SOCKET`.
+
+With the variable unset, or the sidecar not answering, `get_network_config` returns a
+tool error that says so and names the console page that shows the same thing; nothing
+is read as a default, and the other twelve tools do not touch the sidecar. A sidecar
+from another release (a different contract number) is refused the same way.
+
+Three checks run the real bundle, not a stand-in:
+
+- `models/bundle.test.ts` (Jest, with the plugin's suite): builds the bundle, runs it
+  as its own process and compares its answer for each file in
+  `../test/fixtures/network-config` with what `buildCnoConfigModel` gives when
+  compiled as the plugin compiles it.
+- `internal/mcpserver/get_network_config_test.go`: for the same fixtures, every
+  setting, prerequisite, condition and headline of the model is in the tool's
+  `detailed` answer, unchanged.
+- `make eval-test`: the eval suite's answer key, against the collector binary with
+  the sidecar beside it.
+
+The Go tests need Node and `npm ci` at the repository root, and skip without them
+unless `MODELS_REQUIRE_SIDECAR` is set, as it is in CI.
+
+To add a model: import it in `models/server.ts`, add a route, add the request and
+answer types to `internal/models`, and bump the contract number only when an existing
+route changes shape. A model that reaches React will fail the build; move the pure
+part into a `.ts` file of its own first.
+
 ### Try it
 
 Start the collector on the fixtures. A kubeconfig that reaches a cluster makes
@@ -616,6 +692,20 @@ on the fixtures:
 ```bash
 cd collector
 KUBECONFIG=/dev/null make run
+```
+
+`get_network_config` also needs the sidecar. In a second terminal (after `npm ci`
+at the repository root):
+
+```bash
+make -C collector models-run
+```
+
+and start the collector with the same socket:
+
+```bash
+cd collector
+KUBECONFIG=/dev/null COLLECTOR_MODELS_SOCKET=/tmp/ovn-recon-models.sock make run
 ```
 
 Then, with any MCP client. [MCP Inspector](https://github.com/modelcontextprotocol/inspector)
@@ -695,7 +785,9 @@ reads) and a `register<Name>` function that calls `addTool`, which sets the
 read-only annotations and the `response_format` values. Add the function to
 `registrations` in `server.go`. Tools read through the `Source` interface, which
 `internal/server` implements over the same zone resolution as the REST routes
-(`mcp.go`, `mcp_tools.go`).
+(`mcp.go`, `mcp_tools.go`). A tool that needs one of the plugin's models calls the
+[derived-model sidecar](#derived-model-sidecar) through `deps.models`. A new tool also
+needs a task in `evals/`: `make eval-test` fails on a tool no task covers.
 
 `docs/EVENT_REASON_CATALOG.md` is embedded as a copy, because `go:embed` cannot
 reach outside the module. After editing the original run

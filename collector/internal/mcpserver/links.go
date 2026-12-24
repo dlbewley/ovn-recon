@@ -16,6 +16,7 @@ const consoleBasePath = "/ovn-recon"
 var shellRoutes = map[string]string{
 	"clusterLogical": "ovn",
 	"findings":       "findings",
+	"networkConfig":  "network-config",
 	"nodePhysical":   "node-network-state/:name",
 	"nodeLogical":    "ovn/:name",
 	"construct":      "ovn/:node/:kind/:name",
@@ -66,6 +67,12 @@ func (l linker) clusterLogical() string {
 // evaluates, the physical and Kubernetes ones included.
 func (l linker) clusterFindings() string {
 	return l.link(fillRoute("findings", nil))
+}
+
+// clusterNetworkConfig is routes.ts clusterNetworkConfigPath: the Network
+// config tab, which draws the model get_network_config reports.
+func (l linker) clusterNetworkConfig() string {
+	return l.link(fillRoute("networkConfig", nil))
 }
 
 // fillRoute builds a page path from a shellRoutes pattern, encoding each
