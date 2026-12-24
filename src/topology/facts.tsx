@@ -7,7 +7,7 @@ import {
 import { GatewayOwners, InterfaceSelector, KernelRouteTable } from '../components/KernelRouteTable';
 import { ConsoleLink } from '../linkOut/LinkOut';
 import { LinkTarget, resourceTarget } from '../linkOut/registry';
-import { Fact, FactItem, FactTable, NodeViewModel, Provenance } from './types';
+import { Fact, FactItem, FactTable, Provenance } from './types';
 
 /**
  * The one renderer for drawer facts (ovn-recon-s3t.12).
@@ -16,25 +16,6 @@ import { Fact, FactItem, FactTable, NodeViewModel, Provenance } from './types';
  * against `any`, none of it testable. Kinds now return Fact[] from a pure function
  * and this renders them all, so presentation decisions are made exactly once.
  */
-
-/**
- * Type and State rows, shared by most kinds. When the kind maps to an API
- * resource, `typeHref` links the Type value to its api-resource reference page.
- */
-export const baseFacts = (
-    node: NodeViewModel,
-    provenance: Provenance = 'observed',
-    typeHref?: string
-): Fact[] => [
-    {
-        label: 'Type',
-        value: typeHref ? [{ text: node.subtitle, href: typeHref }] : node.subtitle,
-        provenance
-    },
-    ...(node.state
-        ? [{ label: 'State', value: node.state, provenance } as Fact]
-        : [])
-];
 
 const subtle: React.CSSProperties = { color: 'var(--pf-t--global--text--color--subtle)' };
 

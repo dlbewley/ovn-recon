@@ -522,7 +522,7 @@ func (walk *traceWalk) start(source traceOwner) {
 		walk.stop(fmt.Sprintf("Port %s is on no logical switch in the zone of %s.", port.Name, zone.node), "This is an orphaned port row; check ovnkube-controller's log on that node.")
 		return
 	}
-	if port.Up != nil && !*port.Up {
+	if switchPortIsDown(*port) {
 		hop.notes = append(hop.notes, "ovn-northd reports this port up=false.")
 		walk.stop(fmt.Sprintf("Source port %s reports up=false: it is not bound to a chassis, so nothing can leave it.", port.Name),
 			"Check that the pod is running on "+zone.node+" and that ovn-controller there has claimed the port.")
@@ -727,7 +727,7 @@ func (walk *traceWalk) deliver(zone *traceZone, logicalSwitch *snapshot.LogicalS
 			return
 		}
 		hop.acls = zone.aclsOnPort(port, "to-lport")
-		if port.Up != nil && !*port.Up {
+		if switchPortIsDown(*port) {
 			hop.detail = "Destination port. ovn-northd reports it up=false."
 			walk.stop(fmt.Sprintf("Destination port %s reports up=false: it is not bound to a chassis, so nothing is delivered to it.", port.Name),
 				"Check that the pod is running on "+zone.node+" and that ovn-controller there has claimed the port.")

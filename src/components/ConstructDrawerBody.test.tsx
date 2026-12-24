@@ -817,7 +817,9 @@ describe('ConstructDrawerBody Ports tab', () => {
 
         renderConstruct('ext_cnv-1');
         const localnetRow = portRows().find((row) => row.textContent?.includes('localnet'));
-        expect(localnetRow?.textContent).toContain('Down');
+        // OVN holds up=false for every localnet port, so it must not read as down (ovn-recon-khy.16).
+        expect(localnetRow?.textContent).toContain('Not applicable');
+        expect(localnetRow?.textContent).not.toContain('Down');
     });
 
     it('filters by port type and by text', () => {
