@@ -35,7 +35,8 @@ ENV NODE_ENV=production
 ENV MODELS_SOCKET=/run/ovn-recon-models/models.sock
 
 # Runs as whatever non-root UID the cluster assigns; the image's own default
-# is the base image's unprivileged user.
-USER node
+# is the base image's unprivileged user (node), given as a number so a
+# kubelet enforcing runAsNonRoot can verify it without reading /etc/passwd.
+USER 1000
 
 ENTRYPOINT ["node", "/app/models.cjs"]
