@@ -931,15 +931,31 @@ const PortName: React.FC<{ port: LadderPort }> = ({ port }) =>
         <code>{port.name}</code>
     );
 
+/**
+ * Port types whose `up` ovn-northd leaves false whether or not the port works: no chassis
+ * binds a localnet or localport port, and northd sets `up` only from a chassis binding
+ * (ovn-recon-khy.16; the collector's MCP tools apply the same rule in `port_state.go`).
+ */
+const UP_NEVER_SET_TYPES = new Set(['localnet', 'localport']);
+
+const NO_UP_STATE_TITLE = 'OVN reports no up state for this port type: no chassis binds it. '
+    + 'This is not a fault. A localnet port works on a node whose bridge mappings hold its physical network.';
+
 /** northd's binding state plus an explicit administrative disable. */
-const PortState: React.FC<{ row: LogicalSwitchPortRow }> = ({ row }) => (
+const PortState: React.FC<{ row: LogicalSwitchPortRow }> = ({ row }) => {
+    const noUpState = UP_NEVER_SET_TYPES.has(row.type ?? '');
+    return (
     <>
-        {row.up === true && <Label isCompact color="green">Up</Label>}
-        {row.up === false && <Label isCompact color="grey">Down</Label>}
-        {row.up === undefined && <span style={{ color: 'var(--pf-t--global--text--color--subtle)' }}>—</span>}
+        {noUpState && (
+            <span title={NO_UP_STATE_TITLE} style={{ color: 'var(--pf-t--global--text--color--subtle)' }}>Not applicable</span>
+        )}
+        {!noUpState && row.up === true && <Label isCompact color="green">Up</Label>}
+        {!noUpState && row.up === false && <Label isCompact color="grey">Down</Label>}
+        {!noUpState && row.up === undefined && <span style={{ color: 'var(--pf-t--global--text--color--subtle)' }}>—</span>}
         {row.enabled === false && <> <Label isCompact color="red">Disabled</Label></>}
     </>
-);
+    );
+};
 
 /**
  * The first thing an expanded port shows: one line per fact, term left and
