@@ -17,12 +17,22 @@ limitations under the License.
 package controller
 
 import (
+	"context"
+	"fmt"
 	"reflect"
+	"strings"
 	"testing"
 
 	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
+	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/runtime/schema"
+	"sigs.k8s.io/controller-runtime/pkg/client"
+	"sigs.k8s.io/controller-runtime/pkg/client/fake"
+	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 
 	reconv1beta1 "github.com/dlbewley/ovn-recon-operator/api/v1beta1"
 )
@@ -146,24 +156,150 @@ func TestKuadrantBackendListener(t *testing.T) {
 	}
 }
 
+// routeFor is an OpenShift Route as the endpoint derivation reads it.
+func routeFor(namespace, name, host string, mutate ...func(*unstructured.Unstructured)) *unstructured.Unstructured {
+	route := newUnstructured(openshiftRouteGVK, namespace, name)
+	route.Object["spec"] = map[string]interface{}{"host": host}
+	for _, fn := range mutate {
+		fn(route)
+	}
+	return route
+}
+
+func withEdgeTLS(route *unstructured.Unstructured) {
+	_ = unstructured.SetNestedMap(route.Object, map[string]interface{}{
+		"termination": "edge", "insecureEdgeTerminationPolicy": "Redirect",
+	}, "spec", "tls")
+}
+
+func withRoutePath(path string) func(*unstructured.Unstructured) {
+	return func(route *unstructured.Unstructured) {
+		_ = unstructured.SetNestedField(route.Object, path, "spec", "path")
+	}
+}
+
+func withAdmitted(status string) func(*unstructured.Unstructured) {
+	return func(route *unstructured.Unstructured) {
+		route.Object["status"] = map[string]interface{}{"ingress": []interface{}{map[string]interface{}{
+			"conditions": []interface{}{map[string]interface{}{"type": "Admitted", "status": status}},
+		}}}
+	}
+}
+
+// endpointRegistrar is a registrar over a fake client. routeAPI says whether
+// the cluster serves route.openshift.io; listErr, when set, is what listing
+// Routes answers.
+func endpointRegistrar(t *testing.T, routeAPI bool, listErr error, routes ...*unstructured.Unstructured) *kuadrantRegistrar {
+	t.Helper()
+	scheme := runtime.NewScheme()
+	mapper := meta.NewDefaultRESTMapper(nil)
+	builder := fake.NewClientBuilder().WithScheme(scheme)
+	if routeAPI {
+		scheme.AddKnownTypeWithName(openshiftRouteGVK, &unstructured.Unstructured{})
+		scheme.AddKnownTypeWithName(openshiftRouteGVK.GroupVersion().WithKind("RouteList"), &unstructured.UnstructuredList{})
+		mapper.Add(openshiftRouteGVK, meta.RESTScopeNamespace)
+		for _, route := range routes {
+			builder = builder.WithObjects(route)
+		}
+	}
+	builder = builder.WithRESTMapper(mapper).WithInterceptorFuncs(interceptor.Funcs{
+		List: func(ctx context.Context, c client.WithWatch, list client.ObjectList, opts ...client.ListOption) error {
+			if !routeAPI {
+				t.Errorf("Routes were listed on a cluster that does not serve them")
+			}
+			if listErr != nil {
+				return listErr
+			}
+			return c.List(ctx, list, opts...)
+		},
+	})
+	return &kuadrantRegistrar{client: builder.Build(), scheme: scheme}
+}
+
+// The address a client outside the cluster uses (ovn-recon-khy.13). The
+// listener every case but the last two shares is the one from the cluster the
+// bug was seen on: plain HTTP on 8080, which only a Route makes reachable.
 func TestKuadrantPublicEndpoint(t *testing.T) {
+	const ns = "gateway-system"
+	plain := []interface{}{listener("mcp", "HTTP", "mcp.example.test", 8080)}
+	forbidden := apierrors.NewForbidden(schema.GroupResource{Group: "route.openshift.io", Resource: "routes"}, "", fmt.Errorf("denied"))
+
 	cases := []struct {
 		name       string
 		listeners  []interface{}
 		publicHost string
+		routeAPI   bool
+		listErr    error
+		routes     []*unstructured.Unstructured
 		want       string
+		note       string
 	}{
-		{"https default port", []interface{}{listener("mcp", "HTTPS", "mcp.example.test", 443)}, "", "https://mcp.example.test/mcp"},
-		{"http odd port", []interface{}{listener("mcp", "HTTP", "mcp.example.test", 8001)}, "", "http://mcp.example.test:8001/mcp"},
-		{"publicHost wins", []interface{}{listener("mcp", "HTTPS", "*.example.test", 443)}, "agents.example.test", "https://agents.example.test/mcp"},
-		{"wildcard only", []interface{}{listener("mcp", "HTTPS", "*.example.test", 443)}, "", ""},
-		{"no hostname", []interface{}{listener("mcp", "HTTP", "", 80)}, "", ""},
-		{"listener missing", []interface{}{listener("mcps", "HTTP", "*.mcp.local", 80)}, "", ""},
+		{name: "edge TLS Route in front", listeners: plain, routeAPI: true,
+			routes: []*unstructured.Unstructured{routeFor(ns, "mcp", "mcp.example.test", withEdgeTLS)},
+			want:   "https://mcp.example.test/mcp", note: "from Route gateway-system/mcp"},
+		{name: "Route without TLS", listeners: plain, routeAPI: true,
+			routes: []*unstructured.Unstructured{routeFor(ns, "mcp", "mcp.example.test")},
+			want:   "http://mcp.example.test/mcp", note: "from Route gateway-system/mcp"},
+		{name: "Route host differs only in case", listeners: plain, routeAPI: true,
+			routes: []*unstructured.Unstructured{routeFor(ns, "mcp", "MCP.example.test", withEdgeTLS)},
+			want:   "https://mcp.example.test/mcp", note: "from Route"},
+		{name: "publicHost set, with its Route", listeners: plain, publicHost: "agents.example.test", routeAPI: true,
+			routes: []*unstructured.Unstructured{
+				routeFor(ns, "listener-host", "mcp.example.test"),
+				routeFor(ns, "agents", "agents.example.test", withEdgeTLS),
+			},
+			want: "https://agents.example.test/mcp", note: "spec.publicHost"},
+		{name: "publicHost set, no Route", listeners: plain, publicHost: "agents.example.test", routeAPI: true,
+			want: "http://agents.example.test:8080/mcp", note: "no Route in namespace gateway-system has that host"},
+		{name: "publicHost with a port is taken as written", listeners: plain, publicHost: "agents.example.test:8001", routeAPI: true,
+			routes: []*unstructured.Unstructured{routeFor(ns, "agents", "agents.example.test", withEdgeTLS)},
+			want:   "http://agents.example.test:8001/mcp", note: "which names its port"},
+		{name: "publicHost with a scheme and path keeps only the host", listeners: plain, publicHost: " https://agents.example.test/mcp ", routeAPI: true,
+			routes: []*unstructured.Unstructured{routeFor(ns, "agents", "agents.example.test", withEdgeTLS)},
+			want:   "https://agents.example.test/mcp", note: "from Route gateway-system/agents"},
+		{name: "no Route", listeners: plain, routeAPI: true,
+			want: "http://mcp.example.test:8080/mcp", note: "no Route in namespace gateway-system has that host"},
+		{name: "Route in another namespace", listeners: plain, routeAPI: true,
+			routes: []*unstructured.Unstructured{routeFor("elsewhere", "mcp", "mcp.example.test", withEdgeTLS)},
+			want:   "http://mcp.example.test:8080/mcp", note: "no Route"},
+		{name: "Route for another path", listeners: plain, routeAPI: true,
+			routes: []*unstructured.Unstructured{routeFor(ns, "docs", "mcp.example.test", withEdgeTLS, withRoutePath("/docs"))},
+			want:   "http://mcp.example.test:8080/mcp", note: "no Route"},
+		{name: "Route a router refused", listeners: plain, routeAPI: true,
+			routes: []*unstructured.Unstructured{routeFor(ns, "mcp", "mcp.example.test", withEdgeTLS, withAdmitted("False"))},
+			want:   "http://mcp.example.test:8080/mcp", note: "no Route"},
+		{name: "the Route for /mcp beats the one for the whole host", listeners: plain, routeAPI: true,
+			routes: []*unstructured.Unstructured{
+				routeFor(ns, "a-whole-host", "mcp.example.test"),
+				routeFor(ns, "mcp-path", "mcp.example.test", withEdgeTLS, withRoutePath("/mcp"), withAdmitted("True")),
+			},
+			want: "https://mcp.example.test/mcp", note: "from Route gateway-system/mcp-path"},
+		{name: "Route API absent", listeners: plain, routeAPI: false,
+			want: "http://mcp.example.test:8080/mcp", note: "that listener's protocol and port"},
+		{name: "Routes forbidden", listeners: plain, routeAPI: true, listErr: forbidden,
+			want: "", note: "could not be read (Forbidden)"},
+		{name: "https listener, Route API absent", listeners: []interface{}{listener("mcp", "HTTPS", "mcp.example.test", 443)},
+			want: "https://mcp.example.test/mcp", note: "that listener's protocol and port"},
+		{name: "wildcard only", listeners: []interface{}{listener("mcp", "HTTPS", "*.example.test", 443)}, routeAPI: true,
+			want: "", note: "no specific hostname"},
+		{name: "publicHost over a wildcard", listeners: []interface{}{listener("mcp", "HTTPS", "*.example.test", 443)}, publicHost: "agents.example.test",
+			want: "https://agents.example.test/mcp", note: "spec.publicHost"},
+		{name: "no hostname", listeners: []interface{}{listener("mcp", "HTTP", "", 80)}, routeAPI: true,
+			want: "", note: "no specific hostname"},
+		{name: "listener missing", listeners: []interface{}{listener("mcps", "HTTP", "*.mcp.local", 80)}, routeAPI: true,
+			want: "", note: `no listener named "mcp"`},
 	}
 	for _, tc := range cases {
-		if got := kuadrantPublicEndpoint(tc.listeners, "mcp", tc.publicHost); got != tc.want {
-			t.Errorf("%s: endpoint = %q, want %q", tc.name, got, tc.want)
-		}
+		t.Run(tc.name, func(t *testing.T) {
+			registrar := endpointRegistrar(t, tc.routeAPI, tc.listErr, tc.routes...)
+			got, note := registrar.publicEndpoint(context.Background(), ns, tc.listeners, "mcp", tc.publicHost)
+			if got != tc.want {
+				t.Errorf("endpoint = %q, want %q (note: %s)", got, tc.want, note)
+			}
+			if !strings.Contains(note, tc.note) {
+				t.Errorf("note = %q, want it to contain %q", note, tc.note)
+			}
+		})
 	}
 }
 

@@ -162,6 +162,12 @@ rules:
   - patch
   - update
 - apiGroups:
+  - route.openshift.io
+  resources:
+  - routes
+  verbs:
+  - list
+- apiGroups:
   - storage.k8s.io
   resources:
   - storageclasses

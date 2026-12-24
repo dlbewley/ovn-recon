@@ -1,0 +1,25 @@
+# A stand-in for OpenShift's Route API, for envtest only: the group, version, kind
+# and scope are real, the schema is open. It is apart from gateway-crds so the
+# specs before it is installed run on a cluster with no Route API.
+apiVersion: apiextensions.k8s.io/v1
+kind: CustomResourceDefinition
+metadata:
+  name: routes.route.openshift.io
+spec:
+  group: route.openshift.io
+  names:
+    kind: Route
+    listKind: RouteList
+    plural: routes
+    singular: route
+  scope: Namespaced
+  versions:
+  - name: v1
+    served: true
+    storage: true
+    subresources:
+      status: {}
+    schema:
+      openAPIV3Schema:
+        type: object
+        x-kubernetes-preserve-unknown-fields: true
