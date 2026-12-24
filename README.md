@@ -196,7 +196,9 @@ sessions and kernel routes; `explain_node` (`node`) tours one node's logical net
 BGP sessions and routing tables for someone new to OVN-Kubernetes. Three resources can be attached by URI: the snapshot
 schema (`ovnrecon://schema/logical-topology-snapshot`), one node's raw snapshot
 (`ovnrecon://nodes/{name}/snapshot`) and the operator's event reasons
-(`ovnrecon://docs/event-reasons`).
+(`ovnrecon://docs/event-reasons`). Resources need a client connected to the collector
+directly: the MCP gateway lists them and does not pass reads, see
+[the gateway smoke test](docs/TROUBLESHOOTING.md#mcp-gateway-smoke-test).
 
 The server sees OVN's logical configuration and three kinds of runtime state read from the
 node when asked: OVS bonds, BGP sessions and kernel routes. An answer of those three with

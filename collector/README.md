@@ -588,6 +588,20 @@ console (`src/insights`). `findings_rules_test.go` reads
 | `ovnrecon://nodes/{name}/snapshot` | One node's raw snapshot, as `GET /api/v1/snapshots/{name}` serves it |
 | `ovnrecon://docs/event-reasons` | `../docs/EVENT_REASON_CATALOG.md` |
 
+Resources are read from this endpoint directly. The Kuadrant MCP gateway
+federates only `ui://` resources: of these it lists the two static ones, answers
+`resources/read` itself with `Resource not found`, and does not serve resource
+templates (`ovn-recon-khy.14`; the requests and results are in
+[TROUBLESHOOTING.md](../docs/TROUBLESHOOTING.md#mcp-gateway-smoke-test)). The
+server cannot tell whether a gateway is in front of it, so it says so wherever
+it hands out a resource URI: at the end of each resource's description
+(`resourceAccessNote`), and in `resourceNote` beside `snapshotResource` in the
+`detailed` answers of `list_nodes` and `get_logical_summary`
+(`snapshotResourceNote`), which names `get_construct` and `find` as the tools
+that do pass. `resources_note_test.go` fails when a tool file hands out a
+resource URI without the note. No tool returns a whole snapshot, the schema or
+the event-reason catalog.
+
 Console links in the answers are paths (`/ovn-recon/ovn/<node>`) unless
 `COLLECTOR_CONSOLE_URL` names the console, which makes them absolute. The paths
 are Go copies of the plugin's `src/routes.ts`; `internal/mcpserver/links_test.go`

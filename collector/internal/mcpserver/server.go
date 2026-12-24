@@ -117,7 +117,9 @@ To locate something, call find with an IP, MAC, CIDR or name: it searches every 
 
 Three more tools read a node live, for traffic that leaves OVN: get_bgp_state for the node's BGP sessions and what it advertises to each peer, get_host_routes for its kernel routing tables with the protocol behind each route, and match_route for the kernel route that carries one destination.
 
-Apart from those live reads (OVS bonds, BGP runtime, kernel routes) these tools see OVN's logical (northbound) state only. Physical interfaces, bridges and NodeNetworkState are not here; each answer links to the console page that shows them. An answer with live false is fixture or placeholder data, never the node's present state.`
+Apart from those live reads (OVS bonds, BGP runtime, kernel routes) these tools see OVN's logical (northbound) state only. Physical interfaces, bridges and NodeNetworkState are not here; each answer links to the console page that shows them. An answer with live false is fixture or placeholder data, never the node's present state.
+
+The resources (a node's raw snapshot, its schema, the operator's event reasons) are read from this server directly. An MCP gateway in front of it may list them and still not pass resources/read; the tools pass through a gateway and answer nearly every question without them.`
 
 // New builds the MCP server over a source.
 func New(source Source, options Options) *sdk.Server {
