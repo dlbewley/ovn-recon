@@ -7,7 +7,7 @@ import {
     nodeRoutesPath,
 } from '../routes';
 import { constructNameForNode, isDetailKind, isDetailTab } from './constructDetailLinks';
-import { parseConstructSelectValue } from './useSelectParam';
+import { parseConstructSelectValue } from './selectParam';
 
 /**
  * The explorer's node scope, as data (ovn-recon-gbr.5). Pure: which tabs a node has

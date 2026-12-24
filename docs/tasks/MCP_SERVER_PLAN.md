@@ -199,7 +199,7 @@ exist in TypeScript and runs them under Node beside the collector
 |---|---|---|---|
 | `list_nodes` | `response_format` | Per zone: collector health, snapshot age, OVN version, warnings, counts of switches, routers and ports, warm-up progress, console link. Wraps `/api/v1/status` | A |
 | `get_logical_summary` | `node`, `response_format` | Routers, switches, port counts, NAT and static route counts for one zone, grouped per network | A |
-| `find` | `value`, optional `kind` (`ip`, `mac`, `cidr`, `name`; detected when omitted), optional `network` and `node` filters | Every row that holds the value, across the stored zone snapshots: port, switch, router, NAT, static route, load balancer VIP, with the match type and a console link. Returns every candidate tagged with its network and never picks one, because user-defined network subnets may overlap; says so when one address is held in several networks. Wraps `/api/v1/lookup/`. Replaces `lookup_address` | C |
+| `find` | `value`, optional `kind` (`ip`, `mac`, `cidr`, `name`; detected when omitted), optional `network` and `node` filters | Every row that holds the value, across the stored zone snapshots: port, switch, router, NAT, static route, load balancer VIP, with the match type and a console link. Returns every candidate tagged with its network and never picks one, because user-defined network subnets may overlap; says so when one address is held in several networks. A name matches switches, routers, switch ports and namespaces; bridge mappings and OVS bridges are not searched, and an answer with no hit says so and names `get_logical_summary` (`ovn-recon-khy.15`). Wraps `/api/v1/lookup/`. Replaces `lookup_address` | C |
 | `explain_policy` | `pod` (`namespace/name`) or `port`, optional `node`, optional `direction` (`ingress`, `egress`) | Per port of the pod (one per network it is on), the port groups it is in and the ACLs that reach it through them and through its switch, in evaluation order (direction, tier, priority, action, match), each with its owner: NetworkPolicy, the namespace's default deny, AdminNetworkPolicy, or the ovn-kubernetes built-in rule. MultiNetworkPolicy is inferred: a NetworkPolicy-typed row on a secondary network. `detailed` says what each port group and address set in a match is. Read from the pod's own zone | C |
 | `get_service` | `service` (`namespace/name`) or `vip` (address, optional port), optional `node` | Load balancer rows merged across the zones that hold the same row, each with its VIPs and backends (a VIP with none is flagged), the switches and routers that apply it directly or through a load balancer group, and the zones that carry it or lack it | C |
 | `get_construct` | `node`, `kind` (`switch`, `router`), `name`, optional `section` (`ports`, `nat`, `routes`) | One construct: ports with addresses and state, NAT grouped by intent (per-pod SNAT folded as the construct page folds it), static routes, console link to its page. Router policies are a count only: the collector does not collect `Logical_Router_Policy` rows | C |
@@ -774,7 +774,8 @@ session that is down. `make eval-test` passes; the three new tasks have not been
 run against a model yet, so the kept runs in `runs/` still describe twenty tasks
 and nine tools.
 
-**Added with `ovn-recon-khy.10.1` (2026-12-24).** Twenty-four tasks: twenty-one with
+**Added with `ovn-recon-khy.10.1` (2026-12-24).** Twenty-five tasks with `bridge-name-known`
+(`ovn-recon-khy.15`): twenty-two with
 an answer, covering all thirteen tools, and three the tools cannot answer. "What MTU
 is the cluster network configured with, and is IPsec enabled" became answerable with
 `get_network_config`, a feature readiness question was added, and "which

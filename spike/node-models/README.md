@@ -121,6 +121,26 @@ is served from the evaluator's cache). Repeating the ten NodeNetworkStates to 10
 The same bundle built with `--target=node18` gave the same answers on Node 18.20.8,
 20.20.2 and 22.24.0.
 
+## After the two moves were made (`ovn-recon-khy.10.3`, 2026-12-24, Node 26.13.1)
+
+`baseFacts` is now in `src/topology/baseFacts.ts` and the pure half of the `select`
+parameter in `src/components/selectParam.ts`. Re-run on `src/` as it is, no scratch copy:
+
+- `graph.mjs`: every entry point is clean except `nodeVisualizationModel.ts`, which
+  still reaches `topology/descriptors.tsx` (React and `@patternfly/react-icons`) and
+  nothing else. The union of all entry points fell from 100 files to 86;
+  `networkPageModel.ts` from 52 files to 26.
+- `run-tests.mjs`, plain Node, no stub: 65 of 68 files load and 798 tests pass, none
+  fail (before the moves, measured the same day: 54 files and 616 tests). The three
+  that do not load: `nodeVisualizationLayout.test.ts` and `topology/facts.test.ts`
+  call `jest.fn` or `jest.spyOn`, and `topology/drawerIdentity.test.ts` imports the
+  drawer's React code and with it the console SDK.
+- `evaluate.ts`: 15 of 15 checks.
+
+The list of modules that must stay loadable is `src/nodeSafeModules.json`, checked
+under Jest by `src/nodeSafeModules.guard.test.ts`. `ENTRY_POINTS` in `graph.mjs` is
+the spike's own, older list and is not read by the guard.
+
 ## What this does not show
 
 - The fixtures are small. The ten NodeNetworkStates are trimmed to about 1 KB each and

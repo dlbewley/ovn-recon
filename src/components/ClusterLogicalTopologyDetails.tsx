@@ -42,7 +42,8 @@ import LogicalLadderView, {
 import SnapshotStatusLine, { summarizeOvnZones } from './SnapshotStatusLine';
 import { useChassisNodeNames } from './useChassisNodeNames';
 import { freshnessFromAge, oldestSnapshotAgeMs } from './snapshotFreshness';
-import { constructSelectValue, findConstructBySelectValue, useSelectionDeepLink } from './useSelectParam';
+import { constructSelectValue, findConstructBySelectValue } from './selectParam';
+import { useSelectionDeepLink } from './useSelectParam';
 import { detailHrefFor, detailZoneFor } from './constructDetailLinks';
 import { nodeLogicalPath, nodePhysicalPath } from '../routes';
 

@@ -20,7 +20,7 @@ import { logicalViewPath, physicalViewPath } from './networkPageModel';
 import { nodeLogicalPath, nodePhysicalPath, overviewPath, playgroundPath } from '../routes';
 import { PlaygroundHandoff, playgroundTextOf } from './nnsPlaygroundModel';
 import type { ViewAction } from './ViewToolbar';
-import { readSelectParam, withSelectParam } from './useSelectParam';
+import { readSelectParam, withSelectParam } from './selectParam';
 import { buildGraphContext } from '../topology/context';
 import { resolveInterfaceLinkRef } from '../topology/ids';
 import { isDrawableNode } from '../topology/lanes';

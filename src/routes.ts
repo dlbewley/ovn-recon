@@ -1,7 +1,7 @@
 import type { ConstructDetailTab, DetailKind } from './components/constructDetailLinks';
 import type { LadderConstruct } from './components/logicalLadderModel';
 import type { NetworkAddress } from './components/networkPageModel';
-import { constructSelectValue, encodeSelectValue, withSelectParam } from './components/useSelectParam';
+import { constructSelectValue, encodeSelectValue, withSelectParam } from './components/selectParam';
 
 /**
  * Every OVN Recon page path, and what a location asks for (ovn-recon-gbr.2). Pure.

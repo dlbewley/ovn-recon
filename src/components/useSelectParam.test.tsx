@@ -10,9 +10,9 @@ import {
     findConstructBySelectValue,
     parseConstructSelectValue,
     readSelectParam,
-    useSelectionDeepLink,
     withSelectParam,
-} from './useSelectParam';
+} from './selectParam';
+import { useSelectionDeepLink } from './useSelectParam';
 import { LadderConstruct, LadderModel } from './logicalLadderModel';
 
 describe('select parameter helpers', () => {

@@ -70,7 +70,7 @@ import { carriesExternalBridge, clusterManagedReason, isDefaultBridgeMapping, ro
 import { GraphContext } from './context';
 import { formatSubnets } from './subnets';
 import { getVrfPorts } from './vrfPorts';
-import { baseFacts } from './facts';
+import { baseFacts } from './baseFacts';
 import {
     describeVfIds, findSriovPoolForVf, findSriovPoolsForResource, getSriovVfPoolsForPf, getSriovVfState
 } from './sriovNodeState';

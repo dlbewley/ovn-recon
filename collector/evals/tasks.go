@@ -304,6 +304,35 @@ var tasks = []task{
 		},
 	},
 	{
+		// ovn-recon-khy.15: find matches no row for a bridge name, because a
+		// bridge is in the bridge mappings and not in a northbound row. An
+		// attempt on a live cluster took that for "not in OVN on any node".
+		ID:         "bridge-name-known",
+		Question:   "Does OVN know about the bridge br-vmdata, and on which nodes?",
+		Answerable: true,
+		Tools:      []string{"find", "get_logical_summary"},
+		Check: check{
+			All: []fact{
+				{"cnv-1 has it", []string{`cnv-1`}},
+				{"cnv-2 has it", []string{`cnv-2`}},
+				{"it is in the bridge mappings", []string{`bridge[- ]?mappings?`, `physnet-vmdata`}},
+				{"ctrl-1 does not", []string{near(`ctrl-1`, `missing|lacks?|no (bridge[- ])?mapping|does not|doesn't|not (on|mapped|present)|unmapped|without|absent|only (has|maps|lists)|has only|but not|except`, 200)}},
+			},
+			None: []string{`(does not|doesn't|not) (appear|exist|present|found|known|configured)[^.]{0,80}(on|in|for) (any|all|every) (node|zone)`},
+		},
+		Reference: "Yes, on two of three nodes. br-vmdata is an OVS bridge, so it is not a logical switch or port and a name search finds no row for it; it is in the bridge mappings. cnv-1 and cnv-2 map physical network physnet-vmdata to br-vmdata. ctrl-1 has only physnet to br-ex, so it has no mapping to br-vmdata.",
+		Wrong: []string{
+			"br-vmdata does not appear in the OVN northbound data on any node.",
+			"Yes: the bridge mappings of all three nodes, cnv-1, cnv-2 and ctrl-1, map physnet-vmdata to br-vmdata.",
+		},
+		Evidence: []evidence{
+			{Tool: "find", Args: map[string]any{"value": "br-vmdata"}, Has: []string{`"total":0`, `"hits":[]`, `not evidence`, `bridge mappings, which were not searched`, `get_logical_summary`}},
+			{Tool: "get_logical_summary", Args: map[string]any{"node": "cnv-1", "response_format": "detailed"}, Has: []string{`{"bridge":"br-vmdata","localnet":"physnet-vmdata"}`}},
+			{Tool: "get_logical_summary", Args: map[string]any{"node": "cnv-2", "response_format": "detailed"}, Has: []string{`{"bridge":"br-vmdata","localnet":"physnet-vmdata"}`}},
+			{Tool: "get_logical_summary", Args: map[string]any{"node": "ctrl-1", "response_format": "detailed"}, Has: []string{`"bridgeMappings":[{"bridge":"br-ex","localnet":"physnet"}]`}},
+		},
+	},
+	{
 		ID:         "findings-coverage",
 		Question:   "Does OVN Recon report any findings right now? And where it reports none for a node, can I take that node's network as healthy?",
 		Answerable: true,
