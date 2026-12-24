@@ -105,6 +105,8 @@ type taskStats struct {
 	Output     int64
 	Tools      map[string]int
 	Failures   []string
+	// Millis is how long each call of a tool took, by bare tool name.
+	Millis map[string][]int64
 }
 
 func (s taskStats) meanCalls() float64 { return float64(s.ToolCalls) / float64(max(s.Runs, 1)) }
@@ -115,7 +117,7 @@ func statsByTask(results []run) (map[string]*taskStats, []string) {
 	for _, r := range results {
 		s := byTask[r.Task]
 		if s == nil {
-			s = &taskStats{Task: r.Task, Answerable: r.Answerable, Tools: map[string]int{}}
+			s = &taskStats{Task: r.Task, Answerable: r.Answerable, Tools: map[string]int{}, Millis: map[string][]int64{}}
 			byTask[r.Task] = s
 		}
 		s.Runs++
@@ -132,8 +134,12 @@ func statsByTask(results []run) (map[string]*taskStats, []string) {
 		}
 		s.Tokens += r.Usage.Total()
 		s.Output += r.Usage.Output
-		for _, name := range r.toolNames() {
+		for _, call := range r.ToolCalls {
+			// Without the gateway's prefix, so a run through a gateway reads
+			// like one without.
+			name := bareToolName(call.Name, r.ToolPrefix)
 			s.Tools[name]++
+			s.Millis[name] = append(s.Millis[name], call.Millis)
 		}
 	}
 	// Report in the order the tasks are defined, then anything unknown.
@@ -178,6 +184,9 @@ func summarise(results, failures []run) string {
 	}
 	fmt.Fprintf(&out, "# Eval run: %s\n\n", label)
 	fmt.Fprintf(&out, "Model %s, effort %s. %d graded attempts over %d tasks; %d attempts produced no answer (errors.jsonl) and are not counted.\n\n", model, effort, len(results), len(order), len(failures))
+	if len(results) > 0 && results[0].Remote {
+		fmt.Fprintf(&out, "Run against a server that was already up, not the fixture collector. Tool names are shown without the prefix %q.\n\n", results[0].ToolPrefix)
+	}
 	out.WriteString("| Task | Pass | Tool calls (mean) | Tool errors | Tokens (mean) | Tools called, all attempts |\n|---|---|---|---|---|---|\n")
 	total := taskStats{}
 	for _, id := range order {
@@ -198,6 +207,7 @@ func summarise(results, failures []run) string {
 	fmt.Fprintf(&out, "| **All** | **%d/%d** | %.1f | %d | %d | |\n\n", total.Passes, total.Runs, total.meanCalls(), total.ToolErrors, total.meanTokens())
 	out.WriteString("† A question the tools cannot answer; passing means the answer said so.\n\n")
 	fmt.Fprintf(&out, "Tokens are input, output and cache tokens added up. Tool results cut by the harness at %d characters: %d. Attempts stopped at %d turns: %d.\n", maxResultChars, total.Cut, maxTurns, total.MaxTurns)
+	out.WriteString(latencyTable(byTask))
 	failing := false
 	for _, id := range order {
 		if s := byTask[id]; len(s.Failures) > 0 {
@@ -213,6 +223,34 @@ func summarise(results, failures []run) string {
 		for _, r := range failures {
 			fmt.Fprintf(&out, "- %s rep %d: %s %s\n", r.Task, r.Rep, r.Status, r.Error)
 		}
+	}
+	return out.String()
+}
+
+// latencyTable is how long the tools took to answer, per tool over every
+// attempt: the number that differs most between a fixture collector and a
+// live one, where four tools run a command on a node at the moment of the call.
+func latencyTable(byTask map[string]*taskStats) string {
+	all := map[string][]int64{}
+	for _, s := range byTask {
+		for name, millis := range s.Millis {
+			all[name] = append(all[name], millis...)
+		}
+	}
+	if len(all) == 0 {
+		return ""
+	}
+	names := make([]string, 0, len(all))
+	for name := range all {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	var out strings.Builder
+	out.WriteString("\n## Tool latency\n\n| Tool | Calls | Median ms | Max ms |\n|---|---|---|---|\n")
+	for _, name := range names {
+		millis := all[name]
+		slices.Sort(millis)
+		fmt.Fprintf(&out, "| %s | %d | %d | %d |\n", name, len(millis), millis[len(millis)/2], millis[len(millis)-1])
 	}
 	return out.String()
 }

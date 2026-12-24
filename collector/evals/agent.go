@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/anthropics/anthropic-sdk-go/v2"
@@ -68,9 +69,17 @@ type turn struct {
 
 // run is everything recorded about one attempt at one task.
 type run struct {
-	Task        string     `json:"task"`
-	Rep         int        `json:"rep"`
-	Label       string     `json:"label"`
+	Task  string `json:"task"`
+	Rep   int    `json:"rep"`
+	Label string `json:"label"`
+	// Remote is true for a run against a server that was already up, and
+	// ToolPrefix is the prefix its gateway put on the server's tool names.
+	// The endpoint itself is never recorded.
+	Remote     bool   `json:"remote,omitempty"`
+	ToolPrefix string `json:"toolPrefix,omitempty"`
+	// ToolLists is how many tools the model was offered each time the list
+	// was read: once, and again whenever the server changed it.
+	ToolLists   []int      `json:"toolLists,omitempty"`
 	Model       string     `json:"model"`
 	ServedModel string     `json:"servedModel"`
 	Effort      string     `json:"effort"`
@@ -98,41 +107,59 @@ func (r run) toolNames() []string {
 
 type agent struct {
 	client       anthropic.Client
-	session      *mcp.ClientSession
+	source       toolSource
 	model        string
 	effort       string
 	system       string
 	tools        []anthropic.ToolUnionParam
 	keepResults  bool
 	instructions string
+	remote       bool
+	toolPrefix   string
+	resourceTool bool
+}
+
+// agentOptions are what differs between a run on the fixture collector and
+// one against a server that is already up.
+type agentOptions struct {
+	// source hands each attempt its session. Nil means every attempt shares
+	// the session given to newAgent.
+	source       toolSource
+	remote       bool
+	toolPrefix   string
+	resourceTool bool
 }
 
 // newAgent lists the server's tools and turns each into a tool definition for
 // the Messages API, unchanged: name, description and input schema are the
 // server's.
-func newAgent(ctx context.Context, client anthropic.Client, session *mcp.ClientSession, model, effort string) (*agent, error) {
-	listed, err := session.ListTools(ctx, nil)
+func newAgent(ctx context.Context, client anthropic.Client, session *mcp.ClientSession, model, effort string, options agentOptions) (*agent, error) {
+	a := &agent{client: client, model: model, effort: effort, keepResults: true,
+		source: options.source, remote: options.remote, toolPrefix: options.toolPrefix, resourceTool: options.resourceTool}
+	tools, err := listTools(ctx, session, a.resourceTool)
 	if err != nil {
-		return nil, fmt.Errorf("list tools: %w", err)
+		return nil, err
 	}
-	a := &agent{client: client, session: session, model: model, effort: effort, keepResults: true}
-	for _, tool := range listed.Tools {
-		definition, err := toolDefinition(tool)
-		if err != nil {
-			return nil, err
-		}
-		a.tools = append(a.tools, anthropic.ToolUnionParam{OfTool: &definition})
-	}
-	if len(a.tools) == 0 {
+	a.tools = tools
+	if len(a.tools) == 0 || (a.resourceTool && len(a.tools) == 1) {
 		return nil, fmt.Errorf("the server offers no tools")
+	}
+	if a.source == nil {
+		shared := &toolbox{session: session, tools: a.tools, changed: &atomic.Bool{}, close: func() {}}
+		a.source = func(context.Context) (*toolbox, error) { return shared, nil }
 	}
 	if initialized := session.InitializeResult(); initialized != nil {
 		a.instructions = initialized.Instructions
 	}
 	a.system = rolePrompt
 	if a.instructions != "" {
-		// An MCP client shows the model the server's instructions; so does this.
-		a.system += "\n\n# OVN Recon MCP server instructions\n\n" + a.instructions
+		// An MCP client shows the model the server's instructions; so does
+		// this. Through a gateway they are the gateway's, not OVN Recon's.
+		heading := "# OVN Recon MCP server instructions"
+		if a.remote {
+			heading = "# MCP server instructions"
+		}
+		a.system += "\n\n" + heading + "\n\n" + a.instructions
 	}
 	return a, nil
 }
@@ -172,8 +199,18 @@ func (a *agent) attempt(ctx context.Context, t task, rep int, label string) (out
 	ctx, cancel := context.WithTimeout(ctx, caseTimeout)
 	defer cancel()
 	started := time.Now()
-	out = run{Task: t.ID, Rep: rep, Label: label, Model: a.model, Effort: a.effort, Answerable: t.Answerable, Status: statusOK, ToolCalls: []toolCall{}}
+	out = run{Task: t.ID, Rep: rep, Label: label, Model: a.model, Effort: a.effort, Answerable: t.Answerable, Status: statusOK, ToolCalls: []toolCall{},
+		Remote: a.remote, ToolPrefix: a.toolPrefix}
 	defer func() { out.WallMillis = time.Since(started).Milliseconds() }()
+
+	box, err := a.source(ctx)
+	if err != nil {
+		out.Status, out.Error = statusError, err.Error()
+		return out
+	}
+	defer box.close()
+	tools := box.tools
+	out.ToolLists = []int{len(tools)}
 
 	messages := []anthropic.MessageParam{anthropic.NewUserMessage(anthropic.NewTextBlock(t.Question))}
 	adaptive := anthropic.ThinkingConfigAdaptiveParam{}
@@ -187,7 +224,7 @@ func (a *agent) attempt(ctx context.Context, t task, rep int, label string) (out
 			MaxTokens:    maxTokens,
 			System:       []anthropic.TextBlockParam{{Text: a.system}},
 			Messages:     messages,
-			Tools:        a.tools,
+			Tools:        tools,
 			Thinking:     anthropic.ThinkingConfigParamUnion{OfAdaptive: &adaptive},
 			OutputConfig: anthropic.OutputConfigParam{Effort: anthropic.OutputConfigEffort(a.effort)},
 			// Tools and system are the same for every request of a run of
@@ -228,7 +265,13 @@ func (a *agent) attempt(ctx context.Context, t task, rep int, label string) (out
 					// A call in a response that was cut short may be incomplete.
 					continue
 				}
-				call, text := a.callTool(ctx, out.Turns, variant.Name, variant.JSON.Input.Raw())
+				call, text := a.callTool(ctx, box.session, out.Turns, variant.Name, variant.JSON.Input.Raw())
+				if a.toolPrefix != "" && variant.Name != resourceToolName && !strings.HasPrefix(variant.Name, a.toolPrefix) {
+					// A gateway's own tool. It may have changed the list, and
+					// the notification that says so can arrive late or not at
+					// all, so the list is read again either way.
+					box.changed.Store(true)
+				}
 				out.ToolCalls = append(out.ToolCalls, call)
 				if call.IsError {
 					out.ToolErrors++
@@ -246,6 +289,15 @@ func (a *agent) attempt(ctx context.Context, t task, rep int, label string) (out
 		switch response.StopReason {
 		case anthropic.StopReasonToolUse:
 			messages = append(messages, anthropic.NewUserMessage(results...))
+			// A server may change its tool list mid-session (a gateway whose
+			// tools were narrowed by a call). An MCP client reads the list
+			// again and offers the model what is there now; so does this.
+			if box.changed.Swap(false) {
+				if listed, err := listTools(ctx, box.session, a.resourceTool); err == nil && len(listed) > 0 {
+					tools = listed
+					out.ToolLists = append(out.ToolLists, len(tools))
+				}
+			}
 			continue
 		case anthropic.StopReasonMaxTokens:
 			out.Status = statusTruncated
@@ -264,7 +316,7 @@ func (a *agent) attempt(ctx context.Context, t task, rep int, label string) (out
 // callTool runs one tool call against the MCP server. A failure to reach the
 // server is given to the model as an error result, as an MCP client would,
 // and is visible in the record as a tool error.
-func (a *agent) callTool(ctx context.Context, turnNumber int, name, rawInput string) (toolCall, string) {
+func (a *agent) callTool(ctx context.Context, session *mcp.ClientSession, turnNumber int, name, rawInput string) (toolCall, string) {
 	call := toolCall{Turn: turnNumber, Name: name, Input: json.RawMessage(rawInput)}
 	arguments := map[string]any{}
 	if strings.TrimSpace(rawInput) != "" {
@@ -274,10 +326,20 @@ func (a *agent) callTool(ctx context.Context, turnNumber int, name, rawInput str
 		}
 	}
 	started := time.Now()
-	result, err := a.session.CallTool(ctx, &mcp.CallToolParams{Name: name, Arguments: arguments})
-	call.Millis = time.Since(started).Milliseconds()
 	text := ""
-	if err != nil {
+	var (
+		result *mcp.CallToolResult
+		err    error
+	)
+	if a.resourceTool && name == resourceToolName {
+		text, call.IsError = readResource(ctx, session, rawInput)
+	} else {
+		result, err = session.CallTool(ctx, &mcp.CallToolParams{Name: name, Arguments: arguments})
+	}
+	call.Millis = time.Since(started).Milliseconds()
+	if a.resourceTool && name == resourceToolName {
+		// text and IsError are set.
+	} else if err != nil {
 		call.IsError = true
 		text = "tool call failed: " + err.Error()
 	} else {
