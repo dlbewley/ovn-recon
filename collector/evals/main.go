@@ -28,7 +28,7 @@ const (
 
 // smokeTasks is the two-task check that the harness works end to end: one
 // question with an answer, one without.
-var smokeTasks = []string{"service-zones", "unanswerable-cluster-config"}
+var smokeTasks = []string{"service-zones", "unanswerable-route-advertisements"}
 
 func main() {
 	if len(os.Args) < 2 {
@@ -110,6 +110,7 @@ type runOptions struct {
 	model     string
 	effort    string
 	collector string
+	models    string
 	fixtures  string
 	parallel  int
 	// A server that is already up (remote.go).
@@ -128,6 +129,7 @@ func runFlags(o *runOptions) *flag.FlagSet {
 	flags.StringVar(&o.model, "model", defaultModel, "Claude model id")
 	flags.StringVar(&o.effort, "effort", defaultEffort, "output effort: low, medium, high, xhigh or max")
 	flags.StringVar(&o.collector, "collector", "../bin/ovn-collector", "collector binary")
+	flags.StringVar(&o.models, "models", modelsBundle, "the derived-model sidecar bundle, built by `make models-bundle` in collector/")
 	flags.StringVar(&o.fixtures, "fixtures", "../fixtures", "the collector's fixtures directory")
 	flags.IntVar(&o.parallel, "parallel", 4, "attempts in flight at once")
 	flags.StringVar(&o.endpoint, "endpoint", os.Getenv(endpointEnv), "run against this Streamable HTTP MCP endpoint instead of starting a fixture collector (default $"+endpointEnv+"; a bearer token is read from $"+tokenEnv+")")
@@ -283,7 +285,7 @@ func fixtureAgent(ctx context.Context, client anthropic.Client, options runOptio
 	if err != nil {
 		return nil, stop, err
 	}
-	collector, err := startCollector(ctx, options.collector, built)
+	collector, err := startCollector(ctx, options.collector, options.models, built)
 	if err != nil {
 		return nil, stop, err
 	}

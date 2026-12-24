@@ -216,7 +216,7 @@ exist in TypeScript and runs them under Node beside the collector
 |---|---|---|---|
 | `get_node_summary` | `node`, `response_format` | Physical view: interfaces, bridges, kernel and OVS bonds, VRFs, bridge mappings, SR-IOV functions, EVPN devices, CUDN and NAD placement, LLDP neighbours | `khy.10.5` |
 | `get_network` | `name` (CUDN, UDN or NAD) | Nodes carrying it, interface and bridge per node, namespaces, NADs, RouteAdvertisements, network ID and masquerade pair, pods and VMs attached per node, and its findings | `khy.10.4` |
-| `get_network_config` | optional `feature` | The Cluster Network Operator's settings, set or defaulted, and the capability checklist: per feature (route advertisements, EVPN, IPsec, MultiNetworkPolicy and others) each prerequisite met, unmet or unknown | `khy.10.1` |
+| `get_network_config` | optional `feature`, `response_format` | The Cluster Network Operator's settings, set or defaulted (concise: those changed from the platform default), the headline values, the operator's conditions, whether the spec is applied, and the capability checklist: per feature (route advertisements, EVPN, IPsec, MultiNetworkPolicy and others) each prerequisite met, unmet or unknown with the field to change. A source that could not be read is named in `unread` and never read as a default. Built: registered in Go, computed by the derived-model sidecar from nine objects read by name. It does not list RouteAdvertisements, VTEPs, Nodes or networks | `khy.10.1` |
 | `get_findings` (physical) | optional `node`, `network`, `severity` | The physical and Kubernetes findings, by the same rule id as the UI | `khy.10.2` |
 
 `match_route` was planned here, over the browser-side route models. It moved to the
@@ -502,7 +502,11 @@ Build order, each a child of `ovn-recon-khy.10`:
 
 1. `khy.10.1`: the sidecar and `get_network_config`, which loads unchanged. It first
    settles whose identity reads the cluster objects for an MCP caller: the collector's
-   ServiceAccount, a wider grant than today's reads, or the caller's token.
+   ServiceAccount, a wider grant than today's reads, or the caller's token. Built on
+   the ServiceAccount (nine `get`s by name, no list), with the options and the reasons
+   on the bead; the reads sit behind one interface (`internal/netconfig`), so a
+   different answer changes that reader and the operator's RBAC, not the tool. The
+   sidecar is `collector/models`; the call is a Unix socket on a shared volume.
 2. `khy.10.2`: the physical findings, from the plugin's registry and evaluator.
 3. `khy.10.3`: the two file moves in the plugin.
 4. `khy.10.4` and `khy.10.5`: `get_network` and `get_node_summary`.
@@ -770,6 +774,15 @@ session that is down. `make eval-test` passes; the three new tasks have not been
 run against a model yet, so the kept runs in `runs/` still describe twenty tasks
 and nine tools.
 
+**Added with `ovn-recon-khy.10.1` (2026-12-24).** Twenty-four tasks: twenty-one with
+an answer, covering all thirteen tools, and three the tools cannot answer. "What MTU
+is the cluster network configured with, and is IPsec enabled" became answerable with
+`get_network_config`, a feature readiness question was added, and "which
+RouteAdvertisements exist and are they accepted" took the unanswerable place: the new
+tool says it does not list them. The harness runs the derived-model sidecar beside
+the collector. `make eval-test` passes; the three new tasks have not been run against
+a model.
+
 The same two runs on `claude-haiku-5-5` (also in `runs/`) passed 60 of 60 as well,
 with more calls (157 in each run, against 137 and 124) and no saving from the tuning:
 Haiku never made the repeated `list_nodes` call the round removed, and it kept paging
@@ -820,7 +833,7 @@ for end-to-end use from Claude Code.
 | Tools: `get_bgp_state`, `get_host_routes` and a collector-native `match_route` | task | `ovn-recon-khy.12` | `CLOSED` |
 | Resources cannot be read through the Kuadrant MCP gateway: say so where a URI is handed out, record the smoke test | bug | `ovn-recon-khy.14` | `CLOSED` |
 | Operator: `status.mcp.endpoint` follows a Route in front of the MCP gateway | bug | `ovn-recon-khy.13` | `CLOSED` |
-| Derived-model sidecar (Node beside the collector) with `get_network_config` | task | `ovn-recon-khy.10.1` | `OPEN` |
+| Derived-model sidecar (Node beside the collector) with `get_network_config` | task | `ovn-recon-khy.10.1` | `IN_PROGRESS` |
 | `get_findings`: the physical and Kubernetes findings, from the plugin's rule registry | task | `ovn-recon-khy.10.2` | `OPEN` |
 | Plugin: free the network and address models from React (two file moves) | task | `ovn-recon-khy.10.3` | `OPEN` |
 | `get_network` | task | `ovn-recon-khy.10.4` | `OPEN` |

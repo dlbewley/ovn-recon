@@ -6,6 +6,8 @@ import (
 	"errors"
 	"testing"
 
+	"github.com/dlbewley/ovn-recon/collector/internal/models"
+	"github.com/dlbewley/ovn-recon/collector/internal/netconfig"
 	"github.com/dlbewley/ovn-recon/collector/internal/snapshot"
 )
 
@@ -52,6 +54,10 @@ func (s *fixtureSource) HostRoutes(_ context.Context, nodeName string) (snapshot
 	return payload, false, err
 }
 
+func (s *fixtureSource) NetworkConfig(ctx context.Context) (models.NetworkConfigRequest, bool, error) {
+	return netconfig.NewFileReader("../../fixtures/network-config").Read(ctx), false, nil
+}
+
 // memorySource is a Source over snapshots built in a test, for the states
 // the fixture corpus does not hold (a pod on two networks, a remote port,
 // an address reused across networks, a VIP without backends, a live or
@@ -68,6 +74,14 @@ type memorySource struct {
 	notLive    bool
 	runtimeErr error
 	nodeReads  []string
+
+	networkConfig     models.NetworkConfigRequest
+	networkConfigLive bool
+	networkConfigErr  error
+}
+
+func (s *memorySource) NetworkConfig(context.Context) (models.NetworkConfigRequest, bool, error) {
+	return s.networkConfig, s.networkConfigLive, s.networkConfigErr
 }
 
 func (s *memorySource) Nodes(context.Context) ([]string, error) {

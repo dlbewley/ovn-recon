@@ -1,0 +1,25 @@
+# Build context for the derived-model sidecar image (collector/models/Dockerfile,
+# built with the repository root as context). Allow-list: everything is left
+# out unless a build step reads it.
+
+*
+
+# npm ci (esbuild)
+!package.json
+!package-lock.json
+
+# The bundle: its entry, its build and the plugin modules it imports.
+!tsconfig.json
+!src
+# Each level is opened and closed again: podman does not re-include a file
+# under a directory that a broader pattern excluded.
+!collector
+collector/*
+!collector/models
+collector/models/*
+!collector/models/build.js
+!collector/models/server.ts
+
+# Never needed by the bundle.
+src/**/*.test.ts
+src/**/*.test.tsx

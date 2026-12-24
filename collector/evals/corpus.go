@@ -60,14 +60,15 @@ const (
 
 // corpus is where a built eval corpus lives.
 type corpus struct {
-	SnapshotDir   string
-	OVSBondsDir   string
-	FRRBGPDir     string
-	HostRoutesDir string
+	SnapshotDir      string
+	OVSBondsDir      string
+	FRRBGPDir        string
+	HostRoutesDir    string
+	NetworkConfigDir string
 }
 
 // buildCorpus copies fixturesDir (the collector's fixtures directory, holding
-// snapshots/, ovs-bonds/, frr-bgp/ and host-routes/) into dir and applies the
+// snapshots/, ovs-bonds/, frr-bgp/, host-routes/ and network-config/) into dir and applies the
 // changes above.
 func buildCorpus(fixturesDir, dir string) (corpus, error) {
 	out := corpus{
@@ -75,12 +76,15 @@ func buildCorpus(fixturesDir, dir string) (corpus, error) {
 		OVSBondsDir:   filepath.Join(dir, "ovs-bonds"),
 		FRRBGPDir:     filepath.Join(dir, "frr-bgp"),
 		HostRoutesDir: filepath.Join(dir, "host-routes"),
+		// The cluster network configuration, as captured: no change is made to it.
+		NetworkConfigDir: filepath.Join(dir, "network-config"),
 	}
 	for from, to := range map[string]string{
-		filepath.Join(fixturesDir, "snapshots"):   out.SnapshotDir,
-		filepath.Join(fixturesDir, "ovs-bonds"):   out.OVSBondsDir,
-		filepath.Join(fixturesDir, "frr-bgp"):     out.FRRBGPDir,
-		filepath.Join(fixturesDir, "host-routes"): out.HostRoutesDir,
+		filepath.Join(fixturesDir, "snapshots"):      out.SnapshotDir,
+		filepath.Join(fixturesDir, "ovs-bonds"):      out.OVSBondsDir,
+		filepath.Join(fixturesDir, "frr-bgp"):        out.FRRBGPDir,
+		filepath.Join(fixturesDir, "host-routes"):    out.HostRoutesDir,
+		filepath.Join(fixturesDir, "network-config"): out.NetworkConfigDir,
 	} {
 		if err := copyJSONFiles(from, to); err != nil {
 			return corpus{}, err

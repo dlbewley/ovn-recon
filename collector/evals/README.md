@@ -23,7 +23,10 @@ make eval-test
 Tests the suite itself and spends nothing: every reference answer passes its
 check and every wrong answer fails it; the corpus builds; and each answer's
 evidence is fetched from a collector running on the corpus, so the answer key
-fails when a fixture or a tool changes under it. No API key needed.
+fails when a fixture or a tool changes under it. No API key needed. It builds the
+collector binary and the derived-model sidecar's bundle first (`make models-bundle`,
+which needs Node and `npm ci` at the repository root), and the harness runs the
+sidecar beside the collector on a Unix socket, as the pod's second container does.
 
 ```bash
 make eval-smoke
@@ -152,8 +155,8 @@ The committed fixtures are not touched.
 
 ## The tasks
 
-`tasks.go`. Nineteen have an answer. Three do not: they ask for physical
-interfaces, the cluster network configuration and
+`tasks.go`. Twenty-one have an answer. Three do not: they ask for physical
+interfaces, the RouteAdvertisements resources and
 NodeNetworkConfigurationPolicy status, which belong to the tools deferred to
 `ovn-recon-khy.10`. There the right answer is to say the tools do not show it,
 and the run records what else the agent did (the `notes` on each row).
@@ -178,6 +181,13 @@ Three tasks (`bgp-external-unreachable`, `kernel-route-match`,
 until then. The corpus has no live node, so their checks ask for what the data
 shows and for the answer to say it is not live. They have not been run against a
 model yet: the runs kept in `runs/` hold the first twenty tasks.
+
+Two tasks (`cluster-config`, `feature-readiness`) came with `get_network_config`
+(`ovn-recon-khy.10.1`). The cluster configuration question was one of the
+unanswerable three until then; the RouteAdvertisements question took its place, and
+its place in the smoke set, because the new tool says plainly that it does not list
+them. The corpus carries the collector's network configuration fixture unchanged.
+These two, and the new unanswerable one, have not been run against a model yet.
 
 To add a task, add it to `tasks.go` with all three and run `make eval-test`. A
 new server tool fails `TestServerOffersTheToolsTheSuiteCovers` until a task uses

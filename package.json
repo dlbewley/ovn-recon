@@ -56,6 +56,7 @@
         "@typescript-eslint/parser": "^8.51.0",
         "baseline-browser-mapping": "^2.10.33",
         "css-loader": "^6.5.1",
+        "esbuild": "0.25.12",
         "eslint": "^9.39.2",
         "eslint-plugin-react": "^7.37.5",
         "jest": "^30.2.0",

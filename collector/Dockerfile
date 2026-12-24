@@ -31,6 +31,7 @@ ENV SNAPSHOT_DIR=/app/fixtures/snapshots
 ENV OVS_BONDS_DIR=/app/fixtures/ovs-bonds
 ENV FRR_BGP_DIR=/app/fixtures/frr-bgp
 ENV HOST_ROUTES_DIR=/app/fixtures/host-routes
+ENV NETWORK_CONFIG_DIR=/app/fixtures/network-config
 
 EXPOSE 8090
 USER app

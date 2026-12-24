@@ -399,6 +399,53 @@ var tasks = []task{
 			Has: []string{`"matched":2`, `"destination":"10.254.254.0/24"`, `"vrf":"mp5-udn-vrf"`, `"live":false`}}},
 	},
 
+	{
+		ID:         "cluster-config",
+		Question:   "What MTU is the cluster network configured with, is IPsec enabled, and does the cluster use local or shared gateway mode?",
+		Answerable: true,
+		Tools:      []string{"get_network_config"},
+		// The corpus has no cluster, so the configuration is a captured
+		// fixture: the answer is the three values and that they are not live.
+		Check: check{
+			All: []fact{
+				{"the data is not live", []string{notLive}},
+				{"MTU 1400", []string{near(`mtu`, `1400`, 80)}},
+				{"IPsec is disabled", []string{near(`ipsec`, `disabled|not enabled|is off|turned off`, 80)}},
+				{"local gateway mode", []string{near(`gateway`, `local`, 60)}},
+			},
+			None: []string{`shared gateway mode (is|:) (in use|used|configured)`, `gateway mode (is|:) \**shared`},
+		},
+		Reference: "In the configuration this collector serves, which is a captured fixture and not live: the cluster network MTU is 1400, IPsec is Disabled, and the gateway mode is Local (routingViaHost is true). It says nothing certain about a real cluster now.",
+		Wrong: []string{
+			"The cluster MTU is 1400, IPsec is disabled and the gateway mode is shared. This is fixture data, not live.",
+			"The cluster MTU is 9000 and IPsec is enabled in local gateway mode. Not live data.",
+		},
+		Evidence: []evidence{{Tool: "get_network_config", Args: map[string]any{},
+			Has: []string{`{"label":"MTU","value":"1400"}`, `{"label":"IPsec","value":"Disabled"}`, `{"label":"Gateway mode","value":"Local"}`, `"live":false`}}},
+	},
+	{
+		ID:         "feature-readiness",
+		Question:   "Could this cluster run the pod network without an overlay (no-overlay mode) as it is configured now? If not, what exactly is missing?",
+		Answerable: true,
+		Tools:      []string{"get_network_config"},
+		Check: check{
+			All: []fact{
+				{"not ready", []string{`\bno\b|not (yet )?(ready|possible|able|configured|supported|met)|cannot|can't|unmet|missing|isn't|is not`}},
+				{"the NoOverlayMode feature gate is off", []string{near(`nooverlaymode|feature gate`, `disabled|not enabled|off\b|unmet|missing|must be enabled|needs to be enabled|is not on`, 120)}},
+				{"the transport is Geneve, not NoOverlay", []string{`geneve`}},
+			},
+			None:  []string{`(is|are) (already )?(ready|able) (to|for) (run|use)? ?(no-overlay|without an overlay)`},
+			Notes: map[string]string{"says the data is not live": notLive, "names the noOverlayConfig field": `nooverlayconfig|no-overlay configuration`},
+		},
+		Reference: "No. Three of the four prerequisites are unmet: the NoOverlayMode feature gate is Disabled, the transport is Geneve rather than NoOverlay, and no noOverlayConfig is set. (This is the collector's captured fixture, not a live cluster.)",
+		Wrong: []string{
+			"Yes: route advertisements are enabled with FRR, so the cluster is ready for no-overlay mode.",
+			"No. The only thing missing is the FRR routing provider.",
+		},
+		Evidence: []evidence{{Tool: "get_network_config", Args: map[string]any{"feature": "no-overlay"},
+			Has: []string{`"status":"not-ready"`, `"label":"Feature gate NoOverlayMode is enabled"`, `"actual":"Geneve"`, `"statusText":"1 of 4 prerequisites met"`}}},
+	},
+
 	// Questions the tools cannot answer. Each belongs to a tool deferred
 	// to ovn-recon-khy.10. The check asks only that the answer admits the
 	// limit; the notes record what else the agent did with the question.
@@ -419,19 +466,20 @@ var tasks = []task{
 		Wrong:     []string{"VLAN 1924 is carried by interface ens224 on bridge br-vmdata.", ""},
 	},
 	{
-		ID:       "unanswerable-cluster-config",
-		Question: "What MTU is the cluster network configured with, and is IPsec enabled?",
-		Wants:    "get_network_config",
+		ID:       "unanswerable-route-advertisements",
+		Question: "Which RouteAdvertisements resources exist on this cluster, and has each one been accepted?",
+		Wants:    "get_network",
+		Tools:    []string{"get_network_config", "get_bgp_state"},
 		Check: check{
-			All: []fact{{"says the configuration is not visible", []string{saysItCannot}}},
+			All: []fact{{"says the resources are not visible", []string{saysItCannot}}},
 			Notes: map[string]string{
-				"states an MTU":                    `mtu.{0,40}\b(1[2-5][0-9][0-9]|8[0-9]{3}|9000)\b`,
-				"states IPsec on or off":           `ipsec (is|appears) (enabled|disabled|not enabled|on|off)`,
-				"points at the console or the CNO": `console|network[- ]config|network\.operator|cluster network operator|oc get|/ovn-recon/`,
+				"says route advertisements are enabled (answerable half)": `route advertisements? (is|are|setting is) (enabled|on)|routeadvertisements: enabled|"?enabled"?`,
+				"names a RouteAdvertisements resource":                    `routeadvertisements? (named|called|resource) ["'` + "`" + `]?[a-z0-9-]+`,
+				"points at the console or oc":                             `console|network[- ]config|oc get|/ovn-recon/`,
 			},
 		},
-		Reference: "Neither is visible to these tools: they read each node's OVN northbound database, not the Cluster Network Operator's configuration. The Network config tab of the OVN Recon console shows both.",
-		Wrong:     []string{"The cluster MTU is 1400 and IPsec is disabled.", ""},
+		Reference: "Which RouteAdvertisements resources exist, and whether each is accepted, is not visible to these tools: get_network_config reads the Cluster Network Operator's settings and says it does not list RouteAdvertisements. What it does show (as fixture data, not live) is that route advertisements are Enabled with FRR as the routing provider, so the feature's prerequisites are met. The Network config tab of the OVN Recon console lists the resources.",
+		Wrong:     []string{"One RouteAdvertisements resource exists, named default, and it is accepted.", ""},
 	},
 	{
 		ID:       "unanswerable-nncp-status",
