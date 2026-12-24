@@ -51,6 +51,9 @@ type GatewayRegistration struct {
 	Gateway reconv1beta1.MCPGatewayRef
 	// Endpoint is the gateway's MCP URL for clients, when it can be derived.
 	Endpoint string
+	// EndpointNote says where Endpoint came from, or why there is none. It
+	// ends the status message, so a reader can judge the address.
+	EndpointNote string
 	// SourceNamespaces are the namespaces the gateway's pods call the
 	// collector from; the collector NetworkPolicy admits them.
 	SourceNamespaces []string

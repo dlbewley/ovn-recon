@@ -24,6 +24,7 @@ import (
 
 	"k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
@@ -46,8 +47,11 @@ import (
 //   - mcp.kuadrant.io/v1 MCPGatewayExtension, namespaced, at most one per
 //     namespace. spec.targetRef names the Gateway and the listener
 //     (sectionName) clients use; spec.publicHost overrides that listener's
-//     hostname. Its controller runs the broker and router in the extension's
-//     own namespace.
+//     hostname. It is a host, with a port where one is needed, and never a
+//     scheme (re-read 2026-12-23: the CRD describes it as "the public host
+//     derived from the listener hostname", and the protected resource
+//     defaults to https://<publicHost>/mcp). Its controller runs the broker
+//     and router in the extension's own namespace.
 //   - The backend HTTPRoute attaches to a second listener of the same
 //     Gateway, named mcps in the guide, whose wildcard hostname (*.mcp.local)
 //     the route's hostname must match. The name does not need to resolve.
@@ -55,12 +59,16 @@ import (
 // What the documentation does not say, and this file therefore does not
 // assume: labels on the gateway's or the broker's pods, a status field
 // holding the public URL, and whether the Gateway's allowedRoutes admit a
-// route from another namespace.
+// route from another namespace. Nor does anything in these APIs say what
+// stands in front of the Gateway: see publicEndpoint.
 var (
 	kuadrantRegistrationGVK = schema.GroupVersionKind{Group: "mcp.kuadrant.io", Version: "v1", Kind: "MCPServerRegistration"}
 	kuadrantExtensionGVK    = schema.GroupVersionKind{Group: "mcp.kuadrant.io", Version: "v1", Kind: "MCPGatewayExtension"}
 	gatewayAPIHTTPRouteGVK  = schema.GroupVersionKind{Group: "gateway.networking.k8s.io", Version: "v1", Kind: "HTTPRoute"}
 	gatewayAPIGatewayGVK    = schema.GroupVersionKind{Group: "gateway.networking.k8s.io", Version: "v1", Kind: "Gateway"}
+	// openshiftRouteGVK is read only, and only to work out the public
+	// endpoint: on OpenShift a Route usually stands in front of the Gateway.
+	openshiftRouteGVK = schema.GroupVersionKind{Group: "route.openshift.io", Version: "v1", Kind: "Route"}
 )
 
 const (
@@ -86,6 +94,8 @@ type KuadrantGateway struct {
 	ExtensionNamespace string
 	// Endpoint is the public MCP URL, empty when it cannot be derived.
 	Endpoint string
+	// EndpointNote says where Endpoint came from, or why there is none.
+	EndpointNote string
 }
 
 type kuadrantRegistrar struct {
@@ -174,6 +184,7 @@ func (k *kuadrantRegistrar) Register(ctx context.Context, ovnRecon *reconv1beta1
 			SectionName: gateway.SectionName,
 		},
 		Endpoint:         gateway.Endpoint,
+		EndpointNote:     gateway.EndpointNote,
 		SourceNamespaces: sortedUnique([]string{gateway.Namespace, gateway.ExtensionNamespace}),
 	}, nil
 }
@@ -249,13 +260,16 @@ func (k *kuadrantRegistrar) discoverGateway(ctx context.Context, ovnRecon *recon
 		domain = strings.TrimPrefix(hostname, "*.")
 	}
 
+	endpoint, endpointNote := k.publicEndpoint(ctx, gatewayNamespace, listeners, publicSection, publicHost)
+
 	return KuadrantGateway{
 		Namespace:          gatewayNamespace,
 		Name:               gatewayName,
 		SectionName:        backendName,
 		Hostname:           ovnRecon.Name + "." + domain,
 		ExtensionNamespace: extension.GetNamespace(),
-		Endpoint:           kuadrantPublicEndpoint(listeners, publicSection, publicHost),
+		Endpoint:           endpoint,
+		EndpointNote:       endpointNote,
 	}, nil
 }
 
@@ -280,38 +294,193 @@ func kuadrantBackendListenerOf(listeners []interface{}, publicSection string) ma
 	return wildcard
 }
 
-// kuadrantPublicEndpoint derives the URL clients use from the public listener:
-// its protocol and port, and spec.publicHost or else its hostname. The
-// MCPGatewayExtension publishes no URL in status, so this is a derivation, and
-// it is empty rather than wrong when the listener has no usable hostname.
-func kuadrantPublicEndpoint(listeners []interface{}, publicSection, publicHost string) string {
+// publicEndpoint works out the URL an MCP client outside the cluster uses, and
+// a note saying where it came from or why there is none. Neither gateway API
+// publishes that URL, so it is a derivation (ovn-recon-khy.13):
+//
+//   - The host is spec.publicHost, else the public listener's hostname. With
+//     neither, or only a wildcard, there is no endpoint.
+//   - A publicHost that carries a port is taken as written, with the
+//     listener's scheme.
+//   - Otherwise an OpenShift Route in the Gateway's namespace with that host
+//     decides: https when it terminates or passes TLS through, else http, on
+//     the router's default port. The Gateway's listener is then only what the
+//     Route forwards to (typically plain HTTP on 8080), and its port is not
+//     one a client can reach.
+//   - With no such Route, or no Route API, the listener's own protocol and
+//     port stand, as on a cluster where a LoadBalancer Service exposes the
+//     Gateway.
+//   - When Routes cannot be read the endpoint is left empty: a wrong address
+//     is worse than none.
+//
+// It never fails a registration.
+func (k *kuadrantRegistrar) publicEndpoint(ctx context.Context, gatewayNamespace string, listeners []interface{}, publicSection, publicHost string) (string, string) {
+	listener := kuadrantListenerNamed(listeners, publicSection)
+	if listener == nil {
+		return "", fmt.Sprintf("the Gateway has no listener named %q, which the MCPGatewayExtension targets", publicSection)
+	}
+	host, fromPublicHost := kuadrantPublicHost(listener, publicHost)
+	if host == "" {
+		return "", fmt.Sprintf("listener %q has no specific hostname and the MCPGatewayExtension sets no spec.publicHost", publicSection)
+	}
+	hostSource := fmt.Sprintf("the hostname of Gateway listener %q", publicSection)
+	if fromPublicHost {
+		hostSource = "the MCPGatewayExtension's spec.publicHost"
+	}
+	fromListener := kuadrantListenerEndpoint(listener, host)
+	if hostHasPort(host) {
+		return fromListener, fmt.Sprintf("from %s, which names its port, and the scheme of listener %q", hostSource, publicSection)
+	}
+
+	if _, err := k.client.RESTMapper().RESTMapping(openshiftRouteGVK.GroupKind(), openshiftRouteGVK.Version); err != nil {
+		if meta.IsNoMatchError(err) {
+			return fromListener, fmt.Sprintf("from %s with that listener's protocol and port", hostSource)
+		}
+		return "", fmt.Sprintf("the Route API could not be looked up (%v), so whether a Route fronts the Gateway is not known", err)
+	}
+	routes := &unstructured.UnstructuredList{}
+	routes.SetGroupVersionKind(openshiftRouteGVK.GroupVersion().WithKind(openshiftRouteGVK.Kind + "List"))
+	if err := k.client.List(ctx, routes, client.InNamespace(gatewayNamespace)); err != nil {
+		if meta.IsNoMatchError(err) || errors.IsNotFound(err) {
+			return fromListener, fmt.Sprintf("from %s with that listener's protocol and port", hostSource)
+		}
+		return "", fmt.Sprintf("Routes in namespace %s could not be read (%s), so whether one fronts the Gateway is not known",
+			gatewayNamespace, errors.ReasonForError(err))
+	}
+	if route := routeForHost(routes.Items, host); route != nil {
+		scheme := "http"
+		if tls, found, _ := unstructured.NestedMap(route.Object, "spec", "tls"); found && tls != nil {
+			scheme = "https"
+		}
+		return scheme + "://" + host + collectorMCPPath,
+			fmt.Sprintf("from Route %s/%s, whose host is %s", route.GetNamespace(), route.GetName(), hostSource)
+	}
+	return fromListener, fmt.Sprintf("from %s with that listener's protocol and port; no Route in namespace %s has that host",
+		hostSource, gatewayNamespace)
+}
+
+func kuadrantListenerNamed(listeners []interface{}, name string) map[string]interface{} {
 	for _, item := range listeners {
-		listener, ok := item.(map[string]interface{})
+		if listener, ok := item.(map[string]interface{}); ok && listener["name"] == name {
+			return listener
+		}
+	}
+	return nil
+}
+
+// kuadrantPublicHost is the host clients use: spec.publicHost, else the
+// listener's hostname, and empty when that is missing or a wildcard. A scheme
+// or path on publicHost is not part of the upstream contract and is dropped.
+func kuadrantPublicHost(listener map[string]interface{}, publicHost string) (string, bool) {
+	host := strings.TrimSpace(publicHost)
+	if i := strings.Index(host, "://"); i >= 0 {
+		host = host[i+3:]
+	}
+	if i := strings.Index(host, "/"); i >= 0 {
+		host = host[:i]
+	}
+	fromPublicHost := host != ""
+	if host == "" {
+		host, _ = listener["hostname"].(string)
+	}
+	if host == "" || strings.Contains(host, "*") {
+		return "", false
+	}
+	return host, fromPublicHost
+}
+
+// hostHasPort reports whether a host names a port. A bare IPv6 address is not
+// one a Gateway hostname or a Route host can be, so a colon means a port.
+func hostHasPort(host string) bool {
+	return strings.Contains(host, ":")
+}
+
+// kuadrantListenerEndpoint is the URL the listener itself would answer on:
+// its protocol and port, with the port left out when it is the scheme's own.
+func kuadrantListenerEndpoint(listener map[string]interface{}, host string) string {
+	scheme := "http"
+	if protocol, _ := listener["protocol"].(string); protocol == "HTTPS" || protocol == "TLS" {
+		scheme = "https"
+	}
+	port, _, _ := unstructured.NestedInt64(listener, "port")
+	schemeDefault := (scheme == "http" && port == 80) || (scheme == "https" && port == 443)
+	if !hostHasPort(host) && port != 0 && !schemeDefault {
+		host = fmt.Sprintf("%s:%d", host, port)
+	}
+	return scheme + "://" + host + collectorMCPPath
+}
+
+// routeForHost picks the Route that serves /mcp on a host: one whose
+// spec.host is the host, whose path (if any) covers /mcp, and which no router
+// has refused. Among several, an admitted one, then the longest path, then the
+// first by name.
+func routeForHost(routes []unstructured.Unstructured, host string) *unstructured.Unstructured {
+	var candidates []*unstructured.Unstructured
+	for i := range routes {
+		route := &routes[i]
+		routeHost, _, _ := unstructured.NestedString(route.Object, "spec", "host")
+		if !strings.EqualFold(routeHost, host) {
+			continue
+		}
+		if !routePathCovers(routePath(route), collectorMCPPath) {
+			continue
+		}
+		if admitted, reported := routeAdmitted(route); reported && !admitted {
+			continue
+		}
+		candidates = append(candidates, route)
+	}
+	if len(candidates) == 0 {
+		return nil
+	}
+	sort.SliceStable(candidates, func(i, j int) bool {
+		ai, _ := routeAdmitted(candidates[i])
+		aj, _ := routeAdmitted(candidates[j])
+		if ai != aj {
+			return ai
+		}
+		if li, lj := len(routePath(candidates[i])), len(routePath(candidates[j])); li != lj {
+			return li > lj
+		}
+		return candidates[i].GetName() < candidates[j].GetName()
+	})
+	return candidates[0]
+}
+
+func routePath(route *unstructured.Unstructured) string {
+	path, _, _ := unstructured.NestedString(route.Object, "spec", "path")
+	return path
+}
+
+// routePathCovers reports whether a Route's path-based match takes a request
+// path: the router matches whole path segments.
+func routePathCovers(routePath, requestPath string) bool {
+	routePath = strings.TrimSuffix(routePath, "/")
+	return routePath == "" || requestPath == routePath || strings.HasPrefix(requestPath, routePath+"/")
+}
+
+// routeAdmitted reports whether any router admitted the Route, and whether any
+// router has reported on it at all.
+func routeAdmitted(route *unstructured.Unstructured) (admitted, reported bool) {
+	ingresses, _, _ := unstructured.NestedSlice(route.Object, "status", "ingress")
+	for _, item := range ingresses {
+		ingress, ok := item.(map[string]interface{})
 		if !ok {
 			continue
 		}
-		if name, _ := listener["name"].(string); name != publicSection {
-			continue
+		conditions, _, _ := unstructured.NestedSlice(ingress, "conditions")
+		for _, c := range conditions {
+			condition, ok := c.(map[string]interface{})
+			if !ok || condition["type"] != "Admitted" {
+				continue
+			}
+			reported = true
+			if condition["status"] == string(metav1.ConditionTrue) {
+				return true, true
+			}
 		}
-		host := strings.TrimSpace(publicHost)
-		if host == "" {
-			host, _ = listener["hostname"].(string)
-		}
-		if host == "" || strings.Contains(host, "*") {
-			return ""
-		}
-		scheme := "http"
-		if protocol, _ := listener["protocol"].(string); protocol == "HTTPS" || protocol == "TLS" {
-			scheme = "https"
-		}
-		port, _, _ := unstructured.NestedInt64(listener, "port")
-		schemeDefault := (scheme == "http" && port == 80) || (scheme == "https" && port == 443)
-		if !strings.Contains(host, ":") && port != 0 && !schemeDefault {
-			host = fmt.Sprintf("%s:%d", host, port)
-		}
-		return scheme + "://" + host + collectorMCPPath
 	}
-	return ""
+	return false, reported
 }
 
 // DesiredMCPHTTPRoute renders the route the gateway reaches the collector by.

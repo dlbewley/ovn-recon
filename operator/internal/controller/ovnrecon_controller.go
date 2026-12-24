@@ -290,6 +290,9 @@ func (r *OvnReconReconciler) shouldEmitNormalEvent(ovnRecon *reconv1beta1.OvnRec
 // +kubebuilder:rbac:groups=gateway.networking.k8s.io,resources=gateways,verbs=get
 // +kubebuilder:rbac:groups=mcp.kuadrant.io,resources=mcpserverregistrations,verbs=get;create;update;patch;delete
 // +kubebuilder:rbac:groups=mcp.kuadrant.io,resources=mcpgatewayextensions,verbs=get;list
+// Routes are listed in the Gateway's namespace, which is not known ahead of
+// time, to tell whether one fronts the gateway (status.mcp.endpoint).
+// +kubebuilder:rbac:groups=route.openshift.io,resources=routes,verbs=list
 
 // Reconcile is part of the main kubernetes reconciliation loop which aims to
 // move the current state of the cluster closer to the desired state.

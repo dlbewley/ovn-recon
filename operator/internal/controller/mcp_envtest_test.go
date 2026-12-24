@@ -369,6 +369,113 @@ var _ = Describe("MCP gateway registration", Ordered, func() {
 			}
 		})
 
+		// status.mcp.endpoint (ovn-recon-khy.13). The listener becomes the one
+		// the bug was seen with: plain HTTP on 8080, which answers nobody
+		// outside the cluster unless something stands in front of it.
+		Context("working out the endpoint for clients", Ordered, func() {
+			const routeName = "mcp-gateway"
+			patchRoute := func(mutate func(*unstructured.Unstructured)) {
+				route := newUnstructured(openshiftRouteGVK, gatewayNamespace, routeName)
+				Expect(get(route)).To(Succeed())
+				mutate(route)
+				Expect(k8sClient.Update(ctx, route)).To(Succeed())
+			}
+			setPublicHost := func(host string) {
+				extension := newUnstructured(kuadrantExtensionGVK, brokerNamespace, "mcp-extension")
+				Expect(get(extension)).To(Succeed())
+				if host == "" {
+					unstructured.RemoveNestedField(extension.Object, "spec", "publicHost")
+				} else {
+					Expect(unstructured.SetNestedField(extension.Object, host, "spec", "publicHost")).To(Succeed())
+				}
+				Expect(k8sClient.Update(ctx, extension)).To(Succeed())
+			}
+
+			It("with no Route API, reports the listener's own address and says so", func() {
+				gateway := newUnstructured(gatewayAPIGatewayGVK, gatewayNamespace, "mcp-gateway")
+				Expect(get(gateway)).To(Succeed())
+				Expect(unstructured.SetNestedSlice(gateway.Object, []interface{}{
+					map[string]interface{}{"name": "mcp", "protocol": "HTTP", "port": int64(8080), "hostname": "mcp.example.test"},
+					map[string]interface{}{"name": "mcps", "protocol": "HTTP", "port": int64(8080), "hostname": "*.mcp.local"},
+				}, "spec", "listeners")).To(Succeed())
+				Expect(k8sClient.Update(ctx, gateway)).To(Succeed())
+
+				cr := reconcileNow()
+				Expect(cr.Status.MCP.Registered).To(BeTrue())
+				Expect(cr.Status.MCP.Endpoint).To(Equal("http://mcp.example.test:8080/mcp"))
+				Expect(cr.Status.MCP.Message).To(ContainSubstring(`from the hostname of Gateway listener "mcp" with that listener's protocol and port`))
+				Expect(cr.Status.MCP.Message).NotTo(ContainSubstring("Route"))
+			})
+
+			It("with the Route API and no Route, still reports the listener's address", func() {
+				_, err := envtest.InstallCRDs(cfg, envtest.CRDInstallOptions{
+					Paths:              []string{filepath.Join("testdata", "route-crds")},
+					ErrorIfPathMissing: true,
+				})
+				Expect(err).NotTo(HaveOccurred())
+
+				cr := reconcileNow()
+				Expect(cr.Status.MCP.Endpoint).To(Equal("http://mcp.example.test:8080/mcp"))
+				Expect(cr.Status.MCP.Message).To(ContainSubstring("no Route in namespace " + gatewayNamespace + " has that host"))
+			})
+
+			It("with an edge-terminated Route in front, reports https on the default port", func() {
+				route := newUnstructured(openshiftRouteGVK, gatewayNamespace, routeName)
+				route.Object["spec"] = map[string]interface{}{
+					"host": "mcp.example.test",
+					"to":   map[string]interface{}{"kind": "Service", "name": "mcp-gateway-istio"},
+					"port": map[string]interface{}{"targetPort": int64(8080)},
+					"tls":  map[string]interface{}{"termination": "edge", "insecureEdgeTerminationPolicy": "Redirect"},
+				}
+				Expect(k8sClient.Create(ctx, route)).To(Succeed())
+				// A Route for the same host elsewhere is not the gateway's.
+				other := newUnstructured(openshiftRouteGVK, targetNamespace, "unrelated")
+				other.Object["spec"] = map[string]interface{}{"host": "mcp.example.test"}
+				Expect(k8sClient.Create(ctx, other)).To(Succeed())
+
+				cr := reconcileNow()
+				Expect(cr.Status.MCP.Endpoint).To(Equal("https://mcp.example.test/mcp"))
+				Expect(cr.Status.MCP.Message).To(ContainSubstring("from Route " + gatewayNamespace + "/" + routeName))
+				Expect(cr.Status.MCP.Registered).To(BeTrue())
+				Expect(condition(cr).Message).To(Equal(cr.Status.MCP.Message))
+			})
+
+			It("with a Route that has no TLS, reports http on the default port", func() {
+				patchRoute(func(route *unstructured.Unstructured) {
+					unstructured.RemoveNestedField(route.Object, "spec", "tls")
+				})
+				cr := reconcileNow()
+				Expect(cr.Status.MCP.Endpoint).To(Equal("http://mcp.example.test/mcp"))
+			})
+
+			It("uses publicHost for the host, and the Route that carries it", func() {
+				setPublicHost("agents.example.test")
+				cr := reconcileNow()
+				Expect(cr.Status.MCP.Endpoint).To(Equal("http://agents.example.test:8080/mcp"),
+					"the Route is for the listener's hostname, not the public host")
+				Expect(cr.Status.MCP.Message).To(ContainSubstring("spec.publicHost"))
+
+				patchRoute(func(route *unstructured.Unstructured) {
+					Expect(unstructured.SetNestedField(route.Object, "agents.example.test", "spec", "host")).To(Succeed())
+					Expect(unstructured.SetNestedMap(route.Object, map[string]interface{}{"termination": "edge"}, "spec", "tls")).To(Succeed())
+				})
+				cr = reconcileNow()
+				Expect(cr.Status.MCP.Endpoint).To(Equal("https://agents.example.test/mcp"))
+			})
+
+			It("is quiet once the endpoint is settled", func() {
+				drainEvents()
+				before := &reconv1beta1.OvnRecon{}
+				Expect(k8sClient.Get(ctx, key, before)).To(Succeed())
+				after := reconcileNow()
+				Expect(after.Status.MCP).To(Equal(before.Status.MCP))
+				for _, event := range drainEvents() {
+					Expect(event).NotTo(ContainSubstring("MCP"))
+				}
+				setPublicHost("")
+			})
+		})
+
 		It("replaces the registration when the prefix changes", func() {
 			before := registrationObject("MCPServerRegistration")
 			Expect(get(before)).To(Succeed())

@@ -222,9 +222,40 @@ oc get ovnrecon ovn-recon -o jsonpath='{.status.mcp}' | jq
 | `reason`, `message` | The outcome; `reason` is also the `MCPRegistered` condition's reason. See `docs/EVENT_REASON_CATALOG.md`. |
 | `registrations` | The objects the operator created. |
 | `gateway` | The Gateway and listener the route attaches to. |
-| `endpoint` | The gateway's MCP URL for clients, derived from the public listener and `publicHost`; absent when it cannot be derived. |
+| `endpoint` | The gateway's MCP URL for clients outside the cluster; absent when it cannot be worked out. See [below](#how-the-endpoint-is-worked-out). |
 
 `status.mcp` is absent while MCP is off.
+
+#### How the endpoint is worked out
+
+Neither gateway API publishes the address clients use, so `status.mcp.endpoint` is derived, and
+`status.mcp.message` ends with where it came from ("endpoint https://... from Route ...") or why
+there is none:
+
+1. **Host.** The `MCPGatewayExtension`'s `spec.publicHost`, else the hostname of the Gateway
+   listener its `targetRef.sectionName` names. `publicHost` is a host, not a URL: a scheme or
+   path written there is ignored. With neither, or with only a wildcard hostname, there is no
+   endpoint.
+2. **A `publicHost` that names a port** (`mcp.example.com:8443`) is taken as written, with the
+   listener's scheme, and no Route is looked for.
+3. **A Route in front.** Otherwise the operator lists the OpenShift Routes in the Gateway's
+   namespace for one whose `spec.host` is that host, whose `spec.path` (if set) covers `/mcp`,
+   and which no router has refused. If there is one, the endpoint is `https://<host>/mcp` when
+   the Route has `spec.tls` (edge, reencrypt or passthrough) and `http://<host>/mcp` when it
+   has not. The listener's own port is then left out: it is what the Route forwards to (often
+   plain HTTP on 8080), not a port a client can reach.
+4. **No Route, or no Route API.** The listener's protocol and port stand
+   (`http://<host>:8080/mcp`, or no port when it is 80 or 443), which is right where a
+   `LoadBalancer` Service exposes the Gateway and wrong where something the operator cannot see
+   does. The message says no Route was found, so check the address before handing it out.
+5. **Routes could not be read** (the operator's role lacks `list` on `routes.route.openshift.io`,
+   as after a manual install with an older role): no endpoint is reported, since a wrong one is
+   worse than none.
+
+The operator only reads Routes and creates none. It does not know about a router on other
+ports than 80 and 443, an Ingress, or a load balancer or proxy outside the cluster. Nothing
+watches the Gateway or its Routes: the endpoint is worked out again at every reconcile, and at
+least every five minutes while MCP is on, so a Route created later shows up within that time.
 
 #### Registering with the Connectivity Link MCP gateway
 
@@ -258,7 +289,7 @@ took them is the `MCPServerRegistration`'s own status: the guide's `oc get mcpsr
 a client of the gateway sees `ovnrecon_list_nodes`, `ovnrecon_diagnose_connectivity` and so on.
 
 To check from a client, the guide's procedure is an `initialize` call against the gateway's
-`/mcp` URL (`status.mcp.endpoint` when the operator could derive it), then `tools/list` and
+`/mcp` URL (`status.mcp.endpoint`, [when the operator could work it out](#how-the-endpoint-is-worked-out)), then `tools/list` and
 `prompts/list` with the `mcp-session-id` header the first call returned.
 
 Two things to know about the prefix:

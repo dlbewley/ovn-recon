@@ -384,8 +384,11 @@ type MCPStatus struct {
 	// Gateway names the gateway the endpoint is registered with.
 	// +optional
 	Gateway *MCPGatewayRef `json:"gateway,omitempty"`
-	// Endpoint is the URL clients use to reach the gateway's MCP endpoint,
-	// where the operator could derive it from the gateway's configuration.
+	// Endpoint is the URL clients outside the cluster use to reach the
+	// gateway's MCP endpoint: from an OpenShift Route in front of the Gateway
+	// when there is one, else from the Gateway's public listener. Absent when
+	// the operator could not work it out; message says where it came from or
+	// why there is none.
 	// +optional
 	Endpoint string `json:"endpoint,omitempty"`
 }

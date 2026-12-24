@@ -86,10 +86,10 @@ const (
 	// mcpRegisteredCondition is True only while registration objects exist.
 	mcpRegisteredCondition = "MCPRegistered"
 
-	// mcpGatewayRecheck is how often an enabled but unregistered endpoint
-	// looks again for a gateway. Nothing watches the gateway's API, which may
-	// not even be installed, so a gateway that arrives later is found by this
-	// requeue rather than by an event.
+	// mcpGatewayRecheck is how often an enabled endpoint looks again at the
+	// gateway, registered or not. Nothing watches the gateway's API, which may
+	// not even be installed, so a gateway that arrives later, or one whose
+	// public address changes, is found by this requeue rather than by an event.
 	mcpGatewayRecheck = 5 * time.Minute
 )
 
@@ -489,6 +489,12 @@ func (r *OvnReconReconciler) resolveMCP(ctx context.Context, ovnRecon *reconv1be
 
 	message := fmt.Sprintf("Registered with the %s MCP gateway %s/%s with tool prefix %s",
 		registrar.Mode(), registration.Gateway.Namespace, registration.Gateway.Name, mcpPrefixFor(ovnRecon))
+	switch {
+	case registration.Endpoint != "" && registration.EndpointNote != "":
+		message += fmt.Sprintf("; endpoint %s %s", registration.Endpoint, registration.EndpointNote)
+	case registration.EndpointNote != "":
+		message += "; the endpoint for clients could not be determined: " + registration.EndpointNote
+	}
 	gateway := registration.Gateway
 	return mcpOutcome{
 		status: &reconv1beta1.MCPStatus{
@@ -506,6 +512,10 @@ func (r *OvnReconReconciler) resolveMCP(ctx context.Context, ovnRecon *reconv1be
 		message:           message,
 		eventType:         corev1.EventTypeNormal,
 		gatewayNamespaces: registration.SourceNamespaces,
+		// The Gateway, the MCPGatewayExtension and any Route in front are not
+		// watched either, so a change to them (a Route created after the
+		// registration, say) reaches status.mcp.endpoint by this requeue.
+		requeueAfter: mcpGatewayRecheck,
 	}
 }
 
