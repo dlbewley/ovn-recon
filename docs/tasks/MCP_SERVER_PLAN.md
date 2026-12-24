@@ -1,6 +1,11 @@
 # Plan: OVN Recon MCP Server
 
-Status: proposal (2026-11-04), revised 2026-12-01. Epic: `ovn-recon-khy`.
+Status: proposal (2026-11-04), revised 2026-12-01 and 2026-12-24. Epic: `ovn-recon-khy`.
+
+> **Revision 2026-12-24.** The choice the split deferred is made
+> (`ovn-recon-khy.11`): the derived models run server-side as the plugin's own
+> TypeScript under Node, beside the collector. See
+> [The decision](#the-decision-2026-12-24-the-typescript-models-under-node).
 
 > **Revision 2026-12-01.** A month of feature work changed what the server can stand
 > on. The gateway, authorization and stateless design below are unchanged. The tool
@@ -185,8 +190,8 @@ by server name. The documented prefix for registration is `ovnrecon_`.
 
 Tools are in two groups. The first reads only what the collector already holds
 and is built in Go, in the collector. The second needs the derived models that
-exist in TypeScript and waits on a decision
-([The split](#the-split-collector-native-tools-first)).
+exist in TypeScript and runs them under Node beside the collector
+([The split](#the-split-collector-native-tools-first) and the decision that followed).
 
 **Collector-native (phases A and C):**
 
@@ -205,14 +210,14 @@ exist in TypeScript and waits on a decision
 | `trace_path` | `source`, `destination` (ip or pod) | Ordered hops through the logical graph, the ACL or load balancer a hop meets, and the first point where the walk fails | D |
 | `get_findings` (logical) | optional `node`, `severity` | The findings the UI shows for a zone, by the same rule id. See below for which rules | D |
 
-**Derived (phase G, after the decision):**
+**Derived (phase G, `ovn-recon-khy.10`):**
 
-| Tool | Input | Returns |
-|---|---|---|
-| `get_node_summary` | `node`, `response_format` | Physical view: interfaces, bridges, kernel and OVS bonds, VRFs, bridge mappings, SR-IOV functions, EVPN devices, CUDN and NAD placement, LLDP neighbours |
-| `get_network` | `name` (CUDN, UDN or NAD) | Nodes carrying it, interface and bridge per node, namespaces, NADs, RouteAdvertisements, network ID and masquerade pair, pods and VMs attached per node, and its findings |
-| `get_network_config` | optional `feature` | The Cluster Network Operator's settings, set or defaulted, and the capability checklist: per feature (route advertisements, EVPN, IPsec, MultiNetworkPolicy and others) each prerequisite met, unmet or unknown |
-| `get_findings` (physical) | optional `node`, `network`, `severity` | The physical and Kubernetes findings, by the same rule id as the UI |
+| Tool | Input | Returns | Bead |
+|---|---|---|---|
+| `get_node_summary` | `node`, `response_format` | Physical view: interfaces, bridges, kernel and OVS bonds, VRFs, bridge mappings, SR-IOV functions, EVPN devices, CUDN and NAD placement, LLDP neighbours | `khy.10.5` |
+| `get_network` | `name` (CUDN, UDN or NAD) | Nodes carrying it, interface and bridge per node, namespaces, NADs, RouteAdvertisements, network ID and masquerade pair, pods and VMs attached per node, and its findings | `khy.10.4` |
+| `get_network_config` | optional `feature` | The Cluster Network Operator's settings, set or defaulted, and the capability checklist: per feature (route advertisements, EVPN, IPsec, MultiNetworkPolicy and others) each prerequisite met, unmet or unknown | `khy.10.1` |
+| `get_findings` (physical) | optional `node`, `network`, `severity` | The physical and Kubernetes findings, by the same rule id as the UI | `khy.10.2` |
 
 `match_route` was planned here, over the browser-side route models. It moved to the
 collector-native table (`ovn-recon-khy.12`, 2026-12-09) once the collector could read
@@ -453,6 +458,55 @@ actually ask. Until then `ovn-recon-khy.3` (the Go port) and the derived tools
 
 The cost of the split is stated in every answer rather than hidden: a tool that
 cannot see the physical side says so, and names the console page that can.
+
+### The decision (2026-12-24): the TypeScript models under Node
+
+`ovn-recon-khy.11` is decided for the right-hand column. The Go collector gathers the
+inputs; a Node process in a second container of the collector pod imports the plugin's
+pure modules from a bundle built from `src/` and computes; the tools stay registered in
+Go, so authorization, provenance and the eval coverage check do not change. No new
+ServiceAccount. `ovn-recon-khy.3` (the Go port) is closed as not planned.
+
+What decided it (the evidence is on the bead):
+
+- **The risk named above is gone.** A spike (`spike/node-models`) loaded the evaluator,
+  the registry and all 33 rules, `cnoConfigModel`, `cnoAppliedModel`, `masqueradeIps`,
+  `masqueradeLayoutModel`, `bgpModel`, `nodeVisualizationSelectors` and
+  `topology/context` under plain Node with `src/` unchanged: a 367 KB bundle, about
+  143 ms to start, 45 MB, about 11 ms for a warm evaluation of a ten-node fixture.
+  Fixtures are small; a large cluster was not measured.
+- **The code a port would duplicate is still moving.** Every rule file was under 90
+  days old and 8 were added in the 30 days before the decision. The table's "24 rules
+  and four models" was already 33 rules and more models.
+- **The Kubernetes reads cost the same either way.** The collector must start reading
+  NodeNetworkState, the network kinds, enactments and the operator's configuration
+  under either column.
+- **Live evals show the gap is the derived tools.** Through a Kuadrant MCP gateway on a
+  development cluster, 19 tasks three times each on `claude-opus-5-5` and
+  `claude-haiku-5-5` passed 57 of 57 on both. The questions the tools could not answer
+  were the physical interface behind a localnet VLAN, the cluster MTU and IPsec, an
+  NNCP's state on a node and uplink cabling; "which nodes lack bridge mapping X" was
+  answerable only at eleven calls.
+
+What it costs: a second runtime in the collector pod to ship and patch, and a bundle
+built from `src/` in the collector's release. If that proves unacceptable, the fallback
+is to port `cnoConfigModel` alone to Go.
+
+What does not load yet: `networkPageModel`, `networkScopeModel` and `insights/links`
+reach React and the console SDK through `topology/registry.ts`'s import of `baseFacts`
+from `facts.tsx`, and `addressBook` and `clusterSearchModel` through `routes.ts`'s
+import of `useSelectParam.ts`. Two file moves free them (`ovn-recon-khy.10.3`). The
+graph model (`nodeVisualizationModel`) stays browser-only and no tool needs it.
+
+Build order, each a child of `ovn-recon-khy.10`:
+
+1. `khy.10.1`: the sidecar and `get_network_config`, which loads unchanged. It first
+   settles whose identity reads the cluster objects for an MCP caller: the collector's
+   ServiceAccount, a wider grant than today's reads, or the caller's token.
+2. `khy.10.2`: the physical findings, from the plugin's registry and evaluator.
+3. `khy.10.3`: the two file moves in the plugin.
+4. `khy.10.4` and `khy.10.5`: `get_network` and `get_node_summary`.
+5. `khy.10.6`: `explain_node`'s physical half and `audit_network`.
 
 ### Operator wiring
 
@@ -742,28 +796,36 @@ for end-to-end use from Claude Code.
   logical rules, the `diagnose_connectivity` prompt.
 - **E. Hardening.** Direct-mode auth, evals, description tuning, docs.
 - **F. Praxis.** Second registrar when the `aigateway.praxis.io` API ships.
-- **G. Derived tools.** After the decision in `ovn-recon-khy.11`:
-  `get_node_summary`, `get_network`, `get_network_config`, the physical findings,
-  and the two prompts that need them.
+- **G. Derived tools.** Decided in `ovn-recon-khy.11` (2026-12-24): the plugin's
+  TypeScript models under Node beside the collector. `get_network_config` and the
+  physical findings first, then `get_network` and `get_node_summary`, then the two
+  prompts that need them.
 
 ## Initial Beads Backlog Mapping
 
 | Work Item | Type | Issue ID | Status |
 |---|---|---|---|
 | MCP server epic | epic | `ovn-recon-khy` | `OPEN` |
-| MCP foundation: stateless `/mcp` with `list_nodes` and `get_logical_summary` | task | `ovn-recon-khy.1` | `OPEN` |
-| Operator: `spec.mcp`, NetworkPolicy, conditional gateway registration | task | `ovn-recon-khy.2` | `OPEN` |
-| Port physical-topology selectors from TypeScript to Go (on hold: one outcome of `khy.11`) | task | `ovn-recon-khy.3` | `OPEN` |
-| Tools: `find`, `explain_policy`, `get_service`, `get_construct`, `get_bond_state` | task | `ovn-recon-khy.4` | `OPEN` |
-| Tools: `trace_path` and `get_findings` (snapshot-only logical rules) | task | `ovn-recon-khy.5` | `OPEN` |
-| Direct-access auth mode with TokenReview verifier | task | `ovn-recon-khy.6` | `OPEN` |
-| Evals and tool-description iteration loop | task | `ovn-recon-khy.7` | `OPEN` |
-| Prompts and user documentation | task | `ovn-recon-khy.8` | `OPEN` |
+| MCP foundation: stateless `/mcp` with `list_nodes` and `get_logical_summary` | task | `ovn-recon-khy.1` | `CLOSED` |
+| Operator: `spec.mcp`, NetworkPolicy, conditional gateway registration | task | `ovn-recon-khy.2` | `CLOSED` |
+| Port physical-topology selectors from TypeScript to Go (not planned: `khy.11` decided for Node) | task | `ovn-recon-khy.3` | `CLOSED` |
+| Tools: `find`, `explain_policy`, `get_service`, `get_construct`, `get_bond_state` | task | `ovn-recon-khy.4` | `CLOSED` |
+| Tools: `trace_path` and `get_findings` (snapshot-only logical rules) | task | `ovn-recon-khy.5` | `CLOSED` |
+| Direct-access auth mode with TokenReview verifier | task | `ovn-recon-khy.6` | `CLOSED` |
+| Evals and tool-description iteration loop | task | `ovn-recon-khy.7` | `CLOSED` |
+| Prompts and user documentation | task | `ovn-recon-khy.8` | `CLOSED` |
 | Praxis registrar | task | `ovn-recon-khy.9` | `DEFERRED` |
 | Derived tools: `get_node_summary`, `get_network`, `get_network_config`, physical findings (tying BGP to a network or RouteAdvertisements included) | task | `ovn-recon-khy.10` | `OPEN` |
-| Decide: port the derived models to Go, or run the TypeScript ones server-side | decision | `ovn-recon-khy.11` | `OPEN` |
-| Tools: `get_bgp_state`, `get_host_routes` and a collector-native `match_route` | task | `ovn-recon-khy.12` | `IN_PROGRESS` |
-| Resources cannot be read through the Kuadrant MCP gateway: say so where a URI is handed out, record the smoke test | bug | `ovn-recon-khy.14` | `IN_PROGRESS` |
+| Decide: port the derived models to Go, or run the TypeScript ones server-side | decision | `ovn-recon-khy.11` | `CLOSED` |
+| Tools: `get_bgp_state`, `get_host_routes` and a collector-native `match_route` | task | `ovn-recon-khy.12` | `CLOSED` |
+| Resources cannot be read through the Kuadrant MCP gateway: say so where a URI is handed out, record the smoke test | bug | `ovn-recon-khy.14` | `CLOSED` |
+| Operator: `status.mcp.endpoint` follows a Route in front of the MCP gateway | bug | `ovn-recon-khy.13` | `CLOSED` |
+| Derived-model sidecar (Node beside the collector) with `get_network_config` | task | `ovn-recon-khy.10.1` | `OPEN` |
+| `get_findings`: the physical and Kubernetes findings, from the plugin's rule registry | task | `ovn-recon-khy.10.2` | `OPEN` |
+| Plugin: free the network and address models from React (two file moves) | task | `ovn-recon-khy.10.3` | `OPEN` |
+| `get_network` | task | `ovn-recon-khy.10.4` | `OPEN` |
+| `get_node_summary` | task | `ovn-recon-khy.10.5` | `OPEN` |
+| Prompts: `explain_node`'s physical half and `audit_network` | task | `ovn-recon-khy.10.6` | `OPEN` |
 
 ## Open questions
 
@@ -775,9 +837,9 @@ for end-to-end use from Claude Code.
    `spec.collector.enabled`?
 3. Is the `credentialRef` shared-secret check worth the operational cost, given
    NetworkPolicy already limits ingress?
-4. Superseded 2026-12-01 by `ovn-recon-khy.11`: port the derived models to Go, or
-   run the TypeScript ones server-side. If they are ported, should the plugin then
-   consume derived relationships from the collector?
+4. Resolved 2026-12-24 (`ovn-recon-khy.11`): the TypeScript models run server-side
+   under Node; nothing is ported, so the plugin keeps computing its own derived
+   relationships.
 5. Resolved 2026-12-01: links are built by `src/routes.ts`, with `?select=KIND:NAME`
    on the graph pages. The server needs the same path builders in Go, kept in step
    by a test over the route patterns.
