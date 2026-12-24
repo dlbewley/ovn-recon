@@ -92,14 +92,15 @@ Use it first when a question starts from an address or a name ("whose is 10.131.
 Reading the answer:
 - It never picks one answer. User-defined networks may reuse the same subnet, so one address can be a different pod in each network: check each hit's network, and narrow with the network argument.
 - matchType matters. "exact" rows hold the value. "containment" rows hold a subnet or route the value falls inside, which says where the value would be routed, not who has it.
+- No hit at all means no row of the tables above holds the value in the zones held. It does not mean the thing is absent from OVN or from the cluster: this search reads northbound rows only, and the answer's note and notCovered say what it left out and which tool reads it. An OVS bridge (br-ex, br-vmdata) or a physical network name is in a node's bridge mappings, which find does not search: call get_logical_summary with response_format=detailed and read bridgeMappings.
 - No exact hit for an address means no port, router port, NAT rule or VIP in the zones held has it: it is outside the cluster, unassigned, on a node whose zone the collector does not hold, or newer than the snapshot. That is the answer; listing the ports of the switch whose subnet contains it will not find it either.
 - total counts rows before the network and node filters and matched after them, so with a filter total can be larger than the hits you were given without anything being cut.
 - A pod on a layer 2 network appears in every zone (as a remote port away from its own node); a pod on the default network only in its node's zone.
-- Names match as case-insensitive substrings, on switches, routers, switch ports and namespaces only.
+- Names match as case-insensitive substrings, on switch and router names, the network a switch or router is tagged with, switch port names (pods, VMs) and their namespaces only. Router ports, NAT rules, routes and load balancers are not matched by name (get_service takes a Service as namespace/name), and neither are bridges or bridge mappings.
 
 Next steps: get_construct with a hit's node and construct for the whole switch or router; explain_policy with a pod for its ACLs; get_service for a load balancer hit.
 
-It reads the snapshots the collector has stored and never queries the cluster, so it is cheap; a zone with no stored snapshot is listed in warnings and was not searched. Logical state only: it does not search host interfaces or kernel routes. Read-only; same data as the collector's GET /api/v1/lookup/{kind}/{value}.`
+It reads the snapshots the collector has stored and never queries the cluster, so it is cheap; a zone with no stored snapshot is listed in warnings and was not searched. Logical state only: it does not search bridge mappings, OVS bridges, host interfaces or kernel routes. Read-only; same data as the collector's GET /api/v1/lookup/{kind}/{value}.`
 
 func registerFind(server *sdk.Server, d deps) {
 	addTool(server, &sdk.Tool{
@@ -205,12 +206,15 @@ func find(ctx context.Context, d deps, input FindInput) (FindOutput, error) {
 		ZonesSearched: len(response.Zones),
 		Warnings:      warningsOf(response.Warnings),
 		More:          window.more("hits", "narrow with network=, node= or a more specific value"),
-		NotCovered:    "Logical (OVN northbound) rows only. Host interfaces, kernel routes and addresses that exist only on a node are not searched: the OVN Recon console's search (" + d.links.link(consoleBasePath+"/search?q="+url.QueryEscape(query.Value)) + ") also searches NodeNetworkState.",
+		NotCovered:    findNotCovered(query, d.links.link(consoleBasePath+"/search?q="+url.QueryEscape(query.Value))),
 	}
 	if response.Truncated {
 		output.Note = fmt.Sprintf("The search matched %d rows and only the best %d were read. Use a more specific value. ", response.Total, len(response.Hits))
 	}
 	output.Note += findNote(query, matched)
+	if response.Total == 0 && len(response.Zones) > 0 {
+		output.Note += findNothingNote(query, len(response.Zones))
+	}
 	output.Note = strings.TrimSpace(output.Note)
 	if len(response.Zones) == 0 && len(output.Warnings) == 0 {
 		output.Note = strings.TrimSpace(output.Note + " No zone was searched: the collector serves no node. Call list_nodes.")
@@ -305,4 +309,31 @@ func findNote(query snapshot.LookupQuery, hits []snapshot.LookupHit) string {
 		names = append(names, network.Network)
 	}
 	return fmt.Sprintf("This %s is held in %d networks (%s). Networks may reuse addresses, so these can be different owners: do not treat them as one. Pass network= to narrow.", query.Kind, len(networks), strings.Join(names, ", "))
+}
+
+// findNameScope is every field a name search reads (LookupSearch.AddZone).
+const findNameScope = "logical switch and router names, the network a switch or router is tagged with, switch port names (pods, VMs) and their namespaces"
+
+// findBridgePointer is where the bridges a search cannot see are listed.
+const findBridgePointer = "get_logical_summary with a node and response_format=detailed lists that node's bridge mappings (bridgeMappings: physical network name to OVS bridge)"
+
+// findNotCovered says what the search did not read, whatever it found, and
+// which tool or page reads it (ovn-recon-khy.15).
+func findNotCovered(query snapshot.LookupQuery, consoleSearch string) string {
+	text := "Logical (OVN northbound) rows only. "
+	if query.Kind == snapshot.LookupKindName {
+		text += "A name is matched against " + findNameScope + ", and nothing else: not router ports, NAT rules, routes or load balancers (get_service takes a Service as namespace/name). "
+	}
+	return text + "OVS bridges and bridge mappings are not searched: " + findBridgePointer + ". Host interfaces, kernel routes and addresses that exist only on a node are not searched: the OVN Recon console's search (" + consoleSearch + ") also searches NodeNetworkState."
+}
+
+// findNothingNote is the note of a search that matched no row. It says what
+// was read and that the rest was not, so an empty answer is not taken for
+// "absent from OVN": a bridge name is in the bridge mappings, which the
+// lookup does not search (ovn-recon-khy.15).
+func findNothingNote(query snapshot.LookupQuery, zones int) string {
+	if query.Kind == snapshot.LookupKindName {
+		return fmt.Sprintf("Nothing matched, and that is not evidence that %q is absent from OVN or the cluster. The search read only %s, in %d zones. If it is an OVS bridge (br-ex, br-vmdata) or a physical network name, it is in the nodes' bridge mappings, which were not searched: %s. See notCovered for the rest.", query.Value, findNameScope, zones, findBridgePointer)
+	}
+	return fmt.Sprintf("Nothing matched: no switch port, router port, switch subnet, NAT rule, static route or load balancer VIP in the %d zones searched holds %s. That is all that was read. It can still be outside the cluster, unassigned, on a node whose zone is not held, newer than the snapshot, or held only by a host interface, which this search does not read: see notCovered.", zones, query.Value)
 }

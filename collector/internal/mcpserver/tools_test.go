@@ -189,6 +189,57 @@ func TestFindReturnsEveryCandidateWhenNetworksOverlap(t *testing.T) {
 	wantContains(t, contained.Note, "No row holds this address itself", "not who has it")
 }
 
+// A bridge is in the bridge mappings, which the lookup does not search. An
+// empty answer has to say so and name the tool that lists them, or it reads
+// as "not in OVN" (ovn-recon-khy.15).
+func TestFindWithNoHitSaysWhatWasNotSearched(t *testing.T) {
+	source := newFixtureSource()
+	session := connect(t, source, Options{})
+
+	// The fixtures do hold the bridge, where find does not look.
+	var summary LogicalSummaryOutput
+	call(t, session, "get_logical_summary", map[string]any{"node": "cnv-1", "response_format": "detailed"}, &summary)
+	mapped := false
+	for _, mapping := range summary.BridgeMappings {
+		mapped = mapped || mapping.Bridge == "br-vmdata"
+	}
+	if !mapped {
+		t.Fatalf("fixture cnv-1 no longer maps a network to br-vmdata: %+v", summary.BridgeMappings)
+	}
+
+	var bridge FindOutput
+	call(t, session, "find", map[string]any{"value": "br-vmdata"}, &bridge)
+	if bridge.Kind != "name" || bridge.Total != 0 || len(bridge.Hits) != 0 || bridge.ZonesSearched != 3 {
+		t.Fatalf("find br-vmdata = %s, want a name search of 3 zones with no hit", dump(bridge))
+	}
+	wantContains(t, bridge.Note, "not evidence", `"br-vmdata"`, "absent from OVN", "switch port names", "3 zones",
+		"bridge mappings, which were not searched", "get_logical_summary", "response_format=detailed", "bridgeMappings")
+	wantContains(t, bridge.NotCovered, "A name is matched against", "bridge mappings are not searched", "get_logical_summary", "get_service", "NodeNetworkState")
+
+	// An address nothing holds or contains: what was read, and what was not.
+	var address FindOutput
+	call(t, session, "find", map[string]any{"value": "203.0.113.77", "kind": "ip"}, &address)
+	if address.Total != 0 {
+		t.Fatalf("203.0.113.77 has %d hits in the fixtures, want none", address.Total)
+	}
+	wantContains(t, address.Note, "Nothing matched", "3 zones", "203.0.113.77", "host interface", "notCovered")
+	wantContains(t, address.NotCovered, "bridge mappings are not searched", "NodeNetworkState")
+	if strings.Contains(address.NotCovered, "A name is matched") {
+		t.Errorf("an address search describes name matching: %s", address.NotCovered)
+	}
+
+	// A search with hits keeps its note for what needs care, and still says
+	// what it did not read.
+	var found FindOutput
+	call(t, session, "find", map[string]any{"value": "dns-default", "limit": 1}, &found)
+	if found.Total == 0 || strings.Contains(found.Note, "Nothing matched") {
+		t.Errorf("find dns-default: total %d, note %q", found.Total, found.Note)
+	}
+	wantContains(t, found.NotCovered, "bridge mappings are not searched")
+
+	wantContains(t, findDescription, "No hit at all", "does not mean", "bridgeMappings", "response_format=detailed")
+}
+
 // ------------------------------------------------------ explain_policy
 
 func TestExplainPolicyForAPodOverTheFixtures(t *testing.T) {
