@@ -47,8 +47,9 @@ cd evals && go run . compare results/baseline results/tuned
 The before and after table.
 
 `go run . list` names the tasks; `go run . run -h` lists the flags (`-tasks`,
-`-reps`, `-model`, `-effort`, `-parallel`, `-out`, and `-collector` to run against
-another collector binary, such as one built before a change).
+`-reps`, `-model`, `-effort`, `-parallel`, `-out`, `-collector` to run against
+another collector binary, such as one built before a change, and the flags of
+[a live server](#a-live-server)).
 
 ```bash
 cd evals && go run . regrade results/baseline
@@ -62,10 +63,50 @@ comparing them.
 takes it from nowhere else and writes it nowhere: not to a flag, a file, a log or
 a run directory.
 
-**No cluster.** The harness starts its own collector with an environment built
+**No cluster, unless you name one.** Without `-endpoint` the harness starts its own collector with an environment built
 from nothing, `KUBECONFIG` set to the null device, and stops unless the collector
 logs that it is serving files only. A collector started by hand probes whatever
 cluster your kubeconfig reaches; this one cannot.
+
+## A live server
+
+The fixture suite says how a model does with the tools on one captured cluster.
+To see what it does on a real one, point the harness at a server that is already
+up: a collector's `/mcp`, or an MCP gateway in front of it.
+
+```bash
+cd evals && EVALS_MCP_ENDPOINT=https://<gateway>/mcp go run . run \
+  -tool-prefix ovnrecon_ -tasks-file ~/live-tasks.json -resource-tool -reps 3 -label live
+```
+
+| Flag | What it does |
+|---|---|
+| `-endpoint` (or `EVALS_MCP_ENDPOINT`) | The Streamable HTTP endpoint. With it the harness starts no collector and reads no fixtures. There is no default. A bearer token, if the endpoint wants one, is read from `EVALS_MCP_TOKEN` and from nowhere else |
+| `-tool-prefix` | The prefix a gateway puts on the server's tool names. The model is offered the names as the gateway gives them; the summary shows them without the prefix, so a run through a gateway compares with a fixture run. The run stops before any request to the model if a server tool is missing under the prefix |
+| `-tasks-file` | The tasks, as JSON, in place of the built-in ones (the format is in `remote.go`, at `taskFile`). The built-in tasks are graded against the fixtures and mean nothing on another cluster. The file is vetted as `check_test.go` vets the built-in tasks: every pattern compiles, each reference answer passes and each wrong one fails. `regrade -tasks-file FILE DIR` grades a run again |
+| `-resource-tool` | Also offers the model `read_mcp_resource`, the way an MCP client lets a model read a resource URI. Use it to see whether a model tries to read a resource a tool answer names, and what it does when a gateway refuses |
+
+What differs from a fixture run:
+
+- **Each attempt opens its own MCP session.** A gateway may keep state per session
+  (the tools a session selected), and one attempt must not change what another is offered.
+- **The tool list is read again** after a call to a tool outside the prefix (a gateway's
+  own), and whenever the server says the list changed. `toolLists` on a result line is
+  how many tools were offered each time.
+- **The system prompt carries the endpoint's instructions**, which through a gateway are
+  the gateway's, not OVN Recon's.
+- **The summary has a tool latency table** (also on fixture runs, where it says little):
+  four tools run a command on a node at the moment of the call.
+
+**Keep a live cluster's data out of the repository.** The answers to questions about a
+cluster are that cluster's node names, pod names and addresses: write the tasks file by
+hand from `oc get`, keep it and the run directory somewhere untracked, and copy nothing
+from a live run into `runs/`. The harness records that a run was remote and its tool
+prefix, never the endpoint, and takes the endpoint out of connection errors.
+
+Grade a live run with more suspicion than a fixture run. The cluster moves under the
+answer key (a pod restarts, a session flaps), so read every failed attempt's answer
+before believing the failure, and check the facts again with `oc get` after the run.
 
 ## What a run is
 
