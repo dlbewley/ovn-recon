@@ -240,6 +240,58 @@ var _ = Describe("MCP gateway registration", Ordered, func() {
 		drainEvents()
 	})
 
+	It("grants the collector the network configuration reads exactly while MCP is on", func() {
+		ns := &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: networkConfigNamespace}}
+		Expect(client.IgnoreAlreadyExists(k8sClient.Create(ctx, ns))).To(Succeed())
+
+		clusterKey := client.ObjectKey{Name: crName + "-collector-network-config"}
+		configMapsKey := client.ObjectKey{Name: crName + "-collector-network-config-configmaps"}
+		bindingKey := client.ObjectKey{Namespace: networkConfigNamespace, Name: configMapsKey.Name}
+		subject := []rbacv1.Subject{{Kind: "ServiceAccount", Name: crName + "-collector", Namespace: targetNamespace}}
+		podContainers := func() []corev1.Container {
+			deployment := &appsv1.Deployment{}
+			Expect(k8sClient.Get(ctx, client.ObjectKey{Namespace: targetNamespace, Name: crName + "-collector"}, deployment)).To(Succeed())
+			return deployment.Spec.Template.Spec.Containers
+		}
+
+		setMCP(reconv1beta1.MCPSpec{Enabled: boolPtr(true), Gateway: reconv1beta1.MCPGatewaySpec{Mode: "none"}})
+
+		clusterRole := &rbacv1.ClusterRole{}
+		Expect(k8sClient.Get(ctx, clusterKey, clusterRole)).To(Succeed())
+		Expect(clusterRole.Rules).To(Equal(networkConfigClusterRules()))
+		clusterBinding := &rbacv1.ClusterRoleBinding{}
+		Expect(k8sClient.Get(ctx, clusterKey, clusterBinding)).To(Succeed())
+		Expect(clusterBinding.RoleRef.Name).To(Equal(clusterKey.Name))
+		Expect(clusterBinding.Subjects).To(Equal(subject))
+
+		// The ConfigMap read is a ClusterRole bound in one namespace, and
+		// nothing binds it cluster-wide.
+		configMapsRole := &rbacv1.ClusterRole{}
+		Expect(k8sClient.Get(ctx, configMapsKey, configMapsRole)).To(Succeed())
+		Expect(configMapsRole.Rules).To(Equal(networkConfigConfigMapRules()))
+		roleBinding := &rbacv1.RoleBinding{}
+		Expect(k8sClient.Get(ctx, bindingKey, roleBinding)).To(Succeed())
+		Expect(roleBinding.RoleRef.Kind).To(Equal("ClusterRole"))
+		Expect(roleBinding.RoleRef.Name).To(Equal(configMapsKey.Name))
+		Expect(roleBinding.Subjects).To(Equal(subject))
+		Expect(apierrors.IsNotFound(k8sClient.Get(ctx, configMapsKey, &rbacv1.ClusterRoleBinding{}))).To(BeTrue())
+
+		containers := podContainers()
+		Expect(containers).To(HaveLen(2))
+		Expect(containers[1].Name).To(Equal(collectorModelsContainer))
+		Expect(containers[0].Env).To(ContainElement(
+			corev1.EnvVar{Name: collectorModelsSocketEnv, Value: collectorModelsSocket}))
+
+		// MCP off: the reads and the sidecar go, the collector stays.
+		setMCP(reconv1beta1.MCPSpec{})
+		Expect(apierrors.IsNotFound(k8sClient.Get(ctx, clusterKey, clusterRole))).To(BeTrue())
+		Expect(apierrors.IsNotFound(k8sClient.Get(ctx, clusterKey, clusterBinding))).To(BeTrue())
+		Expect(apierrors.IsNotFound(k8sClient.Get(ctx, configMapsKey, configMapsRole))).To(BeTrue())
+		Expect(apierrors.IsNotFound(k8sClient.Get(ctx, bindingKey, roleBinding))).To(BeTrue())
+		Expect(podContainers()).To(HaveLen(1))
+		drainEvents()
+	})
+
 	It("lets the collector review REST callers' tokens exactly while the collector is on", func() {
 		binding := &rbacv1.ClusterRoleBinding{}
 		bindingKey := client.ObjectKey{Name: crName + "-collector-auth-delegator"}

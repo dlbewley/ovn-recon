@@ -279,6 +279,16 @@ func (r *OvnReconReconciler) shouldEmitNormalEvent(ovnRecon *reconv1beta1.OvnRec
 // without holding those verbs itself.
 // +kubebuilder:rbac:groups=rbac.authorization.k8s.io,resources=clusterrolebindings,verbs=get;create;update;patch;delete
 // +kubebuilder:rbac:groups=rbac.authorization.k8s.io,resources=clusterroles,verbs=bind,resourceNames="system:auth-delegator"
+// What the collector's get_network_config tool reads (ovn-recon-khy.10.1):
+// nine objects by name. The operator holds the same reads so it may grant them
+// to the collector's ServiceAccount; it reads none of them itself. Its own
+// ConfigMap read is by name in any namespace, because OLM gives an operator
+// cluster permissions or permissions in its own namespace and nothing between;
+// the collector's is bound in openshift-network-operator alone.
+// +kubebuilder:rbac:groups=operator.openshift.io,resources=networks,verbs=get,resourceNames=cluster
+// +kubebuilder:rbac:groups=config.openshift.io,resources=networks;featuregates;infrastructures,verbs=get,resourceNames=cluster
+// +kubebuilder:rbac:groups=config.openshift.io,resources=clusteroperators,verbs=get,resourceNames=network
+// +kubebuilder:rbac:groups="",resources=configmaps,verbs=get,resourceNames=applied-cluster;gateway-mode-config;mtu;ovn-kubernetes-config-overrides
 // +kubebuilder:rbac:groups=console.openshift.io,resources=consoleplugins,verbs=get;create;update;patch;delete
 // +kubebuilder:rbac:groups=operator.openshift.io,resources=consoles,verbs=get;update;patch
 // The collector NetworkPolicy is read live, like the access controls above.
@@ -854,6 +864,10 @@ func (r *OvnReconReconciler) reconcileCollectorAccessControls(ctx context.Contex
 		}
 	}
 
+	if err := r.reconcileCollectorNetworkConfigAccess(ctx, ovnRecon); err != nil {
+		return err
+	}
+
 	return r.reconcileCollectorAuthDelegator(ctx, ovnRecon)
 }
 
@@ -935,6 +949,10 @@ func (r *OvnReconReconciler) deleteCollectorAccessControls(ctx context.Context, 
 		ObjectMeta: metav1.ObjectMeta{Name: collectorAuthDelegatorBindingName(ovnRecon)},
 	}
 	if err := r.Delete(ctx, authDelegator); err != nil && !errors.IsNotFound(err) {
+		return err
+	}
+
+	if err := r.deleteCollectorNetworkConfigAccess(ctx, ovnRecon); err != nil {
 		return err
 	}
 

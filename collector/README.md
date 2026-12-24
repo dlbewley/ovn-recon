@@ -678,6 +678,10 @@ Three checks run the real bundle, not a stand-in:
 The Go tests need Node and `npm ci` at the repository root, and skip without them
 unless `MODELS_REQUIRE_SIDECAR` is set, as it is in CI.
 
+On a cluster the operator adds the sidecar and the nine reads when `spec.mcp.enabled` is
+on, and removes them when it is off: see "What MCP adds to the collector pod" in
+[`OPERATOR.md`](../OPERATOR.md).
+
 To add a model: import it in `models/server.ts`, add a route, add the request and
 answer types to `internal/models`, and bump the contract number only when an existing
 route changes shape. A model that reaches React will fail the build; move the pure

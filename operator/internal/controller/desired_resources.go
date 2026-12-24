@@ -442,6 +442,13 @@ func DesiredCollectorDeployment(ovnRecon *reconv1beta1.OvnRecon, cacheStorage *c
 			MountPath: collectorCacheDir,
 		})
 	}
+	var sidecars []corev1.Container
+	if collectorModelsEnabledFor(ovnRecon) {
+		env = append(env, corev1.EnvVar{Name: collectorModelsSocketEnv, Value: collectorModelsSocket})
+		volumes = append(volumes, collectorModelsVolumeFor())
+		volumeMounts = append(volumeMounts, collectorModelsVolumeMount())
+		sidecars = append(sidecars, collectorModelsContainerFor(ovnRecon))
+	}
 
 	return &appsv1.Deployment{
 		TypeMeta: metav1.TypeMeta{
@@ -481,7 +488,7 @@ func DesiredCollectorDeployment(ovnRecon *reconv1beta1.OvnRecon, cacheStorage *c
 							Type: corev1.SeccompProfileTypeRuntimeDefault,
 						},
 					},
-					Containers: []corev1.Container{{
+					Containers: append([]corev1.Container{{
 						Name:            "ovn-collector",
 						Image:           image,
 						ImagePullPolicy: pullPolicy,
@@ -534,7 +541,7 @@ func DesiredCollectorDeployment(ovnRecon *reconv1beta1.OvnRecon, cacheStorage *c
 							TimeoutSeconds:      3,
 							FailureThreshold:    3,
 						},
-					}},
+					}}, sidecars...),
 					Volumes: volumes,
 				},
 			},

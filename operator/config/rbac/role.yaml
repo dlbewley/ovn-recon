@@ -6,6 +6,17 @@ metadata:
 rules:
 - apiGroups:
   - ""
+  resourceNames:
+  - applied-cluster
+  - gateway-mode-config
+  - mtu
+  - ovn-kubernetes-config-overrides
+  resources:
+  - configmaps
+  verbs:
+  - get
+- apiGroups:
+  - ""
   resources:
   - namespaces
   - pods
@@ -54,6 +65,24 @@ rules:
   - patch
   - update
   - watch
+- apiGroups:
+  - config.openshift.io
+  resourceNames:
+  - network
+  resources:
+  - clusteroperators
+  verbs:
+  - get
+- apiGroups:
+  - config.openshift.io
+  resourceNames:
+  - cluster
+  resources:
+  - featuregates
+  - infrastructures
+  - networks
+  verbs:
+  - get
 - apiGroups:
   - console.openshift.io
   resources:
@@ -115,6 +144,14 @@ rules:
   - get
   - patch
   - update
+- apiGroups:
+  - operator.openshift.io
+  resourceNames:
+  - cluster
+  resources:
+  - networks
+  verbs:
+  - get
 - apiGroups:
   - rbac.authorization.k8s.io
   resources:

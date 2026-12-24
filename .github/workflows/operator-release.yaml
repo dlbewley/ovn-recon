@@ -105,6 +105,7 @@ jobs:
         # mirroring reads, so these must carry the release version rather than :dev.
         sed -i "s|quay.io/dbewley/ovn-recon:dev|quay.io/dbewley/ovn-recon:${VERSION}|" config/manager/manager.yaml
         sed -i "s|quay.io/dbewley/ovn-collector:dev|quay.io/dbewley/ovn-collector:${VERSION}|" config/manager/manager.yaml
+        sed -i "s|quay.io/dbewley/ovn-collector-models:dev|quay.io/dbewley/ovn-collector-models:${VERSION}|" config/manager/manager.yaml
 
         IMG=quay.io/dbewley/ovn-recon-operator:$VERSION
         # Prepare prerequisites - these will create bin/kustomize and ensure operator-sdk is available
@@ -172,11 +173,11 @@ jobs:
           echo "Error: bundle CSV has no relatedImages; operand images would not be mirrored"
           exit 1
         fi
-        if grep -E 'image: quay\.io/dbewley/(ovn-recon|ovn-collector):dev' bundle/manifests/*.clusterserviceversion.yaml; then
+        if grep -E 'image: quay\.io/dbewley/(ovn-recon|ovn-collector|ovn-collector-models):dev' bundle/manifests/*.clusterserviceversion.yaml; then
           echo "Error: relatedImages still reference the :dev placeholder"
           exit 1
         fi
-        for want in "quay.io/dbewley/ovn-recon:${VERSION}" "quay.io/dbewley/ovn-collector:${VERSION}"; do
+        for want in "quay.io/dbewley/ovn-recon:${VERSION}" "quay.io/dbewley/ovn-collector:${VERSION}" "quay.io/dbewley/ovn-collector-models:${VERSION}"; do
           grep -Fq "$want" bundle/manifests/*.clusterserviceversion.yaml \
             || { echo "Error: relatedImages missing $want"; exit 1; }
         done

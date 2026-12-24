@@ -64,6 +64,9 @@ spec:
             value: quay.io/dbewley/ovn-recon:dev
           - name: RELATED_IMAGE_COLLECTOR
             value: quay.io/dbewley/ovn-collector:dev
+          # The collector pod's derived-model sidecar (spec.mcp.enabled).
+          - name: RELATED_IMAGE_COLLECTOR_MODELS
+            value: quay.io/dbewley/ovn-collector-models:dev
         ports:
         - containerPort: 8443
           name: https

@@ -66,7 +66,7 @@ pick up the new defaults.
 | `collector.cache.storage.claimName` | `string` | `<collector>-cache` | Claim to mount (and to create, in managed mode). |
 | `collector.cache.storage.size` | `string` | `1Gi` | Managed claim size. |
 | `collector.cache.storage.storageClassName` | `string` | _cluster default_ | Managed claim StorageClass. |
-| `mcp.enabled` | `bool` | `false` | Turns on the collector's read-only MCP endpoint (`/mcp`) and its registration with an MCP gateway. Needs the collector. See [MCP Server](#mcp-server). |
+| `mcp.enabled` | `bool` | `false` | Turns on the collector's read-only MCP endpoint (`/mcp`) and its registration with an MCP gateway, and adds the `models` container and nine named reads to the collector ([what it adds](#what-mcp-adds-to-the-collector-pod)). Needs the collector. See [MCP Server](#mcp-server). |
 | `mcp.gateway.mode` | `string` | `auto` | Gateway to register with. `auto` uses the Kuadrant MCP gateway when its API is installed and otherwise registers nowhere; `kuadrant` requires it; `praxis` is reserved and not supported yet; `none` never registers. |
 | `mcp.gateway.prefix` | `string` | `ovnrecon_` | Prefix the gateway puts on this server's tool names. Lowercase letters, digits and underscores. |
 | `mcp.auth.mode` | `string` | `gateway` | Who authenticates a caller of `/mcp`. `gateway`: a gateway in front of the collector does, and the collector trusts what the NetworkPolicy admits. `direct`: the collector does, with a Kubernetes token. See [Direct access](#direct-access-without-a-gateway). |
@@ -203,6 +203,37 @@ namespace, owned by the `OvnRecon`:
 
 Turning MCP off, or changing the mode to `none`, removes both. The gateway's
 `MCPServerRegistration.spec.prefix` is immutable, so a new prefix replaces the registration.
+
+#### What MCP adds to the collector pod
+
+With `spec.mcp.enabled: true` the collector pod gains a second container, `models`
+(`ovn-recon-khy.10.1`): the plugin's own derived models running under Node, which the MCP tool
+`get_network_config` needs. The collector calls it over a Unix socket on a memory-backed
+`emptyDir` the two containers share. It has no port, makes no request to the cluster and has a
+read-only root filesystem. It carries no probes: if it is down, that one tool says so and
+everything else the collector serves is unaffected.
+
+Its image follows the collector's and has no setting of its own, because the two share a wire
+contract and must be the same build: with nothing pinned it is `RELATED_IMAGE_COLLECTOR_MODELS`
+(`quay.io/dbewley/ovn-collector-models` at the release tag); with `collector.image.repository`
+or a tag pinned it is `<collector repository>-models:<collector tag>`. **A pinned collector tag
+that has no matching `-models` image leaves the pod in `ImagePullBackOff` while MCP is on**;
+that image exists for releases from the one that introduced the sidecar. A mirror of a custom
+collector repository needs the `-models` repository beside it.
+
+The same switch grants the collector's ServiceAccount nine reads, each `get` on one named
+object, for that tool:
+
+| Granted by | Objects |
+|---|---|
+| ClusterRole and ClusterRoleBinding `<name>-collector-network-config` | `operator.openshift.io` Network `cluster`; `config.openshift.io` Network `cluster`, FeatureGate `cluster`, Infrastructure `cluster`, ClusterOperator `network` |
+| ClusterRole `<name>-collector-network-config-configmaps`, bound only by a RoleBinding of that name in `openshift-network-operator` | ConfigMaps `applied-cluster`, `gateway-mode-config`, `mtu`, `ovn-kubernetes-config-overrides` |
+
+No `list`, no `watch`, no Secrets. Every MCP caller the collector admits sees the answer, whatever
+that caller may read themselves; in `mcp.auth.mode: direct` that is anyone who may `get` `nodes`.
+The operator's own ClusterRole holds the same reads so that it may grant them (its ConfigMap read
+is by those four names in any namespace, since OLM has no way to scope an operator's permission
+to another namespace). Turning MCP off removes the container, the roles and the bindings.
 
 The operator does not create a `Gateway`, an `MCPGatewayExtension`, an `AuthPolicy` or a
 `ReferenceGrant`, and it does not check that the Gateway's `allowedRoutes` admit a route from
@@ -592,8 +623,9 @@ should state the OpenShift 4.22+ requirement plainly.
 
 > [!NOTE]
 > **Operand images and disconnected installs.** The plugin and collector images are declared to OLM
-> through the `RELATED_IMAGE_*` convention: `config/manager/manager.yaml` sets `RELATED_IMAGE_PLUGIN`
-> and `RELATED_IMAGE_COLLECTOR`, operator-sdk harvests them into the CSV's `spec.relatedImages`, and
+> through the `RELATED_IMAGE_*` convention: `config/manager/manager.yaml` sets `RELATED_IMAGE_PLUGIN`,
+> `RELATED_IMAGE_COLLECTOR` and `RELATED_IMAGE_COLLECTOR_MODELS` (the collector pod's sidecar while
+> MCP is on), operator-sdk harvests them into the CSV's `spec.relatedImages`, and
 > CI stamps the release version over the `:dev` placeholder. That block is what
 > `oc adm catalog mirror` and `ImageSetConfiguration` read, so without it a disconnected cluster
 > would install the operator and then fail to pull its own workloads.
