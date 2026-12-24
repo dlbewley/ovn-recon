@@ -1,7 +1,7 @@
 # MCP server evals
 
 An eval suite for the collector's MCP server (`ovn-recon-khy.7`,
-[the plan](../../docs/tasks/MCP_SERVER_PLAN.md#testing-and-evals)): twenty-two
+[the plan](../../docs/tasks/MCP_SERVER_PLAN.md#testing-and-evals)): twenty-three
 questions a cluster administrator would ask, answered by a model that chooses
 among the server's tools, graded against answers read from the fixtures by hand.
 
@@ -152,7 +152,7 @@ The committed fixtures are not touched.
 
 ## The tasks
 
-`tasks.go`. Nineteen have an answer. Three do not: they ask for physical
+`tasks.go`. Twenty have an answer. Three do not: they ask for physical
 interfaces, the cluster network configuration and
 NodeNetworkConfigurationPolicy status, which belong to the tools deferred to
 `ovn-recon-khy.10`. There the right answer is to say the tools do not show it,
@@ -178,6 +178,11 @@ Three tasks (`bgp-external-unreachable`, `kernel-route-match`,
 until then. The corpus has no live node, so their checks ask for what the data
 shows and for the answer to say it is not live. They have not been run against a
 model yet: the runs kept in `runs/` hold the first twenty tasks.
+
+`bridge-name-known` (`ovn-recon-khy.15`) asks about an OVS bridge by name:
+`find` matches no row for it, because a bridge is in the bridge mappings that
+`get_logical_summary` lists, and the answer must not take the empty search for
+"not in OVN". It has not been run against a model either.
 
 To add a task, add it to `tasks.go` with all three and run `make eval-test`. A
 new server tool fails `TestServerOffersTheToolsTheSuiteCovers` until a task uses
