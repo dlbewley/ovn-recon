@@ -28,6 +28,22 @@ You need `git`, `gh` (logged in, with push access), `npm`, `make`, `python3`, `j
 `oc`, plus network access to quay.io and github.com. Run everything from the root of the
 repository, in a normal clone or in a git worktree; the steps work in both.
 
+### Check that every image repository exists
+
+A release pushes to six repositories on quay.io. If one is missing, the release is cut
+before anyone finds out. Check before you start:
+
+```bash
+for img in ovn-recon ovn-collector ovn-collector-models ovn-recon-operator ovn-recon-operator-bundle bewley-operator-catalog; do echo "$(curl -s -o /dev/null -w '%{http_code}' "https://quay.io/api/v1/repository/dbewley/${img}") ${img}"; done
+```
+
+Every line must start with `200`. A `401` or `404` means that repository does not exist
+or is private: stop and ask the maintainer to create it. This cannot show whether the CI
+account may *write* to a repository, so when a pull request since the last release added
+a new image, also ask the maintainer to confirm that the CI robot account has **Write**
+on it. If the workflows start pushing an image this list does not name, add it here and
+to the image check in step 9.
+
 ## Step 1. Look at what is already released
 
 ```bash
@@ -318,13 +334,20 @@ gh run view <id> --log-failed | tail -40
   gh run rerun <id> --failed
   ```
 
-- **`401 Unauthorized` or `denied` while pushing an image:** the image repository on
-  quay.io does not exist, is not writable by the CI account, or the CI credentials have
-  expired. This needs the maintainer: a repository for a new image (as
-  `ovn-collector-models` was at `v1.0.9-b0`) must be created on quay.io, made public and
-  opened to the CI account before the first release that pushes to it. Report it and
-  wait. Once the maintainer says it is fixed, re-run the failed jobs as above; the same
-  version is still good, because the re-run publishes what the tag describes.
+- **`401 Unauthorized`, `unauthorized: access to the requested resource is not
+  authorized` or `denied` while pushing an image:** the CI account cannot write to that
+  image repository on quay.io. Only the maintainer can fix it. The repository needs
+  three things, and each missing one fails the push on its own: it must **exist**, it
+  must be **public**, and the CI robot account (the one named by the `QUAY_USER` secret,
+  listed under each existing repository's Settings, User and Robot Permissions) must
+  have **Write** on it. Creating the repository does not grant the robot anything. At
+  `v1.0.9-b0` the new `ovn-collector-models` repository was first missing, then created
+  without the robot's permission, and the push failed both times.
+
+  Report all three requirements at once and wait. Once the maintainer says it is fixed,
+  re-run the failed jobs as above; the same version is still good, because the re-run
+  publishes what the tag describes. A re-run rebuilds and re-pushes every image of that
+  workflow, so their digests change; that is expected.
 
   Until then the release is **half published**: the catalog already offers the new
   version, and a cluster that installs it cannot pull the missing image. Say so in the
